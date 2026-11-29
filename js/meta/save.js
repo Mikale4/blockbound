@@ -1,0 +1,230 @@
+// The player's profile: collection, decks, currencies, progress. Saved to localStorage.
+import { CARDS, DECK_MIN, DECK_MAX, FORGE_MAX } from '../engine/core.js';
+import { COLLECTIBLE, RARITY, cardLimit } from '../data/cards.js';
+import { STARTERS } from '../data/decks.js';
+import { MISSIONS, RANKS, STARS_PER_RANK, PACK_COST, openPack } from '../data/meta.js';
+
+const KEY = 'blockbound-save-v1';
+
+export function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function freshSave() {
+  return {
+    v: 1, name: 'Duelist', created: Date.now(), crystals: 1000, fragments: 0, xp: 0,
+    starter: null, avatar: null, coll: {}, seen: {}, decks: [], active: null,
+    solo: {}, ranked: { tier: 0, stars: 0, best: 0, wins: 0, losses: 0, streak: 0 },
+    missions: { day: null, list: [] }, login: { day: null, streak: 0 },
+    stats: { duels: 0, wins: 0, losses: 0, packs: 0, crafted: 0, summons: 0, destroyed: 0, damage: 0 },
+    settings: { sound: true, music: true, speed: 1, prompts: 'smart', haptics: true },
+  };
+}
+
+export function loadSave() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      const base = freshSave();
+      return { ...base, ...s, settings: { ...base.settings, ...(s.settings || {}) }, ranked: { ...base.ranked, ...(s.ranked || {}) }, stats: { ...base.stats, ...(s.stats || {}) } };
+    }
+  } catch { /* storage unavailable or corrupt: start fresh */ }
+  return freshSave();
+}
+
+export function writeSave(save) {
+  try { localStorage.setItem(KEY, JSON.stringify(save)); return true; } catch { return false; }
+}
+
+export function resetSave() {
+  try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+  return freshSave();
+}
+
+// ------------------------------------------------------------------ collection
+export const owned = (save, id) => save.coll[id] || 0;
+
+// Adds cards. Copies beyond the deck limit are turned into fragments. Returns per-card results.
+export function grant(save, ids) {
+  const out = [];
+  for (const id of ids) {
+    const have = owned(save, id);
+    const lim = cardLimit(id);
+    const isNew = have === 0;
+    if (have >= lim) {
+      const dust = RARITY[CARDS[id].rarity].dust;
+      save.fragments += dust;
+      out.push({ id, isNew: false, dust });
+    } else {
+      save.coll[id] = have + 1;
+      if (isNew) save.seen[id] = false;
+      out.push({ id, isNew, dust: 0 });
+    }
+  }
+  return out;
+}
+
+export function craft(save, id) {
+  const cost = RARITY[CARDS[id].rarity].craft;
+  if (save.fragments < cost || owned(save, id) >= cardLimit(id)) return false;
+  save.fragments -= cost;
+  save.coll[id] = owned(save, id) + 1;
+  save.stats.crafted++;
+  return true;
+}
+
+export function dismantle(save, id) {
+  if (owned(save, id) <= 0) return false;
+  save.coll[id]--;
+  save.fragments += RARITY[CARDS[id].rarity].dust;
+  // Keep decks legal: remove the copy from any deck that now has too many.
+  for (const d of save.decks) {
+    for (const list of [d.main, d.forge]) {
+      const n = list.filter((x) => x === id).length;
+      if (n > owned(save, id)) list.splice(list.lastIndexOf(id), 1);
+    }
+  }
+  return true;
+}
+
+export function buyPacks(save, packId, n, rand = Math.random) {
+  const cost = PACK_COST * n;
+  if (save.crystals < cost) return null;
+  save.crystals -= cost;
+  const packs = [];
+  for (let i = 0; i < n; i++) {
+    const ids = openPack(packId, rand);
+    packs.push(grant(save, ids));
+  }
+  save.stats.packs += n;
+  bump(save, 'packs', n);
+  return packs;
+}
+
+// ------------------------------------------------------------------ decks
+let deckSeq = 0;
+export function newDeckId() { return `d${Date.now().toString(36)}${(deckSeq++).toString(36)}`; }
+
+export function chooseStarter(save, arch) {
+  const st = STARTERS[arch];
+  save.starter = arch;
+  grant(save, [...st.main, ...st.forge]);
+  const deck = { id: newDeckId(), name: st.name, main: st.main.slice(), forge: st.forge.slice(), arch };
+  save.decks.push(deck);
+  save.active = deck.id;
+  save.avatar = st.mascot;
+  for (const id of [...st.main, ...st.forge]) save.seen[id] = true;
+}
+
+export function activeDeck(save) {
+  return save.decks.find((d) => d.id === save.active) || save.decks[0] || null;
+}
+
+export function deckProblems(save, deck) {
+  const out = [];
+  if (!deck) return ['No deck selected.'];
+  if (deck.main.length < DECK_MIN) out.push(`Main deck needs at least ${DECK_MIN} cards (${deck.main.length}).`);
+  if (deck.main.length > DECK_MAX) out.push(`Main deck can have at most ${DECK_MAX} cards.`);
+  if (deck.forge.length > FORGE_MAX) out.push(`Forge can hold at most ${FORGE_MAX} Monoliths.`);
+  const counts = {};
+  for (const id of [...deck.main, ...deck.forge]) counts[id] = (counts[id] || 0) + 1;
+  for (const [id, n] of Object.entries(counts)) {
+    if (!CARDS[id]) { out.push('Unknown card in deck.'); continue; }
+    if (n > cardLimit(id)) out.push(`${CARDS[id].name}: at most ${cardLimit(id)} cop${cardLimit(id) > 1 ? 'ies' : 'y'}.`);
+    if (n > owned(save, id)) out.push(`${CARDS[id].name}: you own ${owned(save, id)}.`);
+  }
+  return out;
+}
+
+export function canAdd(save, deck, id) {
+  const d = CARDS[id];
+  const list = d.mono ? deck.forge : deck.main;
+  const n = [...deck.main, ...deck.forge].filter((x) => x === id).length;
+  if (n >= cardLimit(id) || n >= owned(save, id)) return false;
+  if (d.mono ? list.length >= FORGE_MAX : list.length >= DECK_MAX) return false;
+  return true;
+}
+
+// ------------------------------------------------------------------ daily things
+function pickMissions(dayKey) {
+  let h = 0;
+  for (const ch of dayKey) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  const pool = MISSIONS.slice();
+  const out = [];
+  while (out.length < 3 && pool.length) {
+    h = (h * 1103515245 + 12345) & 0x7fffffff;
+    out.push(pool.splice(h % pool.length, 1)[0]);
+  }
+  return out.map((m) => ({ id: m.id, progress: 0, claimed: false }));
+}
+
+// Returns crystals granted for logging in today (0 if already claimed).
+export function dailyCheck(save) {
+  const day = today();
+  if (save.missions.day !== day) save.missions = { day, list: pickMissions(day) };
+  if (save.login.day === day) return 0;
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  const yKey = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+  save.login.streak = save.login.day === yKey ? save.login.streak + 1 : 1;
+  save.login.day = day;
+  const gift = 100 + Math.min(6, save.login.streak - 1) * 20;
+  save.crystals += gift;
+  return gift;
+}
+
+export function bump(save, stat, n) {
+  if (!save.missions || !save.missions.list) return;
+  for (const m of save.missions.list) {
+    const def = MISSIONS.find((x) => x.id === m.id);
+    if (def && def.stat === stat && !m.claimed) m.progress = Math.min(def.goal, m.progress + n);
+  }
+}
+
+export function claimMission(save, id) {
+  const m = save.missions.list.find((x) => x.id === id);
+  const def = MISSIONS.find((x) => x.id === id);
+  if (!m || !def || m.claimed || m.progress < def.goal) return 0;
+  m.claimed = true;
+  save.crystals += def.reward;
+  return def.reward;
+}
+
+// After a duel: fold the duel's stats into the profile and missions.
+export function recordDuel(save, s, won) {
+  const st = s.stats[0];
+  save.stats.duels++;
+  if (won) save.stats.wins++; else save.stats.losses++;
+  save.stats.summons += st.summons;
+  save.stats.destroyed += st.destroyed;
+  save.stats.damage += st.damage;
+  bump(save, 'duels', 1);
+  if (won) bump(save, 'wins', 1);
+  for (const k of ['summons', 'destroyed', 'traps', 'spells', 'stacks', 'damage', 'offerings']) bump(save, k, st[k] || 0);
+  save.xp += won ? 40 : 15;
+}
+
+export function level(save) { return 1 + Math.floor(Math.sqrt(save.xp / 60)); }
+
+// ------------------------------------------------------------------ ranked
+export function rankResult(save, won) {
+  const R = save.ranked;
+  const out = { promoted: false, reward: 0, from: { tier: R.tier, stars: R.stars } };
+  if (won) {
+    R.wins++; R.streak = Math.max(1, R.streak + 1);
+    const gain = R.streak >= 3 && R.tier < 3 ? 2 : 1;
+    R.stars += gain;
+    if (R.tier < RANKS.length - 1 && R.stars >= STARS_PER_RANK) {
+      out.reward = RANKS[R.tier].reward;
+      save.crystals += out.reward;
+      R.tier++; R.stars = 0; out.promoted = true;
+    }
+    if (R.tier === RANKS.length - 1) R.stars = Math.min(R.stars, 999);
+  } else {
+    R.losses++; R.streak = 0;
+    R.stars = Math.max(0, R.stars - 1);
+  }
+  R.best = Math.max(R.best, R.tier);
+  return out;
+}

@@ -1,0 +1,595 @@
+// Menu screens. Each takes the app and fills #screen.
+import { CARDS } from '../engine/core.js';
+import { COLLECTIBLE, ARCHES, ELEMENTS, RARITY, cardLimit } from '../data/cards.js';
+import { STARTERS, MASTER } from '../data/decks.js';
+import { PACKS, PACK_COST, SOLO, RANKS, STARS_PER_RANK, MISSIONS, RIVAL_NAMES } from '../data/meta.js';
+import {
+  owned, craft, dismantle, buyPacks, chooseStarter, activeDeck, deckProblems, canAdd, newDeckId, claimMission, level, resetSave,
+} from '../meta/save.js';
+import { withArt } from '../gfx/art.js';
+import { h, $, clear, press, toast, fmt } from './dom.js';
+import { cardEl, detailEl } from './card.js';
+import { sfx, unlockAudio } from '../audio.js';
+
+const img = (id, cls = '') => { const el = h('img' + cls, { alt: '' }); withArt(id, (u) => { el.src = u; }, true); return el; };
+const money = (app) => h('div.money', h('span.cur.crys', h('i'), fmt(app.save.crystals)), h('span.cur.frag', h('i'), fmt(app.save.fragments)));
+
+function frame(app, { title, back = null, nav = null, noscroll = false, transparent = false }) {
+  const scr = clear($('#screen'));
+  scr.hidden = false;
+  scr.style.background = transparent ? 'transparent' : 'rgba(14,16,34,0.82)';
+  const top = h('div.topbar', back ? h('button.back', { onclick: () => { sfx('click'); back(); }, 'aria-label': 'Back' }, '‹') : null, h('div.ttl', title), money(app));
+  const content = h(`div.content${noscroll ? '.noscroll' : ''}`);
+  scr.append(top, content);
+  if (nav) scr.append(navBar(app, nav));
+  return content;
+}
+
+const NAV = [
+  ['home', 'Home', 'M3 11l9-7 9 7v9h-6v-6H9v6H3z'],
+  ['solo', 'Solo', 'M4 20V6l8-3 8 3v14l-8-3z'],
+  ['duel', 'Duel', 'M5 4l7 7-2 2-7-7V4zm14 0v2l-9 9 2 2 9-9V4zM4 18l3-3 2 2-3 3H4z'],
+  ['decks', 'Decks', 'M6 3h10v14H6zM9 6h10v15H9z'],
+  ['shop', 'Shop', 'M4 8h16l-1 12H5zM8 8a4 4 0 018 0'],
+  ['cards', 'Cards', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+];
+function navBar(app, active) {
+  return h('nav.nav', NAV.map(([k, label, d]) => {
+    const b = h('button', { class: active === k ? 'on' : '', onclick: () => { sfx('click'); app.go(k); } });
+    b.innerHTML = `<svg class="ico" viewBox="0 0 24 24" fill="${active === k ? '#ffd24a' : '#a9b2dc'}" stroke="#070816" stroke-width="1.4" stroke-linejoin="round"><path d="${d}"/></svg>`;
+    b.append(h('span', label));
+    if (k === 'home' && app.missionsReady()) b.append(h('span.badge', { style: { top: '2px', right: 'calc(50% - 22px)', fontSize: '9px', padding: '0 5px' } }, '!'));
+    return b;
+  }));
+}
+
+// ================================================================== title and first run
+export function titleScreen(app) {
+  app.board.showcase(['e_sovereign', 'l_solaris', 't_leviathan']);
+  const scr = clear($('#screen'));
+  scr.hidden = false;
+  scr.style.background = 'transparent';
+  const box = h('div.title',
+    h('div.logo', 'BLOCKBOUND', h('small', 'VOXEL CARD DUELS')),
+    h('div.tap', 'Tap to start'));
+  box.addEventListener('click', () => {
+    unlockAudio();
+    sfx('coin');
+    app.music('menu');
+    if (!app.save.starter) app.go('starter'); else app.go('home');
+  });
+  scr.append(box);
+}
+
+export function starterScreen(app) {
+  app.board.showcase(null);
+  const c = frame(app, { title: 'Choose a starter deck' });
+  let pick = null;
+  const name = h('input.search', { value: app.save.name, maxlength: 16, 'aria-label': 'Your name', placeholder: 'Your name' });
+  const grid = h('div.starters');
+  const go = h('button.btn.big.wide', { disabled: true, onclick: () => {
+    app.save.name = (name.value || 'Duelist').trim().slice(0, 16) || 'Duelist';
+    chooseStarter(app.save, pick);
+    app.persist();
+    sfx('win');
+    app.go('home', { welcome: true });
+  } }, 'Take this deck');
+  for (const [k, st] of Object.entries(STARTERS)) {
+    const el = h('button.starter', { onclick: () => { pick = k; sfx('click'); for (const x of grid.children) x.classList.toggle('on', x === el); go.disabled = false; go.textContent = `Take ${st.name}`; } },
+      img(st.mascot), h('b', st.name), h('span', st.blurb),
+      h('span', { style: { color: ELEMENTS[ARCHES[k].el].color, fontWeight: 700 } }, ELEMENTS[ARCHES[k].el].name));
+    grid.append(el);
+  }
+  c.append(h('div.wrap',
+    h('p', { style: { margin: 0 } }, 'Welcome to Blockbound. Pick the deck you start with. You can earn the others in Solo and from packs, and every deck can be changed later.'),
+    h('label.sect', 'Your name'), name,
+    h('div.sect', 'Starter decks'), grid, go));
+}
+
+// ================================================================== home
+export function homeScreen(app, params = {}) {
+  app.board.showcase([app.save.avatar || 'e_wyvern']);
+  const s = app.save;
+  const c = frame(app, { title: `${s.name} · Lv ${level(s)}`, nav: 'home' });
+  const deck = activeDeck(s);
+  const R = s.ranked;
+  const doneMissions = s.missions.list.filter((m) => !m.claimed && m.progress >= (MISSIONS.find((x) => x.id === m.id) || {}).goal).length;
+  c.append(h('div.wrap',
+    h('button.tile.hero', { onclick: () => app.go('duel') },
+      h('div.art', img(s.avatar || 'e_wyvern')),
+      h('div.tx', h('b', 'Ranked Duel'), h('span', `${RANKS[R.tier].name} · ${R.tier === RANKS.length - 1 ? `${R.stars} wins at the top` : `${R.stars}/${STARS_PER_RANK} stars`}`), h('span', 'Climb the ladder against AI rivals.')),
+      h('span.go', '▶')),
+    h('div.row2',
+      h('button.tile', { onclick: () => app.go('solo') }, h('div.tx', h('b', 'Solo'), h('span', 'Six paths of story duels with card rewards.'))),
+      h('button.tile', { onclick: () => app.go('missions') }, h('div.tx', h('b', 'Missions'), h('span', 'Daily goals for Crystals.')), doneMissions ? h('span.badge', doneMissions) : null)),
+    h('div.row2',
+      h('button.tile', { onclick: () => app.go('shop') }, h('div.tx', h('b', 'Packs'), h('span', `${Math.floor(s.crystals / PACK_COST)} affordable now.`))),
+      h('button.tile', { onclick: () => app.go('decks') }, h('div.tx', h('b', 'Deck'), h('span', deck ? deck.name : 'None'), h('span', deck ? `${deck.main.length} cards` : '')))),
+    h('div.sect', 'Collection'),
+    h('div.row2',
+      h('div.stat', h('b', `${COLLECTIBLE.filter((id) => owned(s, id) > 0).length}/${COLLECTIBLE.length}`), h('span', 'cards found')),
+      h('div.stat', h('b', `${s.stats.wins}-${s.stats.losses}`), h('span', 'wins and losses'))),
+    h('div.row2',
+      h('button.btn.ghost', { onclick: () => app.showRules() }, 'How to play'),
+      h('button.btn.ghost', { onclick: () => app.go('settings') }, 'Settings')),
+  ));
+  if (params.welcome) {
+    app.modal('Welcome, ' + s.name, h('div.howto',
+      h('p', `Your ${deck.name} deck is ready, and you have ${fmt(s.crystals)} Crystals to spend on packs in the Shop.`),
+      h('p', 'New to card duels? Read "How to play" first, then try the first Solo duel. It is a gentle one.')),
+    [h('button.btn.ghost', { onclick: () => { app.closeModal(); app.showRules(); } }, 'How to play'), h('button.btn', { onclick: () => { app.closeModal(); app.go('solo'); } }, 'Solo')]);
+  } else if (params.gift) toast(`Daily login: +${params.gift} Crystals`);
+}
+
+// ================================================================== solo
+export function soloScreen(app) {
+  app.board.showcase(null);
+  const c = frame(app, { title: 'Solo', nav: 'solo' });
+  const s = app.save;
+  const wrap = h('div.wrap', h('p.muted', { style: { margin: 0 } }, 'Each path ends with a champion. First clears award Crystals and a card from that path.'));
+  for (const [arch, path] of Object.entries(SOLO)) {
+    const stages = h('div.stages');
+    path.stages.forEach((st, i) => {
+      const key = `${arch}-${i}`;
+      const done = !!s.solo[key];
+      const open = i === 0 || s.solo[`${arch}-${i - 1}`];
+      const next = open && !done;
+      const el = h('button.stage', {
+        class: [done ? 'done' : '', next ? 'next' : '', open ? '' : 'lock', i === 3 ? 'boss' : ''].join(' '),
+        onclick: () => { if (!open) { toast('Win the duel before this one first.'); return; } stageInfo(app, arch, i); },
+      }, h('span.n', i === 3 ? '★' : String(i + 1)), h('span', st.name));
+      stages.append(el);
+    });
+    const cleared = path.stages.filter((_, i) => s.solo[`${arch}-${i}`]).length;
+    wrap.append(h('div.path',
+      h('header', img(path.mascot), h('div.tx', h('b', path.name), h('span', `${ARCHES[arch].name} · ${cleared}/4 cleared`))),
+      stages));
+  }
+  c.append(wrap);
+}
+
+function stageInfo(app, arch, i) {
+  const st = SOLO[arch].stages[i];
+  const key = `${arch}-${i}`;
+  const first = !app.save.solo[key];
+  const deckDef = (st.deck === 'master' ? MASTER : STARTERS)[arch];
+  const rewards = first
+    ? h('div.rewards', h('div.rw', 'First clear', h('b', `${st.crystals} Crystals`)), ...st.cards.map((id) => h('div.rw', 'Card', h('b', CARDS[id].name))))
+    : h('div.rewards', h('div.rw', 'Replay', h('b', '30 Crystals')));
+  const loaner = STARTERS[arch];
+  const body = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
+    h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center' } },
+      h('div.tile', { style: { width: 'auto', padding: '4px', boxShadow: 'none' } }, h('div.art', img(SOLO[arch].stages[i].cards[0]))),
+      h('div', h('b', { style: { fontSize: '17px' } }, `${st.title} ${st.name}`), h('div.muted', `${deckDef.name} · ${st.level[0].toUpperCase() + st.level.slice(1)}`))),
+    h('p', { style: { margin: 0 } }, st.blurb),
+    rewards);
+  const fight = (useLoaner) => {
+    app.closeModal();
+    const me = useLoaner ? { name: app.save.name, main: loaner.main, forge: loaner.forge } : app.myDeck();
+    if (!me) return;
+    app.startDuel({
+      me: { ...me, avatar: app.save.avatar },
+      opp: { name: `${st.title} ${st.name}`, main: deckDef.main, forge: deckDef.forge, level: st.level, avatar: SOLO[arch].stages[i].cards[0] },
+      mode: 'solo', key, stage: st,
+    });
+  };
+  app.modal(`${SOLO[arch].name} · ${i === 3 ? 'Champion' : `Duel ${i + 1}`}`, body, [
+    h('button.btn.ghost', { onclick: () => fight(true) }, `Borrow ${loaner.name}`),
+    h('button.btn', { onclick: () => fight(false) }, 'My deck'),
+  ]);
+}
+
+// ================================================================== duel: ranked and free
+export function duelScreen(app) {
+  app.board.showcase(null);
+  const c = frame(app, { title: 'Duel', nav: 'duel' });
+  const s = app.save;
+  const R = s.ranked;
+  const rank = RANKS[R.tier];
+  const top = R.tier === RANKS.length - 1;
+  const stars = h('div.stars', Array.from({ length: STARS_PER_RANK }, (_, i) => h('i', { class: i < R.stars ? 'on' : '' })));
+  const deck = activeDeck(s);
+  c.append(h('div.wrap',
+    h('div.rankbox',
+      h('div.rankgem', { style: { background: rank.color } }, h('span', rank.name[0])),
+      h('div.rankname', rank.name),
+      top ? h('div.muted', `${R.stars} wins at Obsidian`) : stars,
+      h('div.muted', { style: { fontSize: '12px' } }, `Best: ${RANKS[R.best].name} · ${R.wins} wins · ${R.losses} losses`),
+      h('button.btn.big', { onclick: () => rankedDuel(app) }, 'Find a rival'),
+      h('div.muted', { style: { fontSize: '12px', textAlign: 'center' } }, `Deck: ${deck ? deck.name : 'none'}. Rivals are AI duelists; win streaks earn extra stars in the lower ranks.`)),
+    h('div.sect', 'Free duel'),
+    freeDuelPanel(app)));
+}
+
+function rankedDuel(app) {
+  const me = app.myDeck();
+  if (!me) return;
+  const R = app.save.ranked;
+  const rank = RANKS[R.tier];
+  const arches = Object.keys(STARTERS);
+  const arch = arches[Math.floor(Math.random() * arches.length)];
+  const pool = rank.pool === 'mix' ? (Math.random() < 0.5 ? STARTERS : MASTER) : rank.pool === 'master' ? MASTER : STARTERS;
+  const deck = pool[arch];
+  const name = RIVAL_NAMES[Math.floor(Math.random() * RIVAL_NAMES.length)];
+  const level = R.tier === RANKS.length - 1 || (R.tier >= 3 && Math.random() < 0.5) ? 'hard' : rank.level;
+  const mascot = STARTERS[arch].mascot;
+  app.startDuel({ me: { ...me, avatar: app.save.avatar }, opp: { name: `${name} (${rank.name})`, main: deck.main, forge: deck.forge, level, avatar: mascot }, mode: 'ranked' });
+}
+
+function freeDuelPanel(app) {
+  let arch = 'cinder', strong = false, level = 'normal';
+  const box = h('div.path');
+  const draw = () => {
+    clear(box);
+    const seg = (opts, cur, set) => h('div.seg', opts.map(([k, l]) => h('button', { class: k === cur ? 'on' : '', onclick: () => { set(k); draw(); } }, l)));
+    box.append(
+      h('div.muted', { style: { fontSize: '12px' } }, 'Practice against any deck. Small rewards, no rank change.'),
+      h('div.filters', Object.entries(ARCHES).map(([k, a]) => h('button', { class: k === arch ? 'on' : '', onclick: () => { arch = k; draw(); } }, a.name))),
+      h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+        seg([['starter', 'Starter list'], ['master', 'Champion list']], strong ? 'master' : 'starter', (k) => { strong = k === 'master'; }),
+        seg([['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, (k) => { level = k; })),
+      h('button.btn.wide', { onclick: () => {
+        const me = app.myDeck();
+        if (!me) return;
+        const d = (strong ? MASTER : STARTERS)[arch];
+        app.startDuel({ me: { ...me, avatar: app.save.avatar }, opp: { name: `${d.name} AI`, main: d.main, forge: d.forge, level, avatar: STARTERS[arch].mascot }, mode: 'free' });
+      } }, `Duel ${(strong ? MASTER : STARTERS)[arch].name}`));
+  };
+  draw();
+  return box;
+}
+
+// ================================================================== decks
+export function decksScreen(app) {
+  app.board.showcase(null);
+  const c = frame(app, { title: 'Decks', nav: 'decks' });
+  const s = app.save;
+  const wrap = h('div.wrap');
+  for (const d of s.decks) {
+    const probs = deckProblems(s, d);
+    const lead = [...d.main].sort((a, b) => (CARDS[b].tier || 0) - (CARDS[a].tier || 0))[0] || 'n_cubling';
+    wrap.append(h('button.tile', { onclick: () => app.go('editor', { id: d.id }) },
+      h('div.art', img(lead)),
+      h('div.tx', h('b', d.name), h('span', `${d.main.length} cards · ${d.forge.length} in Forge`), probs.length ? h('span', { style: { color: 'var(--red)' } }, probs[0]) : h('span', { style: { color: 'var(--green)' } }, 'Ready to duel')),
+      d.id === s.active ? h('span.pill', { style: { background: 'var(--gold)', color: 'var(--ink)' } }, 'Active') : null));
+  }
+  wrap.append(h('div.row2',
+    h('button.btn.wide', { onclick: () => {
+      const d = { id: newDeckId(), name: `Deck ${s.decks.length + 1}`, main: [], forge: [] };
+      s.decks.push(d); app.persist(); app.go('editor', { id: d.id });
+    } }, 'New deck'),
+    h('button.btn.ghost.wide', { onclick: () => {
+      const base = activeDeck(s);
+      if (!base) return;
+      const d = { id: newDeckId(), name: `${base.name} copy`.slice(0, 24), main: base.main.slice(), forge: base.forge.slice() };
+      s.decks.push(d); app.persist(); app.go('editor', { id: d.id });
+    } }, 'Copy active')));
+  wrap.append(h('p.muted', { style: { fontSize: '12px', margin: 0 } }, 'A deck needs 30 to 40 cards, with up to 3 copies of a card (1 for Legendaries and some others). Monoliths go in the Forge, up to 10.'));
+  c.append(wrap);
+}
+
+export function editorScreen(app, { id }) {
+  const s = app.save;
+  const deck = s.decks.find((d) => d.id === id);
+  if (!deck) { app.go('decks'); return; }
+  const c = frame(app, { title: 'Edit deck', back: () => { app.persist(); app.go('decks'); }, noscroll: true });
+  const name = h('input', { value: deck.name, maxlength: 24, 'aria-label': 'Deck name', oninput: () => { deck.name = name.value.slice(0, 24) || 'Deck'; app.persist(); } });
+  const bar = h('div.deckbar');
+  const list = h('div.decklist');
+  const pool = h('div.grid', { style: { '--gcw': '72px' } });
+  const filt = { kind: 'all', el: 'all', q: '', own: true };
+  const search = h('input.search', { placeholder: 'Search cards', 'aria-label': 'Search cards', oninput: () => { filt.q = search.value.toLowerCase(); drawPool(); } });
+  const kinds = [['all', 'All'], ['unit', 'Units'], ['spell', 'Spells'], ['trap', 'Traps'], ['mono', 'Monoliths']];
+  const filters = h('div.filters');
+  const drawFilters = () => {
+    clear(filters);
+    for (const [k, l] of kinds) filters.append(h('button', { class: filt.kind === k ? 'on' : '', onclick: () => { filt.kind = k; drawFilters(); drawPool(); } }, l));
+    for (const [k, e] of Object.entries(ELEMENTS)) filters.append(h('button', { class: filt.el === k ? 'on' : '', style: { color: filt.el === k ? '' : e.color }, onclick: () => { filt.el = filt.el === k ? 'all' : k; drawFilters(); drawPool(); } }, e.name));
+    filters.append(h('button', { class: filt.own ? 'on' : '', onclick: () => { filt.own = !filt.own; drawFilters(); drawPool(); } }, 'Owned'));
+  };
+  const counts = () => { const m = {}; for (const x of [...deck.main, ...deck.forge]) m[x] = (m[x] || 0) + 1; return m; };
+  const drawDeck = () => {
+    clear(list);
+    const m = counts();
+    const order = Object.keys(m).sort((a, b) => sortKey(a) - sortKey(b));
+    for (const cid of order) {
+      const el = cardEl(cid, { size: 's', count: m[cid] });
+      press(el, { tap: () => { removeOne(cid); }, hold: () => app.cardDetail(cid) });
+      list.append(el);
+    }
+    if (!order.length) list.append(h('p.muted', { style: { gridColumn: '1 / -1', margin: '8px' } }, 'Empty. Tap cards below to add them.'));
+    const probs = deckProblems(s, deck);
+    const nU = deck.main.filter((x) => CARDS[x].kind === 'unit').length;
+    const nS = deck.main.filter((x) => CARDS[x].kind === 'spell').length;
+    const nT = deck.main.filter((x) => CARDS[x].kind === 'trap').length;
+    clear(bar).append(
+      h('span.pill', { class: deck.main.length < 30 || deck.main.length > 40 ? 'bad' : '' }, `Main ${deck.main.length}/30-40`),
+      h('span.pill', `Forge ${deck.forge.length}/10`),
+      h('span.pill', `${nU} units · ${nS} spells · ${nT} traps`),
+      probs.length ? h('span.pill.bad', probs[0]) : h('span.pill', { style: { color: 'var(--green)' } }, 'Legal'));
+  };
+  const removeOne = (cid) => {
+    const listArr = CARDS[cid].mono ? deck.forge : deck.main;
+    const i = listArr.lastIndexOf(cid);
+    if (i >= 0) { listArr.splice(i, 1); sfx('set'); app.persist(); drawDeck(); drawPool(); }
+  };
+  const drawPool = () => {
+    clear(pool);
+    const m = counts();
+    const ids = COLLECTIBLE.filter((cid) => {
+      const d = CARDS[cid];
+      if (filt.own && owned(s, cid) === 0) return false;
+      if (filt.kind === 'mono' && !d.mono) return false;
+      if (filt.kind === 'unit' && (d.kind !== 'unit' || d.mono)) return false;
+      if ((filt.kind === 'spell' || filt.kind === 'trap') && d.kind !== filt.kind) return false;
+      if (filt.el !== 'all' && d.el !== filt.el && !(d.arch && ARCHES[d.arch].el === filt.el)) return false;
+      if (filt.q && !(d.name.toLowerCase().includes(filt.q) || (d.text || '').toLowerCase().includes(filt.q) || (d.kin || '').toLowerCase().includes(filt.q))) return false;
+      return true;
+    }).sort((a, b) => sortKey(a) - sortKey(b));
+    for (const cid of ids) {
+      const have = owned(s, cid), used = m[cid] || 0;
+      const el = cardEl(cid, { size: 's', dim: have === 0 || used >= Math.min(have, cardLimit(cid)), count: have ? `${have - used}` : null });
+      press(el, {
+        tap: () => {
+          if (have === 0) { app.cardDetail(cid); return; }
+          if (!canAdd(s, deck, cid)) { toast(used >= cardLimit(cid) ? `Limit ${cardLimit(cid)} per deck.` : used >= have ? 'No more copies owned.' : 'That part of the deck is full.'); return; }
+          (CARDS[cid].mono ? deck.forge : deck.main).push(cid);
+          sfx('draw'); app.persist(); drawDeck(); drawPool();
+        },
+        hold: () => app.cardDetail(cid),
+      });
+      pool.append(el);
+    }
+    if (!ids.length) pool.append(h('p.muted', 'No cards match.'));
+  };
+  const tools = h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
+    h('button.btn.small', { class: s.active === deck.id ? 'green' : '', onclick: (e) => { s.active = deck.id; app.persist(); toast('Set as your active deck.'); e.currentTarget.classList.add('green'); } }, s.active === deck.id ? 'Active' : 'Use this deck'),
+    h('button.btn.small.ghost', { onclick: () => { autoFill(s, deck); app.persist(); drawDeck(); drawPool(); } }, 'Auto-fill'),
+    h('button.btn.small.ghost', { onclick: () => { deck.main = []; deck.forge = []; app.persist(); drawDeck(); drawPool(); } }, 'Clear'),
+    h('button.btn.small.red', { onclick: () => {
+      if (s.decks.length <= 1) { toast('Keep at least one deck.'); return; }
+      const close = app.modal('Delete deck?', h('p', `"${deck.name}" will be removed. Your cards stay in your collection.`), [
+        h('button.btn.ghost', { onclick: () => close() }, 'Keep'),
+        h('button.btn.red', { onclick: () => { close(); s.decks = s.decks.filter((d) => d !== deck); if (s.active === deck.id) s.active = s.decks[0].id; app.persist(); app.go('decks'); } }, 'Delete')]);
+    } }, 'Delete'));
+  c.append(h('div.split',
+    h('div.deckhead', name), tools, bar,
+    h('div.mine', list),
+    h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, search, filters),
+    h('div.pool', pool)));
+  drawFilters(); drawDeck(); drawPool();
+}
+
+function sortKey(id) {
+  const d = CARDS[id];
+  const k = d.kind === 'unit' ? (d.mono ? 3 : 0) : d.kind === 'spell' ? 1 : 2;
+  return k * 1000 + (d.tier || 0) * 10 + (d.atk || 0) / 1000;
+}
+
+// Fill a deck to 30 with owned cards that suit what is already in it.
+function autoFill(save, deck) {
+  const els = {};
+  for (const id of deck.main) if (CARDS[id].el) els[CARDS[id].el] = (els[CARDS[id].el] || 0) + 1;
+  const favourite = Object.keys(els).sort((a, b) => els[b] - els[a])[0];
+  const score = (id) => {
+    const d = CARDS[id];
+    let v = { common: 1, rare: 2, epic: 3, legendary: 4 }[d.rarity];
+    if (favourite && (d.el === favourite || (d.arch && ARCHES[d.arch].el === favourite))) v += 5;
+    if (!d.arch) v += 2;
+    if (d.kind === 'unit' && d.tier <= 4) v += 1;
+    return v;
+  };
+  const cands = COLLECTIBLE.filter((id) => owned(save, id) > 0).sort((a, b) => score(b) - score(a));
+  for (const id of cands) {
+    while (deck.main.length < 30 && !CARDS[id].mono && canAdd(save, deck, id)) {
+      const units = deck.main.filter((x) => CARDS[x].kind === 'unit').length;
+      if (CARDS[id].kind !== 'unit' && units < 15 && deck.main.length > 15) break;
+      deck.main.push(id);
+    }
+  }
+  for (const id of cands) while (CARDS[id].mono && deck.forge.length < 4 && canAdd(save, deck, id)) deck.forge.push(id);
+  if (deck.main.length < 30) toast('Not enough cards owned to fill the deck. Open more packs!');
+}
+
+// ================================================================== shop and packs
+export function shopScreen(app) {
+  app.board.showcase(null);
+  const c = frame(app, { title: 'Shop', nav: 'shop' });
+  const s = app.save;
+  const wrap = h('div.wrap', h('p.muted', { style: { margin: 0, fontSize: '12px' } }, `Each pack holds 8 cards and costs ${PACK_COST} Crystals. The last card is Rare or better. Copies beyond the deck limit turn into Fragments for crafting.`));
+  for (const p of PACKS) {
+    const box = h('div.box', { style: { background: `linear-gradient(160deg, ${p.color[0]}, ${p.color[1]})` } }, img(p.cover));
+    wrap.append(h('div.pack', box,
+      h('div.tx', h('b', p.name), h('span', p.blurb),
+        h('div.buy',
+          h('button.btn.small', { disabled: s.crystals < PACK_COST, onclick: () => buy(app, p.id, 1) }, `1 pack · ${PACK_COST}`),
+          h('button.btn.small.cyan', { disabled: s.crystals < PACK_COST * 10, onclick: () => buy(app, p.id, 10) }, `10 packs · ${PACK_COST * 10}`)))));
+  }
+  wrap.append(h('div.sect', 'Earning Crystals'), h('div.howto',
+    h('ul', h('li', 'Log in each day (more for a streak).'), h('li', 'Daily missions on the Home screen.'), h('li', 'Win Ranked duels and climb ranks.'), h('li', 'First clears in Solo.'))));
+  c.append(wrap);
+}
+
+function buy(app, packId, n) {
+  const packs = buyPacks(app.save, packId, n);
+  if (!packs) { toast('Not enough Crystals.'); return; }
+  app.persist();
+  openingScreen(app, packId, packs);
+}
+
+function openingScreen(app, packId, packs) {
+  const pack = PACKS.find((p) => p.id === packId);
+  const ov = h('div.opening');
+  $('#app').append(ov);
+  let idx = 0;
+  const all = [];
+  const W = window.innerWidth, H = window.innerHeight;
+  const pcw = Math.floor(Math.min((W - 60) / 4, (H - 230) / 2 / 1.4, 120));
+  ov.style.setProperty('--pcw', `${pcw}px`);
+  const showPack = () => {
+    clear(ov);
+    const crate = h('div.crate', { style: { background: `linear-gradient(160deg, ${pack.color[0]}, ${pack.color[1]})`, borderRadius: '14px', border: '4px solid #070816', display: 'grid', placeItems: 'center', boxShadow: '0 6px 0 #070816' } }, img(pack.cover));
+    $('img', crate).style.cssText = 'width:90%;height:90%;object-fit:contain';
+    ov.append(h('div.logo', { style: { fontSize: '22px' } }, pack.name, h('small', packs.length > 1 ? `PACK ${idx + 1} OF ${packs.length}` : 'TAP TO OPEN')), crate);
+    crate.addEventListener('click', () => {
+      crate.classList.add('shake');
+      sfx('pack');
+      setTimeout(() => showCards(), 550);
+    }, { once: true });
+  };
+  const showCards = () => {
+    clear(ov);
+    const cards = packs[idx];
+    all.push(...cards);
+    const fan = h('div.fan');
+    const slots = [];
+    let opened = 0;
+    const done = h('button.btn.big', { hidden: true, onclick: () => next() }, idx < packs.length - 1 ? 'Next pack' : 'Done');
+    const all8 = h('button.btn.ghost', { onclick: () => { slots.forEach((sl, i) => setTimeout(() => sl.reveal(), i * 90)); } }, 'Reveal all');
+    cards.forEach((r) => {
+      const d = CARDS[r.id];
+      const cardNode = cardEl(r.id, { size: 's' });
+      const slot = h('div.slot', { class: `r-${d.rarity}` }, h('div.flip', h('div.bk'), h('div.fr', cardNode, r.isNew ? h('span.newtag', 'NEW') : null)));
+      slot.reveal = () => {
+        if (slot.classList.contains('open')) return;
+        slot.classList.add('open');
+        sfx(d.rarity === 'common' ? 'reveal' : d.rarity);
+        opened++;
+        if (opened === cards.length) { done.hidden = false; all8.hidden = true; }
+      };
+      press(slot, { tap: () => { if (slot.classList.contains('open')) app.cardDetail(r.id); else slot.reveal(); }, hold: () => slot.classList.contains('open') && app.cardDetail(r.id) });
+      slots.push(slot);
+      fan.append(slot);
+    });
+    const skip = packs.length > 1 && idx < packs.length - 1 ? h('button.btn.ghost', { onclick: () => { idx = packs.length; all.length = 0; all.push(...packs.flat()); summary(); } }, 'Skip to summary') : null;
+    ov.append(h('div.muted', packs.length > 1 ? `Pack ${idx + 1} of ${packs.length}` : pack.name), fan, h('div', { style: { display: 'flex', gap: '8px' } }, all8, skip, done));
+  };
+  const next = () => { idx++; if (idx < packs.length) showPack(); else summary(); };
+  const summary = () => {
+    clear(ov);
+    const fresh = all.filter((r) => r.isNew);
+    const dust = all.reduce((n, r) => n + r.dust, 0);
+    const best = [...all].sort((a, b) => rankR(CARDS[b.id].rarity) - rankR(CARDS[a.id].rarity)).slice(0, 8);
+    const grid = h('div.grid', { style: { '--gcw': '70px', width: 'min(92vw, 520px)' } }, best.map((r) => { const el = cardEl(r.id, { size: 's' }); if (r.isNew) el.append(h('span.newtag', 'NEW')); press(el, { tap: () => app.cardDetail(r.id) }); return el; }));
+    ov.append(h('div.logo', { style: { fontSize: '22px' } }, 'Pulled', h('small', `${all.length} CARDS · ${fresh.length} NEW${dust ? ` · +${dust} FRAGMENTS` : ''}`)), grid,
+      h('div', { style: { display: 'flex', gap: '8px' } },
+        h('button.btn.ghost', { onclick: () => { ov.remove(); app.go('cards'); } }, 'Collection'),
+        h('button.btn.big', { onclick: () => { ov.remove(); app.go('shop'); } }, 'Done')));
+  };
+  showPack();
+}
+const rankR = (r) => ({ common: 0, rare: 1, epic: 2, legendary: 3 }[r]);
+
+// ================================================================== collection
+export function cardsScreen(app) {
+  app.board.showcase(null);
+  const c = frame(app, { title: 'Cards', nav: 'cards', noscroll: true });
+  const s = app.save;
+  const filt = { kind: 'all', el: 'all', rar: 'all', q: '' };
+  const grid = h('div.grid', { style: { '--gcw': '76px' } });
+  const filters = h('div.filters');
+  const count = h('div.muted', { style: { fontSize: '12px' } });
+  const search = h('input.search', { placeholder: 'Search', 'aria-label': 'Search cards', oninput: () => { filt.q = search.value.toLowerCase(); draw(); } });
+  const drawF = () => {
+    clear(filters);
+    for (const [k, l] of [['all', 'All'], ['unit', 'Units'], ['spell', 'Spells'], ['trap', 'Traps'], ['mono', 'Monoliths']]) filters.append(h('button', { class: filt.kind === k ? 'on' : '', onclick: () => { filt.kind = k; drawF(); draw(); } }, l));
+    for (const [k, r] of Object.entries(RARITY)) filters.append(h('button', { class: filt.rar === k ? 'on' : '', style: { color: filt.rar === k ? '' : r.color }, onclick: () => { filt.rar = filt.rar === k ? 'all' : k; drawF(); draw(); } }, r.name));
+    for (const [k, e] of Object.entries(ELEMENTS)) filters.append(h('button', { class: filt.el === k ? 'on' : '', style: { color: filt.el === k ? '' : e.color }, onclick: () => { filt.el = filt.el === k ? 'all' : k; drawF(); draw(); } }, e.name));
+  };
+  const draw = () => {
+    clear(grid);
+    const ids = COLLECTIBLE.filter((id) => {
+      const d = CARDS[id];
+      if (filt.kind === 'mono' && !d.mono) return false;
+      if (filt.kind === 'unit' && (d.kind !== 'unit' || d.mono)) return false;
+      if ((filt.kind === 'spell' || filt.kind === 'trap') && d.kind !== filt.kind) return false;
+      if (filt.rar !== 'all' && d.rarity !== filt.rar) return false;
+      if (filt.el !== 'all' && d.el !== filt.el && !(d.arch && ARCHES[d.arch].el === filt.el)) return false;
+      if (filt.q && !(d.name.toLowerCase().includes(filt.q) || (d.text || '').toLowerCase().includes(filt.q))) return false;
+      return true;
+    }).sort((a, b) => sortKey(a) - sortKey(b));
+    for (const id of ids) {
+      const n = owned(s, id);
+      const el = cardEl(id, { size: 's', dim: n === 0, count: n ? `×${n}` : null, badge: s.seen[id] === false ? 'NEW' : null });
+      press(el, { tap: () => { s.seen[id] = true; app.cardDetail(id, true); }, hold: () => app.cardDetail(id, true) });
+      grid.append(el);
+    }
+    const have = COLLECTIBLE.filter((id) => owned(s, id) > 0).length;
+    count.textContent = `${have} of ${COLLECTIBLE.length} cards found · ${fmt(s.fragments)} Fragments. Tap a card to craft or dismantle it.`;
+  };
+  c.append(h('div.split', h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, count, search, filters), h('div.pool', grid)));
+  drawF(); draw();
+  app.onCollectionChange = draw;
+}
+
+// Card detail with crafting.
+export function cardDetailModal(app, id, crafting = false) {
+  const s = app.save;
+  const d = CARDS[id];
+  const r = RARITY[d.rarity];
+  const n = owned(s, id);
+  const body = h('div', detailEl(id), h('p.muted', { style: { marginTop: '10px', fontSize: '12px' } }, `You own ${n} of ${cardLimit(id)}. Craft: ${r.craft} Fragments. Dismantle: +${r.dust}.`));
+  const footer = crafting && d.collectible !== false ? [
+    h('button.btn.ghost', { disabled: n <= 0, onclick: () => { if (dismantle(s, id)) { sfx('offer'); app.persist(); toast(`+${r.dust} Fragments`); close(); app.refreshScreen(); } } }, `Dismantle +${r.dust}`),
+    h('button.btn', { disabled: n >= cardLimit(id) || s.fragments < r.craft, onclick: () => { if (craft(s, id)) { sfx('rare'); app.persist(); toast(`Crafted ${d.name}`); close(); app.refreshScreen(); } } }, `Craft ${r.craft}`),
+  ] : null;
+  const close = app.modal(d.name, body, footer, { stack: true });
+}
+
+// ================================================================== missions and settings
+export function missionsScreen(app) {
+  const c = frame(app, { title: 'Missions', back: () => app.go('home') });
+  const s = app.save;
+  const wrap = h('div.wrap', h('p.muted', { style: { margin: 0, fontSize: '12px' } }, 'Three new missions every day. Progress counts from every kind of duel.'));
+  for (const m of s.missions.list) {
+    const def = MISSIONS.find((x) => x.id === m.id);
+    if (!def) continue;
+    const ready = m.progress >= def.goal && !m.claimed;
+    wrap.append(h('div.mission', { class: m.claimed ? 'done' : '' },
+      h('div.tx', h('b', def.text), h('div.prog', h('i', { style: { width: `${(100 * m.progress) / def.goal}%` } })), h('span.muted', { style: { fontSize: '11px' } }, `${fmt(m.progress)} / ${fmt(def.goal)}`)),
+      h('button.btn.small', { disabled: !ready, onclick: () => { const got = claimMission(s, m.id); if (got) { sfx('coin'); app.persist(); toast(`+${got} Crystals`); app.go('missions'); } } }, m.claimed ? 'Done' : `+${def.reward}`)));
+  }
+  wrap.append(h('div.sect', 'Login streak'), h('div.stat', h('b', `${s.login.streak} day${s.login.streak === 1 ? '' : 's'}`), h('span', 'Each day in a row adds 20 Crystals to the login gift, up to +120.')));
+  c.append(wrap);
+}
+
+export function settingsScreen(app) {
+  const c = frame(app, { title: 'Settings', back: () => app.go('home') });
+  const st = app.save.settings;
+  const seg = (key, opts) => h('div.seg', opts.map(([v, l]) => h('button', { class: st[key] === v ? 'on' : '', onclick: () => { st[key] = v; app.persist(); app.applySettings(); app.go('settings'); } }, l)));
+  c.append(h('div.wrap',
+    h('div.setrow', h('span', 'Sound effects'), seg('sound', [[true, 'On'], [false, 'Off']])),
+    h('div.setrow', h('span', 'Music'), seg('music', [[true, 'On'], [false, 'Off']])),
+    h('div.setrow', h('span', 'Vibration'), seg('haptics', [[true, 'On'], [false, 'Off']])),
+    h('div.setrow', h('span', 'Animation speed'), seg('speed', [[1, '1x'], [1.6, '1.6x'], [2.5, '2.5x']])),
+    h('div.setrow', h('div', h('div', 'Chain prompts'), h('div.muted', { style: { fontSize: '11px' } }, 'Smart asks only when your opponent acts.')), seg('prompts', [['smart', 'Smart'], ['always', 'Always']])),
+    h('div.setrow', h('span', 'Name'), h('input.search', { style: { width: '150px' }, value: app.save.name, maxlength: 16, onchange: (e) => { app.save.name = e.target.value.trim().slice(0, 16) || 'Duelist'; app.persist(); } })),
+    h('div.sect', 'Data'),
+    h('p.muted', { style: { margin: 0, fontSize: '12px' } }, 'Progress is saved in this browser only.'),
+    h('button.btn.red', { onclick: () => {
+      const close = app.modal('Reset all progress?', h('p', 'Your collection, decks, rank and Crystals will be erased. This cannot be undone.'), [
+        h('button.btn.ghost', { onclick: () => close() }, 'Cancel'),
+        h('button.btn.red', { onclick: () => { close(); app.save = resetSave(); app.persist(); app.go('title'); } }, 'Erase everything')]);
+    } }, 'Reset progress'),
+    h('p.muted', { style: { fontSize: '11px', textAlign: 'center' } }, 'Blockbound is a single-player game: every opponent is played by the AI on this device.')));
+}
+
+export function rulesBody() {
+  return h('div.howto',
+    h('h3', 'Goal'),
+    h('p', 'Both duelists start with 6000 LP. Bring your opponent to 0 LP to win. A duelist who has to draw from an empty deck loses.'),
+    h('h3', 'A turn'),
+    h('ul', h('li', 'Draw a card. (The first player skips this, and cannot attack on the first turn.)'), h('li', 'Main Phase: summon, set cards, activate Spells and effects.'), h('li', 'Battle Phase: each unit in Attack Position may attack once.'), h('li', 'Main Phase 2, then End. Hands over 7 cards are discarded down to 7.')),
+    h('h3', 'Units'),
+    h('ul', h('li', 'Once per turn you may Summon a unit face-up in Attack Position, or Set it face-down in Defense Position.'), h('li', 'Tier 5 and 6 units need 1 offering (a unit you control sent to the grave); Tier 7 and above need 2.'), h('li', 'You can switch a unit\'s position once per turn, but not on the turn it arrived. Flip a set unit face-up with a Flip Summon.')),
+    h('h3', 'Battle'),
+    h('ul', h('li', 'ATK against ATK: the weaker unit is destroyed and its controller takes the difference as damage. A tie destroys both.'), h('li', 'ATK against DEF: if ATK is higher the defender is destroyed with no damage; if lower, the attacker\'s controller takes the difference.'), h('li', 'If your opponent has no units, attack them directly.')),
+    h('h3', 'Spells and Traps'),
+    h('ul', h('li', 'Spells are activated in your Main Phase. Quick Spells can also be set and used on either player\'s turn.'), h('li', 'Equip, Lasting and Terrain cards stay on the field. Only one Terrain can be in play; a new one replaces it.'), h('li', 'Traps must be set first and can be used from the next turn on, often when your opponent attacks or summons.'), h('li', 'When a card is activated the other duelist can respond. The last card activated resolves first.')),
+    h('h3', 'Monoliths and Stack Summons'),
+    h('p', 'Monoliths wait in your Forge, not your deck. In your Main Phase, send units you control whose Tiers add up exactly to a Monolith\'s Tier to the grave, and the Monolith is summoned. Open the Forge to see which ones are ready.'),
+    h('h3', 'Keywords'),
+    h('ul', h('li', h('b', 'Guard: '), 'must be attacked first.'), h('li', h('b', 'Pierce: '), 'deals damage through Defense.'), h('li', h('b', 'Twin: '), 'attacks twice.'), h('li', h('b', 'Swift: '), 'can attack directly.'), h('li', h('b', 'Ward: '), 'your opponent\'s effects cannot target it.'), h('li', h('b', 'Sturdy: '), 'survives one battle each turn.'), h('li', h('b', 'Arrive / Fall / Flip: '), 'happens when the unit is summoned / sent from the field to the grave / turned face-up.')),
+    h('h3', 'Controls'),
+    h('ul', h('li', 'Tap a glowing card to see what it can do.'), h('li', 'Long-press any card to read it in full.'), h('li', 'Tap the Grave and Forge counters to look through them.'), h('li', 'In battle, tap your unit, then tap the enemy to attack.')));
+}

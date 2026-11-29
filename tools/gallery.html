@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blockbound art gallery</title>
+<style>
+  body { background: #161a2b; color: #fff6e0; font: 12px system-ui, sans-serif; margin: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, 128px); gap: 8px; }
+  figure { margin: 0; text-align: center; }
+  img { width: 128px; height: 128px; background: linear-gradient(#3b4a5e, #1c2030); border-radius: 6px; display: block; }
+  canvas.face { width: 128px; height: 179px; }
+</style>
+</head>
+<body>
+<p>Every card's art, rendered from its voxel model. Development tool.</p>
+<div class="grid" id="g"></div>
+<script type="module">
+  import '../js/data/cards.js';
+  import { CARD_LIST } from '../js/data/cards.js';
+  import { withArt, drawCardFace } from '../js/gfx/art.js';
+  const g = document.getElementById('g');
+  const faces = new URLSearchParams(location.search).has('faces');
+  let left = CARD_LIST.length;
+  for (const c of CARD_LIST) {
+    const f = document.createElement('figure');
+    if (faces) {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 358; cv.className = 'face';
+      f.append(cv);
+      withArt(c.id, () => { const im = new Image(); im.onload = () => drawCardFace(cv.getContext('2d'), c.id); im.src = withArt(c.id); setTimeout(() => drawCardFace(cv.getContext('2d'), c.id), 50); if (--left === 0) setTimeout(() => document.body.dataset.done = '1', 300); });
+    } else {
+      const im = new Image();
+      f.append(im);
+      withArt(c.id, (url) => { im.src = url; if (--left === 0) document.body.dataset.done = '1'; });
+    }
+    const cap = document.createElement('figcaption'); cap.textContent = c.name; f.append(cap);
+    g.append(f);
+  }
+</script>
+</body>
+</html>

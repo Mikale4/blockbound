@@ -1,0 +1,12 @@
+{
+  "name": "blockbound",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A voxel trading card game for the browser: build decks, open packs and duel AI rivals.",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test",
+    "sim": "node tools/sim.mjs"
+  }
+}

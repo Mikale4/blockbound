@@ -1,0 +1,930 @@
+// The duel itself, written as generators. A running duel yields two kinds of value:
+//   { ev: {...} }                    something happened (the view animates it)
+//   { decide: 'kind', player, ... }  a player must choose (the agent answers via next(answer))
+// The same code runs synchronously for AI look-ahead and asynchronously for the UI.
+import {
+  CARDS, HAND_START, HAND_LIMIT, rnd, shuffle, def, onField, unitsOf, backOf, freeUnit, freeBack,
+  fieldCards, log, place, atkOf, defOf, hasKw, restricted, match, stackValid, stackSets, offeringsFor, newCard, isField,
+} from './core.js';
+
+const ev = (e) => ({ ev: e });
+const nameOf = (s, uid) => (s.cards[uid] ? CARDS[s.cards[uid].id].name : 'a card');
+const P = (s, p) => s.players[p];
+
+function lose(s, p) {
+  if (s.winner != null) return;
+  s.winner = 1 - p;
+}
+
+// ================================================================== duel
+export function* duel(s) {
+  s.phase = 'start';
+  yield ev({ t: 'start' });
+  for (const p of [s.active, 1 - s.active]) yield* draw(s, p, HAND_START, { opening: true });
+  while (s.winner == null) {
+    yield* turn(s);
+    if (s.winner != null) break;
+    s.active = 1 - s.active;
+    s.turn++;
+  }
+}
+
+function* turn(s) {
+  const p = s.active;
+  P(s, p).normalUsed = false;
+  for (const u of fieldCards(s)) s.cards[u].attacks = 0;
+  log(s, `Turn ${s.turn}: ${P(s, p).name}`);
+  yield ev({ t: 'turn', p, turn: s.turn });
+
+  s.phase = 'draw';
+  yield ev({ t: 'phase', phase: 'draw' });
+  if (s.turn > 1) yield* draw(s, p, 1);
+  if (s.winner != null) return;
+  yield* triggerField(s, 'turnStart', p);
+
+  s.phase = 'main1';
+  yield ev({ t: 'phase', phase: 'main1' });
+  const next = yield* mainPhase(s, p);
+  if (s.winner != null) return;
+  if (next === 'battle') {
+    s.phase = 'battle';
+    yield ev({ t: 'phase', phase: 'battle' });
+    const after = yield* battlePhase(s, p);
+    if (s.winner != null) return;
+    if (after !== 'end') {
+      s.phase = 'main2';
+      yield ev({ t: 'phase', phase: 'main2' });
+      yield* mainPhase(s, p);
+      if (s.winner != null) return;
+    }
+  }
+  s.phase = 'end';
+  yield ev({ t: 'phase', phase: 'end' });
+  yield* runChain(s, p, { t: 'end', player: p });
+  yield* triggerField(s, 'turnEnd', p);
+  for (const c of Object.values(s.cards)) {
+    if (c.mods.length) c.mods = c.mods.filter((m) => !m.turn);
+  }
+  const hand = P(s, p).hand;
+  if (hand.length > HAND_LIMIT) {
+    const n = hand.length - HAND_LIMIT;
+    const picks = yield { decide: 'choose', player: p, kind: 'discard', prompt: `Hand limit: discard ${n}`, options: hand.slice(), min: n, max: n, ai: 'low' };
+    for (const u of picks || hand.slice(0, n)) yield* discardCard(s, u);
+  }
+}
+
+// ================================================================== drawing
+export function* draw(s, p, n, { opening = false } = {}) {
+  for (let i = 0; i < n; i++) {
+    const deck = P(s, p).deck;
+    if (!deck.length) {
+      log(s, `${P(s, p).name} cannot draw and loses.`);
+      yield ev({ t: 'deckout', p });
+      lose(s, p);
+      return;
+    }
+    const uid = deck[deck.length - 1];
+    place(s, uid, 'hand');
+    yield ev({ t: 'draw', p, uid, opening });
+  }
+}
+
+// ================================================================== main phase
+function* mainPhase(s, p) {
+  for (let guard = 0; guard < 200 && s.winner == null; guard++) {
+    const actions = mainActions(s, p);
+    const a = yield { decide: 'main', player: p, phase: s.phase, actions };
+    if (!a || a.type === 'end') return 'end';
+    if (a.type === 'battle') return 'battle';
+    yield* doAction(s, p, a);
+  }
+  return 'end';
+}
+
+export function canNormal(s, p, uid) {
+  const d = def(s, uid);
+  const need = offeringsFor(s, p, d);
+  if (need === 0) return freeUnit(s, p) >= 0;
+  return unitsOf(s, p).length >= need;
+}
+
+export function mainActions(s, p) {
+  const Pl = P(s, p), out = [];
+  for (const uid of Pl.hand) {
+    const d = def(s, uid);
+    if (d.kind === 'unit') {
+      if (!Pl.normalUsed && canNormal(s, p, uid)) {
+        out.push({ type: 'summon', uid });
+        out.push({ type: 'set', uid });
+      }
+      for (let i = 0; i < d.fx.length; i++) if (d.fx[i].kind === 'handAct' && canEffect(s, p, uid, i)) out.push({ type: 'act', uid, eff: i });
+    } else if (d.kind === 'spell') {
+      if (canCast(s, p, uid, 'hand')) out.push({ type: 'cast', uid });
+      if (d.sub !== 'terrain' && freeBack(s, p) >= 0) out.push({ type: 'setBack', uid });
+    } else if (d.kind === 'trap') {
+      if (freeBack(s, p) >= 0) out.push({ type: 'setBack', uid });
+    }
+  }
+  for (const uid of unitsOf(s, p)) {
+    const c = s.cards[uid], d = def(s, uid);
+    if (!c.faceUp && c.setTurn !== s.turn && c.posTurn !== s.turn) out.push({ type: 'flip', uid });
+    if (c.faceUp && c.turnIn !== s.turn && c.posTurn !== s.turn && !restricted(s, uid, 'noPos')) out.push({ type: 'pos', uid });
+    if (c.faceUp) for (let i = 0; i < d.fx.length; i++) if (d.fx[i].kind === 'act' && canEffect(s, p, uid, i)) out.push({ type: 'act', uid, eff: i });
+  }
+  for (const uid of backOf(s, p)) {
+    const c = s.cards[uid], d = def(s, uid);
+    if (!c.faceUp && canCast(s, p, uid, 'set')) out.push({ type: 'activate', uid });
+    if (c.faceUp) for (let i = 0; i < d.fx.length; i++) if (d.fx[i].kind === 'act' && canEffect(s, p, uid, i)) out.push({ type: 'act', uid, eff: i });
+  }
+  if (s.terrain != null && s.cards[s.terrain].side === p) {
+    const uid = s.terrain, d = def(s, uid);
+    for (let i = 0; i < d.fx.length; i++) if (d.fx[i].kind === 'act' && canEffect(s, p, uid, i)) out.push({ type: 'act', uid, eff: i });
+  }
+  for (const uid of Pl.forge) if (canStack(s, p, uid)) out.push({ type: 'stack', uid });
+  if (s.phase === 'main1' && s.turn > 1) out.push({ type: 'battle' });
+  out.push({ type: 'end' });
+  return out;
+}
+
+export function* doAction(s, p, a) {
+  switch (a.type) {
+    case 'summon': return yield* normalSummon(s, p, a.uid, false);
+    case 'set': return yield* normalSummon(s, p, a.uid, true);
+    case 'setBack': return yield* setBack(s, p, a.uid);
+    case 'cast': return yield* activateCard(s, p, a.uid);
+    case 'activate': return yield* activateCard(s, p, a.uid);
+    case 'act': return yield* activateEffect(s, p, a.uid, a.eff);
+    case 'flip': return yield* flipSummon(s, p, a.uid);
+    case 'pos': return yield* changePos(s, p, a.uid);
+    case 'stack': return yield* stackSummon(s, p, a.uid);
+    default: return false;
+  }
+}
+
+// ------------------------------------------------------------------ summoning
+function* normalSummon(s, p, uid, setIt) {
+  const d = def(s, uid);
+  const need = offeringsFor(s, p, d);
+  let offer = [];
+  if (need > 0) {
+    const opts = unitsOf(s, p).filter((u) => !d.offerFilter || d.offerFilter(s, u));
+    if (opts.length < need) return false;
+    offer = yield {
+      decide: 'choose', player: p, kind: 'offer', source: uid, options: opts, min: need, max: need, cancel: true, ai: 'low',
+      prompt: `Offer ${need} unit${need > 1 ? 's' : ''} to ${setIt ? 'set' : 'summon'} ${d.name}`,
+    };
+    if (!offer || offer.length !== need) return false;
+  }
+  P(s, p).normalUsed = true;
+  if (offer.length) {
+    s.stats[p].offerings += offer.length;
+    log(s, `${P(s, p).name} offers ${offer.map((u) => nameOf(s, u)).join(' and ')}.`);
+    yield ev({ t: 'offer', uids: offer.slice() });
+    yield* toGrave(s, offer, 'offer');
+  }
+  if (freeUnit(s, p) < 0) return false;
+  const c = s.cards[uid];
+  if (setIt) {
+    place(s, uid, 'unit', { side: p, faceUp: false, pos: 'def' });
+    c.setTurn = s.turn; c.turnIn = s.turn;
+    log(s, `${P(s, p).name} sets a unit.`);
+    yield ev({ t: 'set', uid, p });
+    return true;
+  }
+  place(s, uid, 'unit', { side: p, faceUp: true, pos: 'atk' });
+  c.turnIn = s.turn;
+  s.stats[p].summons++;
+  log(s, `${P(s, p).name} summons ${d.name}.`);
+  yield ev({ t: 'summon', uid, p, how: offer.length ? 'offer' : 'normal' });
+  yield* afterSummon(s, p, uid, true);
+  return true;
+}
+
+// Opponent may respond to a summon; then the unit's Arrive effect resolves if it is still there.
+function* afterSummon(s, p, uid, window) {
+  if (window) yield* runChain(s, p, { t: 'summon', uid, player: p });
+  const c = s.cards[uid];
+  if (c && c.zone === 'unit' && c.faceUp) {
+    yield* trigger(s, uid, 'arrive');
+    yield* broadcast(s, 'summon', { uid, player: p });
+  }
+}
+
+function* flipSummon(s, p, uid) {
+  const c = s.cards[uid];
+  c.faceUp = true; c.pos = 'atk'; c.posTurn = s.turn;
+  s.stats[p].summons++;
+  log(s, `${P(s, p).name} flips ${nameOf(s, uid)} face-up.`);
+  yield ev({ t: 'flip', uid, p, summon: true });
+  yield* runChain(s, p, { t: 'summon', uid, player: p, flip: true });
+  yield* trigger(s, uid, 'flip');
+  return true;
+}
+
+function* changePos(s, p, uid) {
+  const c = s.cards[uid];
+  c.pos = c.pos === 'atk' ? 'def' : 'atk';
+  c.posTurn = s.turn;
+  log(s, `${nameOf(s, uid)} switches to ${c.pos === 'atk' ? 'Attack' : 'Defense'} Position.`);
+  yield ev({ t: 'pos', uid, pos: c.pos });
+  return true;
+}
+
+export function canStack(s, p, monoUid, pool = unitsOf(s, p)) {
+  const d = def(s, monoUid);
+  if (!d.stack) return false;
+  return stackSets(s, d, pool, 1).length > 0;
+}
+
+// Stack Summon: send units whose Tiers add up exactly to the Monolith's Tier to the grave.
+export function* stackSummon(s, p, monoUid, pool = null, { cancel = true } = {}) {
+  const d = def(s, monoUid);
+  const options = pool || unitsOf(s, p);
+  const sets = stackSets(s, d, options, 200);
+  if (!sets.length) return false;
+  const picks = yield {
+    decide: 'choose', player: p, kind: 'stack', source: monoUid, options, min: d.stack.min || 2, max: Math.min(options.length, d.stack.max || 5),
+    cancel, ai: 'stack', sets, prompt: `Stack units with Tiers totalling ${d.tier}`,
+  };
+  if (!picks || !stackValid(s, d, picks)) return false;
+  const pos = yield { decide: 'pos', player: p, uid: monoUid, prompt: `Summon ${d.name} in which position?` };
+  s.stats[p].stacks++;
+  log(s, `${P(s, p).name} stacks ${picks.map((u) => nameOf(s, u)).join(', ')} into ${d.name}.`);
+  yield ev({ t: 'stack', uid: monoUid, p, mats: picks.slice() });
+  const fromField = picks.filter((u) => onField(s, u));
+  const fromHand = picks.filter((u) => !onField(s, u));
+  for (const u of fromHand) { place(s, u, 'grave'); yield ev({ t: 'toGrave', uid: u, from: 'hand' }); }
+  yield* toGrave(s, fromField, 'stack');
+  if (freeUnit(s, p) < 0) return false;
+  place(s, monoUid, 'unit', { side: p, faceUp: true, pos: pos === 'def' ? 'def' : 'atk' });
+  s.cards[monoUid].turnIn = s.turn;
+  s.stats[p].summons++;
+  yield ev({ t: 'summon', uid: monoUid, p, how: 'stack' });
+  yield* afterSummon(s, p, monoUid, true);
+  return true;
+}
+
+// ------------------------------------------------------------------ spells and traps
+function* setBack(s, p, uid) {
+  if (freeBack(s, p) < 0) return false;
+  place(s, uid, 'back', { side: p, faceUp: false });
+  s.cards[uid].setTurn = s.turn;
+  log(s, `${P(s, p).name} sets a card.`);
+  yield ev({ t: 'setBack', uid, p });
+  return true;
+}
+
+const castFx = (d) => d.fx.findIndex((e) => e.kind === 'cast');
+
+// Can this spell/trap be activated right now as a main action (from hand or set)?
+export function canCast(s, p, uid, from) {
+  const c = s.cards[uid], d = CARDS[c.id];
+  const i = castFx(d);
+  if (i < 0) return false;
+  const e = d.fx[i];
+  if (d.kind === 'trap') {
+    if (from !== 'set' || c.setTurn >= s.turn) return false;
+  }
+  if (d.kind === 'spell' && from === 'hand') {
+    if (s.active !== p) return false;
+    if (d.sub !== 'quick' && !(s.phase === 'main1' || s.phase === 'main2')) return false;
+    if (d.sub === 'terrain') { /* terrain zone is shared */ } else if (freeBack(s, p) < 0) return false;
+  }
+  if (d.kind === 'spell' && from === 'set') {
+    if (d.sub === 'quick' && c.setTurn >= s.turn) return false;
+    if (d.sub !== 'quick' && (s.active !== p || !(s.phase === 'main1' || s.phase === 'main2'))) return false;
+  }
+  // Traps and quick spells used as main actions must not need a specific trigger.
+  if (e.when && e.when !== 'any' && !(s.active === p && e.when === 'main')) return false;
+  return effectReady(s, p, uid, e, null);
+}
+
+function effectReady(s, p, uid, e, event) {
+  const ctx = makeCtx(s, p, uid, { event });
+  if (e.cond && !e.cond(ctx)) return false;
+  if (e.cost && !costPayable(s, p, uid, e.cost)) return false;
+  if (e.target) {
+    const opts = targetOptions(s, p, uid, e.target, ctx);
+    if (opts.length < (e.target.min ?? e.target.count ?? 1)) return false;
+  }
+  return true;
+}
+
+function costPayable(s, p, uid, cost) {
+  if (cost.discard && P(s, p).hand.filter((u) => u !== uid).length < cost.discard) return false;
+  if (cost.lp && P(s, p).lp <= cost.lp) return false;
+  if (cost.offer && unitsOf(s, p).filter((u) => u !== uid && (!cost.offer.filter || match(s, u, cost.offer.filter))).length < (cost.offer.count || 1)) return false;
+  return true;
+}
+
+export function canEffect(s, p, uid, i) {
+  const c = s.cards[uid], d = CARDS[c.id], e = d.fx[i];
+  const key = 'fx' + i;
+  if (c.used[key] === s.turn) return false;
+  if (e.kind === 'act' && !(s.active === p && (s.phase === 'main1' || s.phase === 'main2'))) return false;
+  if (e.kind === 'handAct' && !(s.active === p && (s.phase === 'main1' || s.phase === 'main2'))) return false;
+  return effectReady(s, p, uid, e, null);
+}
+
+export function targetOptions(s, p, uid, spec, ctx) {
+  const sides = spec.side === 'me' ? [p] : spec.side === 'opp' ? [1 - p] : [p, 1 - p];
+  const zone = spec.zone || 'unit';
+  const out = [];
+  for (const side of sides) {
+    const Pl = P(s, side);
+    let pool = [];
+    if (zone === 'unit' || zone === 'field') pool.push(...Pl.units.filter((u) => u != null));
+    if (zone === 'back' || zone === 'field') pool.push(...Pl.back.filter((u) => u != null));
+    if (zone === 'field' && s.terrain != null && s.cards[s.terrain].side === side) pool.push(s.terrain);
+    if (zone === 'grave') pool.push(...Pl.grave);
+    if (zone === 'hand') pool.push(...Pl.hand);
+    for (const u of pool) {
+      if (u === uid && !spec.self) continue;
+      if (side !== p && isField(s.cards[u].zone) && hasKw(s, u, 'ward')) continue;
+      if (spec.filter && !match(s, u, spec.filter)) continue;
+      if (spec.test && !spec.test(ctx, u)) continue;
+      out.push(u);
+    }
+  }
+  return out;
+}
+
+// Choose costs and targets. Nothing changes until the activation is committed, so this can be cancelled.
+export function* prepare(s, p, uid, e, { cancel = true, event = null } = {}) {
+  const ctx = makeCtx(s, p, uid, { event });
+  const prep = { targets: [], discard: [], offer: [] };
+  if (e.cost && e.cost.discard) {
+    const opts = P(s, p).hand.filter((u) => u !== uid);
+    const picks = yield { decide: 'choose', player: p, kind: 'cost', source: uid, prompt: `Discard ${e.cost.discard} to activate ${nameOf(s, uid)}`, options: opts, min: e.cost.discard, max: e.cost.discard, cancel, ai: 'low' };
+    if (!picks) return null;
+    prep.discard = picks;
+  }
+  if (e.cost && e.cost.offer) {
+    const opts = unitsOf(s, p).filter((u) => u !== uid && (!e.cost.offer.filter || match(s, u, e.cost.offer.filter)));
+    const n = e.cost.offer.count || 1;
+    const picks = yield { decide: 'choose', player: p, kind: 'cost', source: uid, prompt: `Offer ${n} unit${n > 1 ? 's' : ''} for ${nameOf(s, uid)}`, options: opts, min: n, max: n, cancel, ai: 'low' };
+    if (!picks) return null;
+    prep.offer = picks;
+  }
+  if (e.target) {
+    const opts = targetOptions(s, p, uid, e.target, ctx);
+    const n = e.target.count || 1;
+    const picks = yield {
+      decide: 'choose', player: p, kind: 'target', source: uid, options: opts, min: e.target.min ?? n, max: n, cancel,
+      ai: e.target.ai || 'high', prompt: e.target.prompt || `Choose a target for ${nameOf(s, uid)}`,
+    };
+    if (!picks) return null;
+    prep.targets = picks.map((u) => [u, s.cards[u].moved]);
+  }
+  return prep;
+}
+
+function* payCosts(s, p, uid, e, prep) {
+  if (prep.discard.length) for (const u of prep.discard) yield* discardCard(s, u);
+  if (prep.offer.length) { yield ev({ t: 'offer', uids: prep.offer.slice() }); yield* toGrave(s, prep.offer, 'offer'); }
+  if (e.cost && e.cost.lp) yield* loseLp(s, p, e.cost.lp);
+}
+
+// Put an activation on the chain (costs paid, card face-up on the field).
+export function* pushLink(s, p, uid, effIdx, prep, event) {
+  const c = s.cards[uid], d = CARDS[c.id], e = d.fx[effIdx];
+  if (e.kind === 'cast') {
+    if (c.zone === 'hand') {
+      if (d.sub === 'terrain') {
+        if (s.terrain != null) yield* toGrave(s, [s.terrain], 'replaced');
+        place(s, uid, 'terrain', { side: p });
+      } else {
+        place(s, uid, 'back', { side: p, faceUp: true });
+      }
+    } else {
+      c.faceUp = true;
+    }
+    if (d.kind === 'spell') s.stats[p].spells++; else s.stats[p].traps++;
+  } else {
+    c.used['fx' + effIdx] = s.turn;
+  }
+  yield* payCosts(s, p, uid, e, prep);
+  const link = { uid, id: c.id, eff: effIdx, player: p, targets: prep.targets, negated: false, event: event ? { ...event, link: undefined } : null };
+  s.chain.push(link);
+  log(s, `${P(s, p).name} activates ${d.name}.`);
+  yield ev({ t: 'activate', uid, p, depth: s.chain.length, kind: e.kind });
+  return link;
+}
+
+export function* activateCard(s, p, uid) {
+  const d = def(s, uid);
+  const i = castFx(d);
+  const prep = yield* prepare(s, p, uid, d.fx[i]);
+  if (!prep) return false;
+  const link = yield* pushLink(s, p, uid, i, prep, null);
+  yield* runChain(s, p, { t: 'activate', uid, player: p, kind: d.kind, sub: d.sub, linkIndex: s.chain.length - 1 });
+  return !!link;
+}
+
+function* activateEffect(s, p, uid, i) {
+  const d = def(s, uid);
+  const prep = yield* prepare(s, p, uid, d.fx[i]);
+  if (!prep) return false;
+  yield* pushLink(s, p, uid, i, prep, null);
+  yield* runChain(s, p, { t: 'activate', uid, player: p, kind: 'effect', linkIndex: s.chain.length - 1 });
+  return true;
+}
+
+// What can player p chain right now, in answer to `event`?
+export function responseOptions(s, p, event) {
+  if (s.chain.length >= 8) return [];
+  const out = [];
+  const consider = (uid, from) => {
+    const c = s.cards[uid], d = CARDS[c.id];
+    const i = castFx(d);
+    if (i < 0) return;
+    const e = d.fx[i];
+    if (d.kind === 'spell' && d.sub !== 'quick') return;
+    if (from === 'set' && c.setTurn >= s.turn) return;
+    if (from === 'hand' && (s.active !== p || freeBack(s, p) < 0)) return;
+    if (!timingOk(s, p, e, event)) return;
+    if (!effectReady(s, p, uid, e, event)) return;
+    out.push({ uid, eff: i });
+  };
+  for (const uid of backOf(s, p)) if (!s.cards[uid].faceUp) consider(uid, 'set');
+  for (const uid of P(s, p).hand) if (def(s, uid).kind === 'spell' && def(s, uid).sub === 'quick') consider(uid, 'hand');
+  return out;
+}
+
+function timingOk(s, p, e, event) {
+  const w = e.when || 'any';
+  if (w === 'any') return true;
+  if (w === 'main') return false;
+  if (!event) return false;
+  if (w === 'attack') return event.t === 'attack' && event.player !== p;
+  if (w === 'summon') return event.t === 'summon' && event.player !== p;
+  if (w === 'spell') return event.t === 'activate' && event.player !== p && event.kind === 'spell';
+  if (w === 'activate') return event.t === 'activate' && event.player !== p;
+  if (w === 'end') return event.t === 'end';
+  return false;
+}
+
+// Build a chain: players alternate the chance to respond until both pass, then it resolves last-in first-out.
+export function* runChain(s, starter, event) {
+  let responder = 1 - starter, passes = 0, last = event;
+  s.window = event;
+  while (passes < 2 && s.winner == null) {
+    const opts = responseOptions(s, responder, last);
+    let ans = null;
+    if (opts.length) {
+      ans = yield { decide: 'respond', player: responder, options: opts, event: last, chain: s.chain.map((l) => ({ uid: l.uid, player: l.player })) };
+    }
+    if (ans) {
+      const d = def(s, ans.uid);
+      const prep = yield* prepare(s, responder, ans.uid, d.fx[ans.eff], { cancel: true, event: last });
+      if (prep) {
+        yield* pushLink(s, responder, ans.uid, ans.eff, prep, last);
+        last = { t: 'activate', uid: ans.uid, player: responder, kind: d.kind, sub: d.sub, linkIndex: s.chain.length - 1, base: event };
+        passes = 0;
+        responder = 1 - responder;
+        continue;
+      }
+    }
+    passes++;
+    responder = 1 - responder;
+  }
+  s.window = null;
+  yield* resolveChain(s);
+}
+
+export function* resolveChain(s) {
+  while (s.chain.length && s.winner == null) {
+    const link = s.chain.pop();
+    const c = s.cards[link.uid];
+    const d = CARDS[link.id];
+    const e = d.fx[link.eff];
+    yield ev({ t: 'resolve', uid: link.uid, negated: link.negated });
+    if (!link.negated) {
+      const targets = link.targets.filter(([u, m]) => s.cards[u] && s.cards[u].moved === m).map(([u]) => u);
+      const ctx = makeCtx(s, link.player, link.uid, { targets, link, event: link.event, allTargets: link.targets.length });
+      if (e.run) yield* e.run(ctx);
+    } else {
+      log(s, `${d.name} is negated.`);
+    }
+    // Spells and traps that are done go to the grave.
+    if (c && s.cards[link.uid] && e.kind === 'cast' && (c.zone === 'back' || c.zone === 'terrain')) {
+      let keep;
+      if (link.negated) keep = false;
+      else if (d.sub === 'equip' || e.attach) keep = c.attach != null && onField(s, c.attach);
+      else keep = d.sub === 'cont' || d.sub === 'terrain';
+      if (!keep) yield* toGrave(s, [link.uid], 'resolved');
+    }
+  }
+}
+
+// ================================================================== battle
+function* battlePhase(s, p) {
+  for (let guard = 0; guard < 60 && s.winner == null; guard++) {
+    if (s.endBattle === s.turn) return 'main2';
+    const attacks = attackOptions(s, p);
+    const actions = mainActions(s, p).filter((a) => a.type === 'activate' && (def(s, a.uid).kind === 'trap' || def(s, a.uid).sub === 'quick'));
+    for (const uid of P(s, p).hand) {
+      const d = def(s, uid);
+      if (d.kind === 'spell' && d.sub === 'quick' && canCast(s, p, uid, 'hand')) actions.push({ type: 'cast', uid });
+    }
+    const a = yield { decide: 'battle', player: p, attacks, actions };
+    if (!a || a.type === 'main2') return 'main2';
+    if (a.type === 'end') return 'end';
+    if (a.type === 'attack') yield* attack(s, p, a.uid, a.target ?? null);
+    else if (a.type === 'activate' || a.type === 'cast') yield* activateCard(s, p, a.uid);
+  }
+  return 'main2';
+}
+
+export function maxAttacks(s, uid) { return hasKw(s, uid, 'twin') ? 2 : 1; }
+
+export function canAttack(s, uid) {
+  const c = s.cards[uid];
+  if (!c || c.zone !== 'unit' || !c.faceUp || c.pos !== 'atk') return false;
+  if (s.turn <= 1) return false;
+  if (c.attacks >= maxAttacks(s, uid)) return false;
+  if (restricted(s, uid, 'noAttack')) return false;
+  return true;
+}
+
+export function attackOptions(s, p) {
+  const opps = unitsOf(s, 1 - p);
+  const guards = opps.filter((u) => s.cards[u].faceUp && hasKw(s, u, 'guard'));
+  const out = [];
+  for (const uid of unitsOf(s, p)) {
+    if (!canAttack(s, uid)) continue;
+    const targets = guards.length ? guards : opps;
+    const direct = !guards.length && (opps.length === 0 || hasKw(s, uid, 'swift'));
+    if (targets.length || direct) out.push({ uid, targets: targets.slice(), direct });
+  }
+  return out;
+}
+
+export function* attack(s, p, a, t) {
+  const A = s.cards[a];
+  A.attacks++;
+  s.stats[p].attacks++;
+  s.battle = { a, t, negated: false, endBattle: false };
+  log(s, t == null ? `${nameOf(s, a)} attacks directly!` : `${nameOf(s, a)} attacks ${s.cards[t].faceUp ? nameOf(s, t) : 'a face-down unit'}.`);
+  yield ev({ t: 'attack', a, d: t, p });
+  yield* runChain(s, p, { t: 'attack', uid: a, target: t, player: p });
+  const B = s.battle;
+  s.battle = null;
+  if (s.winner != null) return;
+  if (B.negated) {
+    if (B.endBattle) s.endBattle = s.turn;
+    yield ev({ t: 'attackStopped', a, endBattle: B.endBattle });
+    return;
+  }
+  if (!onField(s, a) || !s.cards[a].faceUp || s.cards[a].pos !== 'atk' || s.cards[a].side !== p) return;
+  if (t != null && (!onField(s, t) || s.cards[t].side === p || s.cards[t].zone !== 'unit')) return;
+  yield* damageStep(s, p, a, t);
+}
+
+export function* damageStep(s, p, a, t) {
+  s.dmgStep = { a, t };
+  yield* damageStepInner(s, p, a, t);
+  s.dmgStep = null;
+}
+
+function* damageStepInner(s, p, a, t) {
+  if (t == null) {
+    const dmg = atkOf(s, a);
+    yield ev({ t: 'battle', a, d: null, av: dmg });
+    if (dmg > 0) {
+      yield* dealDamage(s, 1 - p, dmg, { battle: true, src: a });
+      if (s.winner == null) yield* trigger(s, a, 'hit', { dmg });
+    }
+    return;
+  }
+  const T = s.cards[t];
+  let flipped = false;
+  if (!T.faceUp) { T.faceUp = true; flipped = true; yield ev({ t: 'flip', uid: t }); }
+  const av = atkOf(s, a);
+  const defending = T.pos === 'def';
+  const tv = defending ? defOf(s, t) : atkOf(s, t);
+  let killA = false, killT = false, dmgTo = null, dmg = 0;
+  if (!defending) {
+    if (av > tv) { killT = true; dmgTo = 1 - p; dmg = av - tv; }
+    else if (av < tv) { killA = true; dmgTo = p; dmg = tv - av; }
+    else if (av > 0) { killA = true; killT = true; }
+  } else if (av > tv) {
+    killT = true;
+    if (hasKw(s, a, 'pierce')) { dmgTo = 1 - p; dmg = av - tv; }
+  } else if (av < tv) { dmgTo = p; dmg = tv - av; }
+  yield ev({ t: 'battle', a, d: t, av, tv, defending, killA, killT });
+  if (dmg > 0) {
+    yield* dealDamage(s, dmgTo, dmg, { battle: true, src: dmgTo === 1 - p ? a : t });
+    if (s.winner != null) return;
+    if (dmgTo === 1 - p) yield* trigger(s, a, 'hit', { dmg });
+    else if (onField(s, t)) yield* trigger(s, t, 'hit', { dmg });
+  }
+  const dead = [];
+  if (killT) dead.push(t);
+  if (killA) dead.push(a);
+  if (dead.length) yield* destroy(s, dead, 'battle', null);
+  if (killT && !onField(s, t) && onField(s, a)) yield* trigger(s, a, 'kill', { victim: t });
+  if (killA && !onField(s, a) && onField(s, t)) yield* trigger(s, t, 'kill', { victim: a });
+  if (flipped && s.cards[t]) yield* trigger(s, t, 'flip');
+}
+
+// ================================================================== damage, destruction, movement
+export function* dealDamage(s, p, n, { battle = false, src = null } = {}) {
+  n = Math.max(0, Math.round(n));
+  if (!n || s.winner != null) return;
+  const Pl = P(s, p);
+  Pl.lp = Math.max(0, Pl.lp - n);
+  s.stats[1 - p].damage += n;
+  log(s, `${Pl.name} takes ${n} damage.`);
+  yield ev({ t: 'damage', p, n, battle, src });
+  if (Pl.lp <= 0) lose(s, p);
+}
+
+export function* loseLp(s, p, n) {
+  const Pl = P(s, p);
+  Pl.lp = Math.max(0, Pl.lp - n);
+  yield ev({ t: 'damage', p, n, cost: true });
+  if (Pl.lp <= 0) lose(s, p);
+}
+
+export function* heal(s, p, n) {
+  if (n <= 0) return;
+  P(s, p).lp += n;
+  log(s, `${P(s, p).name} gains ${n} LP.`);
+  yield ev({ t: 'heal', p, n });
+}
+
+function protectedFrom(s, uid, reason) {
+  const c = s.cards[uid];
+  if (c.flags.safe === s.turn) return true;
+  if (reason === 'battle') {
+    if (restricted(s, uid, 'battleSafe')) return true;
+    if (hasKw(s, uid, 'sturdy') && c.used.sturdy !== s.turn) { c.used.sturdy = s.turn; return true; }
+  }
+  if (reason === 'effect' && restricted(s, uid, 'effectSafe')) return true;
+  return false;
+}
+
+export function* destroy(s, uids, reason = 'effect', by = null) {
+  const list = [];
+  for (const u of uids) {
+    if (!onField(s, u) || list.includes(u)) continue;
+    if (protectedFrom(s, u, reason)) { yield ev({ t: 'shielded', uid: u }); continue; }
+    list.push(u);
+  }
+  if (!list.length) return [];
+  for (const u of list) {
+    const c = s.cards[u];
+    if (CARDS[c.id].kind === 'unit') s.stats[1 - c.side].destroyed++;
+    log(s, `${nameOf(s, u)} is destroyed.`);
+  }
+  yield ev({ t: 'destroy', uids: list.slice(), reason });
+  return yield* toGrave(s, list, reason === 'battle' ? 'battle' : 'destroy', true);
+}
+
+// Send field cards to the grave, detaching anything that depended on them, then run Fall effects.
+export function* toGrave(s, uids, reason = 'effect', silent = false) {
+  const gone = [];
+  for (const u of uids) {
+    const c = s.cards[u];
+    if (!c) continue;
+    const wasField = isField(c.zone);
+    const side = c.side, zone = c.zone, slot = c.slot;
+    const isToken = c.token;
+    if (!silent) yield ev({ t: 'toGrave', uid: u, from: zone, reason });
+    place(s, u, 'grave');
+    if (wasField) gone.push({ uid: u, side, zone, slot, token: isToken });
+  }
+  // Equips and binding traps fall away with their unit.
+  const dependants = fieldCards(s).filter((u) => s.cards[u].attach != null && gone.some((g) => g.uid === s.cards[u].attach));
+  if (dependants.length) yield* toGrave(s, dependants, 'detached');
+  for (const g of gone) {
+    if (g.token || !s.cards[g.uid]) continue;
+    if (g.zone === 'unit') yield* trigger(s, g.uid, 'fall', { reason, side: g.side });
+  }
+  for (const g of gone) if (g.zone === 'unit') yield* broadcast(s, 'fall', { uid: g.uid, side: g.side, reason });
+  return gone.map((g) => g.uid);
+}
+
+export function* bounce(s, uids) {
+  const gone = [];
+  for (const u of uids) {
+    if (!onField(s, u)) continue;
+    const c = s.cards[u];
+    log(s, `${nameOf(s, u)} returns to the hand.`);
+    yield ev({ t: 'bounce', uid: u, from: c.zone });
+    gone.push(u);
+    place(s, u, 'hand');
+  }
+  const dependants = fieldCards(s).filter((u) => s.cards[u].attach != null && gone.includes(s.cards[u].attach));
+  if (dependants.length) yield* toGrave(s, dependants, 'detached');
+}
+
+export function* discardCard(s, uid) {
+  const c = s.cards[uid];
+  if (!c || c.zone !== 'hand') return;
+  log(s, `${P(s, c.owner).name} discards ${nameOf(s, uid)}.`);
+  place(s, uid, 'grave');
+  yield ev({ t: 'discard', uid, p: c.owner });
+}
+
+export function* specialSummon(s, p, uid, { pos = 'atk', faceDown = false, arrive = true } = {}) {
+  if (freeUnit(s, p) < 0) return false;
+  const c = s.cards[uid];
+  if (!c) return false;
+  place(s, uid, 'unit', { side: p, faceUp: !faceDown, pos: faceDown ? 'def' : pos });
+  c.turnIn = s.turn;
+  if (faceDown) c.setTurn = s.turn;
+  s.stats[p].summons++;
+  log(s, `${P(s, p).name} special summons ${nameOf(s, uid)}.`);
+  yield ev({ t: 'summon', uid, p, how: 'special' });
+  if (arrive && !faceDown) yield* afterSummon(s, p, uid, false);
+  return true;
+}
+
+export function* makeToken(s, p, id, { pos = 'atk' } = {}) {
+  if (freeUnit(s, p) < 0) return null;
+  const uid = newCard(s, id, p, 'limbo');
+  s.cards[uid].token = true;
+  place(s, uid, 'unit', { side: p, faceUp: true, pos });
+  s.cards[uid].turnIn = s.turn;
+  yield ev({ t: 'summon', uid, p, how: 'token' });
+  return uid;
+}
+
+// ================================================================== triggers
+export function* trigger(s, uid, kind, extra = {}) {
+  const c = s.cards[uid];
+  if (!c || s.winner != null) return;
+  const d = CARDS[c.id];
+  for (let i = 0; i < d.fx.length; i++) {
+    const e = d.fx[i];
+    if (e.kind !== kind) continue;
+    const me = kind === 'fall' && extra.side != null ? extra.side : c.side;
+    yield* runTrigger(s, me, uid, i, extra);
+    if (s.winner != null) return;
+  }
+}
+
+function* runTrigger(s, me, uid, i, extra) {
+  const c = s.cards[uid];
+  const d = CARDS[c.id];
+  const e = d.fx[i];
+  const ctx = makeCtx(s, me, uid, extra);
+  if (e.cond && !e.cond(ctx)) return;
+  if (e.once && c.used['fx' + i] === s.turn) return;
+  if (e.target) {
+    const opts = targetOptions(s, me, uid, e.target, ctx);
+    if (opts.length < (e.target.min ?? 1)) return;
+    if (e.optional) {
+      const yes = yield { decide: 'yesno', player: me, source: uid, prompt: `Use ${d.name}'s effect?`, ai: true };
+      if (!yes) return;
+    }
+    const n = e.target.count || 1;
+    const picks = yield {
+      decide: 'choose', player: me, kind: 'target', source: uid, options: opts, min: Math.min(opts.length, e.target.min ?? n), max: Math.min(n, opts.length),
+      ai: e.target.ai || 'high', prompt: e.target.prompt || `Choose a target for ${d.name}`,
+    };
+    ctx.targets = picks || [];
+  } else if (e.optional) {
+    const yes = yield { decide: 'yesno', player: me, source: uid, prompt: `Use ${d.name}'s effect?`, ai: true };
+    if (!yes) return;
+  }
+  if (e.once) c.used['fx' + i] = s.turn;
+  yield ev({ t: 'trigger', uid, kind: e.kind });
+  yield* e.run(ctx);
+}
+
+// Turn-start / turn-end effects on the field of player p (and the terrain).
+function* triggerField(s, kind, p) {
+  for (const u of fieldCards(s)) {
+    const c = s.cards[u];
+    if (!c || !c.faceUp || c.side !== p) continue;
+    yield* trigger(s, u, kind);
+    if (s.winner != null) return;
+  }
+}
+
+// Effects that watch other cards: { kind: 'when', on: 'summon' | 'fall', run }
+function* broadcast(s, on, data) {
+  for (const u of fieldCards(s)) {
+    const c = s.cards[u];
+    if (!c || !c.faceUp) continue;
+    const d = CARDS[c.id];
+    for (let i = 0; i < d.fx.length; i++) {
+      const e = d.fx[i];
+      if (e.kind !== 'when' || e.on !== on) continue;
+      if (u === data.uid && !e.self) continue;
+      yield* runTrigger(s, c.side, u, i, data);
+      if (s.winner != null) return;
+    }
+  }
+}
+
+// ================================================================== effect context
+// Card scripts receive this object. Queries are plain functions; anything that changes the
+// duel is a generator, so scripts write `yield* c.draw(2)`.
+export function makeCtx(s, me, uid, extra = {}) {
+  const card = s.cards[uid];
+  const ctx = {
+    s, me, opp: 1 - me, uid, card, targets: extra.targets || [], event: extra.event || null, link: extra.link || null, extra,
+    get target() { return this.targets[0]; },
+    d: (u) => CARDS[s.cards[u].id],
+    units: (p, f) => unitsOf(s, p).filter((u) => !f || match(s, u, f)),
+    backs: (p, f) => backOf(s, p).filter((u) => !f || match(s, u, f)),
+    hand: (p, f) => P(s, p).hand.filter((u) => !f || match(s, u, f)),
+    grave: (p, f) => P(s, p).grave.filter((u) => !f || match(s, u, f)),
+    deck: (p, f) => P(s, p).deck.filter((u) => !f || match(s, u, f)),
+    atk: (u) => atkOf(s, u),
+    def: (u) => defOf(s, u),
+    lp: (p) => P(s, p).lp,
+    free: (p) => s.players[p].units.filter((u) => u == null).length,
+    onField: (u) => onField(s, u),
+    faceUp: (u) => !!s.cards[u] && s.cards[u].faceUp,
+    is: (u, f) => match(s, u, f),
+    sideOf: (u) => s.cards[u].side,
+    rand: () => rnd(s),
+
+    *draw(n, p = me) { yield* draw(s, p, n); },
+    *damage(p, n) { yield* dealDamage(s, p, n); },
+    *heal(p, n) { yield* heal(s, p, n); },
+    *destroy(uids) { return yield* destroy(s, [].concat(uids), 'effect', me); },
+    *toGrave(uids) { return yield* toGrave(s, [].concat(uids), 'effect'); },
+    *bounce(uids) { yield* bounce(s, [].concat(uids)); },
+    *summon(u, o = {}) { return yield* specialSummon(s, o.side ?? me, u, o); },
+    *token(id, n = 1, o = {}) {
+      const out = [];
+      for (let i = 0; i < n; i++) { const t = yield* makeToken(s, o.side ?? me, id, o); if (t != null) out.push(t); }
+      return out;
+    },
+    *choose(options, o = {}) {
+      if (!options.length) return [];
+      const min = Math.min(options.length, o.min ?? o.count ?? 1);
+      const max = Math.min(options.length, o.max ?? o.count ?? 1);
+      const picks = yield { decide: 'choose', player: o.player ?? me, kind: o.kind || 'pick', source: uid, options, min, max, ai: o.ai || 'high', prompt: o.prompt || 'Choose' };
+      return picks || options.slice(0, min);
+    },
+    // Deck -> hand. `f` filters cards; the player picks.
+    *search(f, o = {}) {
+      const opts = P(s, me).deck.filter((u) => match(s, u, f));
+      if (!opts.length) { shuffle(s, P(s, me).deck); return []; }
+      const picks = yield* ctx.choose(opts, { kind: 'search', prompt: o.prompt || 'Add a card from your deck to your hand', ai: 'best', ...o });
+      for (const u of picks) {
+        place(s, u, 'hand');
+        log(s, `${P(s, me).name} adds ${nameOf(s, u)} to the hand.`);
+        yield ev({ t: 'toHand', uid: u, p: me, from: 'deck' });
+      }
+      shuffle(s, P(s, me).deck);
+      yield ev({ t: 'shuffle', p: me });
+      return picks;
+    },
+    *recover(f, o = {}) {
+      const opts = P(s, me).grave.filter((u) => match(s, u, f) && u !== uid);
+      if (!opts.length) return [];
+      const picks = yield* ctx.choose(opts, { kind: 'recover', prompt: o.prompt || 'Return a card from your grave to your hand', ai: 'best', ...o });
+      for (const u of picks) {
+        place(s, u, 'hand');
+        log(s, `${P(s, me).name} returns ${nameOf(s, u)} to the hand.`);
+        yield ev({ t: 'toHand', uid: u, p: me, from: 'grave' });
+      }
+      return picks;
+    },
+    *discard(p, n, o = {}) {
+      const hand = P(s, p).hand.slice();
+      if (!hand.length) return [];
+      let picks;
+      if (o.random) {
+        picks = [];
+        for (let i = 0; i < n && hand.length; i++) picks.push(hand.splice(Math.floor(rnd(s) * hand.length), 1)[0]);
+      } else {
+        picks = yield* ctx.choose(hand, { player: p, count: Math.min(n, hand.length), kind: 'discard', ai: 'low', prompt: `Discard ${n}` });
+      }
+      for (const u of picks) yield* discardCard(s, u);
+      return picks;
+    },
+    *buff(uids, atk = 0, defv = 0, o = {}) {
+      for (const u of [].concat(uids)) {
+        const c = s.cards[u];
+        if (!c || c.zone !== 'unit') continue;
+        c.mods.push({ atk, def: defv, turn: o.perm ? 0 : s.turn, kw: o.kw });
+        yield ev({ t: 'buff', uid: u, atk, def: defv });
+      }
+    },
+    *setPos(u, pos) {
+      const c = s.cards[u];
+      if (!c || c.zone !== 'unit') return;
+      if (!c.faceUp) { c.faceUp = true; yield ev({ t: 'flip', uid: u }); yield* trigger(s, u, 'flip'); }
+      if (c.pos !== pos && s.cards[u]) { c.pos = pos; yield ev({ t: 'pos', uid: u, pos }); }
+    },
+    flag(u, key, val = s.turn) { if (s.cards[u]) s.cards[u].flags[key] = val; },
+    attach(u) { card.attach = u; },
+    negateAttack(endBattle = false) { if (s.battle) { s.battle.negated = true; s.battle.endBattle = endBattle; } },
+    negateLink(l) { if (l) l.negated = true; },
+    eventLink() {
+      if (!ctx.event || ctx.event.linkIndex == null) return null;
+      return s.chain[ctx.event.linkIndex] || null;
+    },
+    *say(text) { log(s, text); yield ev({ t: 'note', text }); },
+  };
+  return ctx;
+}

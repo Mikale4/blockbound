@@ -1,0 +1,273 @@
+// Duel state: card registry, zones, stats. Pure data and pure functions, no DOM.
+// Everything in a duel state is plain JSON-like data so the AI can structuredClone it.
+
+export const CARDS = {};
+export const LP_START = 6000;
+export const HAND_START = 5;
+export const SLOTS = 5;
+export const HAND_LIMIT = 7;
+export const DECK_MIN = 30;
+export const DECK_MAX = 40;
+export const FORGE_MAX = 10;
+
+export function defineCards(list) {
+  for (const c of list) {
+    c.fx = c.fx || [];
+    c.kw = c.kw || [];
+    if (c.kind === 'unit') { c.tier = c.tier || 1; c.atk = c.atk ?? 0; c.def = c.def ?? 0; }
+    CARDS[c.id] = c;
+  }
+}
+
+// ------------------------------------------------------------------ random
+export function rnd(s) {
+  let t = (s.seed = (s.seed + 0x6d2b79f5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+export function shuffle(s, arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd(s) * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// ------------------------------------------------------------------ setup
+function emptyPlayer(name, extra = {}) {
+  return {
+    name, lp: LP_START, deck: [], hand: [], grave: [], banished: [], forge: [],
+    units: Array(SLOTS).fill(null), back: Array(SLOTS).fill(null),
+    normalUsed: false, ...extra,
+  };
+}
+
+export function newCard(s, id, owner, zone) {
+  const uid = s.nextUid++;
+  s.cards[uid] = {
+    uid, id, owner, side: owner, zone, slot: -1, faceUp: false, pos: 'atk',
+    mods: [], attacks: 0, turnIn: 0, setTurn: 0, posTurn: 0, used: {}, flags: {}, attach: null, moved: 0, token: false,
+  };
+  return uid;
+}
+
+// players: [{ name, main: [ids], forge: [ids], ...extra }]
+export function createDuel({ players, seed = (Math.random() * 2 ** 31) | 0, first = null }) {
+  const s = {
+    seed: seed | 0, turn: 1, active: 0, phase: 'start', players: [], cards: {}, nextUid: 1,
+    chain: [], battle: null, terrain: null, winner: null, log: [], stats: [newStats(), newStats()],
+  };
+  players.forEach((p, i) => {
+    const { main = [], forge = [], name = `Player ${i + 1}`, ...extra } = p;
+    const P = emptyPlayer(name, extra);
+    s.players.push(P);
+    for (const id of main) { const u = newCard(s, id, i, 'deck'); P.deck.push(u); }
+    for (const id of forge) { const u = newCard(s, id, i, 'forge'); P.forge.push(u); s.cards[u].faceUp = true; }
+    shuffle(s, P.deck);
+  });
+  s.active = first == null ? (rnd(s) < 0.5 ? 0 : 1) : first;
+  return s;
+}
+
+function newStats() {
+  return { summons: 0, spells: 0, traps: 0, destroyed: 0, damage: 0, stacks: 0, offerings: 0, attacks: 0 };
+}
+
+// ------------------------------------------------------------------ lookups
+export const def = (s, uid) => CARDS[s.cards[uid].id];
+export const isField = (z) => z === 'unit' || z === 'back' || z === 'terrain';
+export const onField = (s, uid) => !!s.cards[uid] && isField(s.cards[uid].zone);
+export const isUnitDef = (d) => d.kind === 'unit';
+
+export function unitsOf(s, p) { return s.players[p].units.filter((u) => u != null); }
+export function backOf(s, p) { return s.players[p].back.filter((u) => u != null); }
+export function freeUnit(s, p) { return s.players[p].units.indexOf(null); }
+export function freeBack(s, p) { return s.players[p].back.indexOf(null); }
+export function countFree(arr) { return arr.filter((u) => u == null).length; }
+
+// Every card on the field, both players, plus the terrain.
+export function fieldCards(s) {
+  const out = [];
+  for (const P of s.players) {
+    for (const u of P.units) if (u != null) out.push(u);
+    for (const u of P.back) if (u != null) out.push(u);
+  }
+  if (s.terrain != null) out.push(s.terrain);
+  return out;
+}
+
+export function log(s, text) {
+  s.log.push({ turn: s.turn, text });
+  if (s.log.length > 300) s.log.splice(0, s.log.length - 300);
+}
+
+// ------------------------------------------------------------------ zones
+function removeFrom(s, c) {
+  const P = s.players[c.side];
+  if (c.zone === 'unit') { if (P.units[c.slot] === c.uid) P.units[c.slot] = null; }
+  else if (c.zone === 'back') { if (P.back[c.slot] === c.uid) P.back[c.slot] = null; }
+  else if (c.zone === 'terrain') { if (s.terrain === c.uid) s.terrain = null; }
+  else {
+    const arr = P[c.zone];
+    if (arr) { const i = arr.indexOf(c.uid); if (i >= 0) arr.splice(i, 1); }
+  }
+}
+
+// Move a card. Field zones belong to `side`; every other zone belongs to the owner.
+// Returns false if the card vanished (tokens leaving the field).
+export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } = {}) {
+  const c = s.cards[uid];
+  if (!c) return false;
+  const d = CARDS[c.id];
+  const wasField = isField(c.zone);
+  removeFrom(s, c);
+  c.moved++;
+  if (wasField && !isField(zone)) {
+    c.mods = []; c.attacks = 0; c.used = {}; c.flags = {}; c.attach = null; c.pos = 'atk';
+    if (c.token) { delete s.cards[uid]; return false; }
+  }
+  // Monoliths never go to the hand or deck; they return to the forge.
+  if (d.mono && (zone === 'hand' || zone === 'deck')) zone = 'forge';
+  c.zone = zone;
+  if (isField(zone)) {
+    c.side = side ?? c.side;
+    const P = s.players[c.side];
+    if (zone === 'unit') {
+      const k = slot ?? P.units.indexOf(null);
+      P.units[k] = uid; c.slot = k;
+      c.faceUp = faceUp ?? true; c.pos = pos ?? 'atk';
+    } else if (zone === 'back') {
+      const k = slot ?? P.back.indexOf(null);
+      P.back[k] = uid; c.slot = k;
+      c.faceUp = faceUp ?? false;
+    } else {
+      s.terrain = uid; c.slot = 0; c.faceUp = true;
+    }
+  } else {
+    c.side = c.owner; c.slot = -1;
+    const P = s.players[c.owner];
+    c.faceUp = zone === 'grave' || zone === 'forge' || zone === 'banished';
+    if (zone === 'deck' && !bottom) P.deck.push(uid);
+    else if (zone === 'deck') P.deck.unshift(uid);
+    else P[zone].push(uid);
+  }
+  return true;
+}
+
+// ------------------------------------------------------------------ stats
+// Auras are continuous effects on face-up field cards: fn(s, srcCard, targetCard) -> { atk, def, kw: [], noAttack, noPos }
+function auras(s, target) {
+  const out = [];
+  for (const u of fieldCards(s)) {
+    const src = s.cards[u];
+    if (!src.faceUp) continue;
+    const d = CARDS[src.id];
+    for (const e of d.fx) {
+      if (e.kind !== 'aura') continue;
+      const r = e.aura(s, src, target);
+      if (r) out.push(r);
+    }
+  }
+  return out;
+}
+
+function stat(s, uid, key) {
+  const c = s.cards[uid];
+  if (!c) return 0;
+  const d = CARDS[c.id];
+  let v = d[key] ?? 0;
+  if (c.zone === 'unit' && c.faceUp) {
+    for (const m of c.mods) if (!m.turn || m.turn === s.turn) v += m[key] || 0;
+    for (const r of auras(s, c)) v += r[key] || 0;
+  }
+  return Math.max(0, v);
+}
+
+export const atkOf = (s, uid) => stat(s, uid, 'atk');
+export const defOf = (s, uid) => stat(s, uid, 'def');
+export const tierOf = (s, uid) => CARDS[s.cards[uid].id].tier || 0;
+
+export function hasKw(s, uid, kw) {
+  const c = s.cards[uid];
+  if (!c) return false;
+  if (!c.faceUp && c.zone === 'unit') return false;
+  const d = CARDS[c.id];
+  if (d.kw.includes(kw)) return true;
+  if (c.zone !== 'unit') return false;
+  for (const m of c.mods) if ((!m.turn || m.turn === s.turn) && m.kw && m.kw.includes(kw)) return true;
+  for (const r of auras(s, c)) if (r.kw && r.kw.includes(kw)) return true;
+  return false;
+}
+
+export function restricted(s, uid, key) {
+  const c = s.cards[uid];
+  if (!c || c.zone !== 'unit') return false;
+  if (c.flags[key] && (c.flags[key] === true || c.flags[key] === s.turn)) return true;
+  for (const r of auras(s, c)) if (r[key]) return true;
+  return false;
+}
+
+// Filters used by card scripts: { kind, el, kin, arch, maxTier, minTier, faceUp, pos, not, mono, token, fn }
+export function match(s, uid, f = {}) {
+  const c = s.cards[uid];
+  if (!c) return false;
+  const d = CARDS[c.id];
+  if (typeof f === 'function') return f(s, uid, c, d);
+  if (f.kind && d.kind !== f.kind) return false;
+  if (f.sub && d.sub !== f.sub) return false;
+  if (f.el && d.el !== f.el) return false;
+  if (f.kin && d.kin !== f.kin) return false;
+  if (f.arch && d.arch !== f.arch) return false;
+  if (f.maxTier != null && (d.kind !== 'unit' || d.tier > f.maxTier)) return false;
+  if (f.minTier != null && (d.kind !== 'unit' || d.tier < f.minTier)) return false;
+  if (f.maxAtk != null && (d.kind !== 'unit' || atkOf(s, uid) > f.maxAtk)) return false;
+  if (f.minAtk != null && (d.kind !== 'unit' || atkOf(s, uid) < f.minAtk)) return false;
+  if (f.faceUp != null && c.faceUp !== f.faceUp) return false;
+  if (f.pos && (c.pos !== f.pos || !c.faceUp)) return false;
+  if (f.not != null && (Array.isArray(f.not) ? f.not.includes(uid) : f.not === uid)) return false;
+  if (f.notId && d.id === f.notId) return false;
+  if (f.mono != null && !!d.mono !== f.mono) return false;
+  if (f.token != null && c.token !== f.token) return false;
+  if (f.fn && !f.fn(s, uid, c, d)) return false;
+  return true;
+}
+
+// Tier a unit contributes to a stack: some units may count as one of several tiers.
+export function stackTiers(d) { return d.stackAs ? [d.tier, ...d.stackAs] : [d.tier]; }
+
+// Does some subset of `pool` (uids) meet the monolith's stack requirement? Returns the subsets.
+export function stackSets(s, monoDef, pool, limit = 64) {
+  const req = monoDef.stack;
+  const out = [];
+  const n = pool.length;
+  for (let mask = 1; mask < 1 << n && out.length < limit; mask++) {
+    const set = [];
+    for (let i = 0; i < n; i++) if (mask & (1 << i)) set.push(pool[i]);
+    if (stackValid(s, monoDef, set)) out.push(set);
+  }
+  return out;
+}
+
+export function stackValid(s, monoDef, set) {
+  const req = monoDef.stack;
+  if (!req) return false;
+  if (set.length < (req.min || 2) || set.length > (req.max || 5)) return false;
+  const defs = set.map((u) => CARDS[s.cards[u].id]);
+  if (defs.some((d) => d.kind !== 'unit' || d.mono)) return false;
+  if (req.each && !defs.every(req.each)) return false;
+  if (req.some && !defs.some(req.some)) return false;
+  // Every combination of alternative tiers.
+  let sums = new Set([0]);
+  for (const d of defs) {
+    const next = new Set();
+    for (const v of sums) for (const t of stackTiers(d)) next.add(v + t);
+    sums = next;
+  }
+  return sums.has(monoDef.tier);
+}
+
+export function offeringsFor(s, p, d) {
+  if (d.offer != null) return typeof d.offer === 'function' ? d.offer(s, p) : d.offer;
+  return d.tier >= 7 ? 2 : d.tier >= 5 ? 1 : 0;
+}
