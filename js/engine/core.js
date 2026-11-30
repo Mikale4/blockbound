@@ -13,7 +13,7 @@ export const DECK_MAX = 60;
 // Drawing only refills the hand, so a locked board could go on forever: at the end of this turn
 // the duelist with more LP wins (then more cards left in the deck, then the player who went second).
 export const TURN_LIMIT = 60;
-export const FORGE_MAX = 10;
+export const FORGE_MAX = 20;
 
 export function defineCards(list) {
   for (const c of list) {

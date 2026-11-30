@@ -196,7 +196,7 @@ export function deckProblems(save, deck) {
   if (!deck) return ['No deck selected.'];
   if (deck.main.length < DECK_MIN) out.push(`Main deck needs at least ${DECK_MIN} cards (${deck.main.length}).`);
   if (deck.main.length > DECK_MAX) out.push(`Main deck can have at most ${DECK_MAX} cards.`);
-  if (deck.forge.length > FORGE_MAX) out.push(`Forge can hold at most ${FORGE_MAX} Monoliths.`);
+  if (deck.forge.length > FORGE_MAX) out.push(`The Forge can hold at most ${FORGE_MAX} cards.`);
   const counts = {};
   for (const id of [...deck.main, ...deck.forge]) counts[id] = (counts[id] || 0) + 1;
   for (const [id, n] of Object.entries(counts)) {

@@ -77,7 +77,7 @@ There is no online play: every opponent is the AI on your device.
 
 ## Rules in short
 
-- 8000 LP and 5 cards each; decks hold 40 to 60 cards. Reduce your opponent to 0, or make
+- 8000 LP and 5 cards each; decks hold 40 to 60 cards, plus a Forge of up to 20. Reduce your opponent to 0, or make
   them draw from an empty deck. At turn 60 the duelist with more LP wins.
 - Turn: Draw, Main, Battle, Main 2, End. Draw until you hold 5 cards (none if you already
   do). The first player cannot attack on the first turn. At the end of your turn, discard down

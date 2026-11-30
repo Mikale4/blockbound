@@ -1,5 +1,5 @@
 // Menu screens. Each takes the app and fills #screen.
-import { CARDS, DECK_MIN, DECK_MAX } from '../engine/core.js';
+import { CARDS, DECK_MIN, DECK_MAX, FORGE_MAX } from '../engine/core.js';
 import { COLLECTIBLE, ARCHES, ELEMENTS, RARITY, cardLimit } from '../data/cards.js';
 import { STARTERS, MASTER } from '../data/decks.js';
 import { PACKS, SPOTLIGHT, packById, PACK_COST, KIT_COST, SOLO, RANKS, STARS_PER_RANK, MISSIONS, RIVAL_NAMES } from '../data/meta.js';
@@ -372,7 +372,7 @@ export function decksScreen(app) {
       const d = { id: newDeckId(), name: `${base.name} copy`.slice(0, 24), main: base.main.slice(), forge: base.forge.slice() };
       s.decks.push(d); app.persist(); app.go('editor', { id: d.id });
     } }, 'Copy active')));
-  wrap.append(h('p.muted', { style: { fontSize: '12px', margin: 0 } }, `A deck needs ${DECK_MIN} to ${DECK_MAX} cards, with up to 3 copies of a card (1 for Legendaries and some others). Monoliths go in the Forge, up to 10.`));
+  wrap.append(h('p.muted', { style: { fontSize: '12px', margin: 0 } }, `A deck needs ${DECK_MIN} to ${DECK_MAX} cards, with up to 3 copies of a card (1 for Legendaries and some others). Monoliths and Bond units go in the Forge, up to ${FORGE_MAX}.`));
   c.append(wrap);
 }
 
@@ -431,7 +431,7 @@ export function editorScreen(app, { id }) {
     const tiers = [[1, 4], [5, 6], [7, 12]].map(([lo, hi]) => deck.main.filter((x) => CARDS[x].kind === 'unit' && CARDS[x].tier >= lo && CARDS[x].tier <= hi).length);
     clear(stats).append(
       h('b', { class: bad ? 'bad' : 'ok' }, `${deck.main.length}`), h('span', `/${DECK_MIN}–${DECK_MAX}`),
-      h('span.sep', '·'), h('span', `Forge ${deck.forge.length}/10`),
+      h('span.sep', '·'), h('span', `Forge ${deck.forge.length}/${FORGE_MAX}`),
       h('span.sep', '·'), h('span', `${nU} units ${nS} spells ${nT} traps`),
       h('span.sep', '·'), h('span', { title: 'Units by Tier' }, `Tier 1–4: ${tiers[0]} · 5–6: ${tiers[1]} · 7+: ${tiers[2]}`),
       h('span.dk-note', { class: probs.length ? 'bad' : 'ok' }, probs.length ? probs[0] : 'Ready to duel'));
@@ -801,7 +801,7 @@ export function rulesBody() {
     h('h3', 'Spells and Traps'),
     h('ul', h('li', 'Spells are activated in your Main Phase. Quick Spells can also be set and used on either player\'s turn.'), h('li', 'Equip, Lasting and Terrain cards stay on the field. Only one Terrain can be in play; a new one replaces it.'), h('li', 'Traps must be set first and can be used from the next turn on, often when your opponent attacks or summons.'), h('li', 'When a card is activated the other duelist can respond. The last card activated resolves first.')),
     h('h3', 'Monoliths and Stack Summons'),
-    h('p', 'Monoliths wait in your Forge, not your deck. In your Main Phase, send units you control whose Tiers add up exactly to a Monolith\'s Tier to the grave, and the Monolith is summoned. Some Monoliths ask for a certain kind of unit among the materials; generic ones take any units. Open the Forge to see which ones are ready.'),
+    h('p', 'Monoliths wait in your Forge (up to 20 cards), not your deck. In your Main Phase, send units you control whose Tiers add up exactly to a Monolith\'s Tier to the grave, and the Monolith is summoned. Some Monoliths ask for a certain kind of unit among the materials; generic ones take any units. Open the Forge to see which ones are ready.'),
     h('h3', 'Bond Summons'),
     h('p', 'Bond units also wait in your Forge. Each lists exact materials, like "1 Rime unit + 1 Beast". In your Main Phase, send units you control that match every listed material to the grave to summon it. Some Spells let you use cards from your hand as materials too.'),
     h('h3', 'Ascend Summons'),

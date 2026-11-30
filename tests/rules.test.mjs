@@ -4,11 +4,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/data/cards.js';
-import { createDuel, place, newCard, CARDS, HAND_LIMIT, HAND_START, DECK_MIN, TURN_LIMIT } from '../js/engine/core.js';
+import { createDuel, place, newCard, CARDS, HAND_LIMIT, HAND_START, DECK_MIN, TURN_LIMIT, FORGE_MAX } from '../js/engine/core.js';
+import { COLLECTIBLE } from '../js/data/cards.js';
 import { duel, doAction, mainActions, canStack } from '../js/engine/rules.js';
 import { runSync } from '../js/engine/runner.js';
 import { makeAI } from '../js/engine/ai.js';
-import { upgradeSave, deckProblems } from '../js/meta/save.js';
+import { upgradeSave, deckProblems, freshSave, grant, canAdd } from '../js/meta/save.js';
 
 const filler = Array(DECK_MIN).fill('n_squire');
 function setup(seed = 1) {
@@ -159,4 +160,17 @@ test('the AI sets Rebuild and then uses it', () => {
   s.cards[rb].setTurn = 1;
   const b = ai(s, { decide: 'main', player: 0, phase: 'main1', actions: mainActions(s, 0) });
   assert.equal(b.uid, rb, 'activates it from the field');
+});
+
+test('the Forge holds up to 20 cards', () => {
+  assert.equal(FORGE_MAX, 20);
+  const s = freshSave();
+  const monos = COLLECTIBLE.filter((id) => CARDS[id].mono);
+  for (const id of monos) grant(s, [id, id, id]);
+  const deck = { id: 'f', name: 'f', main: [], forge: [] };
+  for (const id of monos) while (canAdd(s, deck, id)) deck.forge.push(id);
+  assert.equal(deck.forge.length, FORGE_MAX);
+  assert.ok(!deckProblems(s, deck).some((p) => /Forge/.test(p)));
+  deck.forge.push(monos[0]);
+  assert.ok(deckProblems(s, deck).some((p) => /Forge can hold at most 20/.test(p)));
 });
