@@ -720,8 +720,7 @@ export function attackOptions(s, p) {
   for (const uid of unitsOf(s, p)) {
     if (!canAttack(s, uid)) continue;
     const targets = guards.length ? guards : open;
-    const swift = hasKw(s, uid, 'swift') && s.cards[uid].turnIn !== s.turn;
-    const direct = !guards.length && (opps.length === 0 || swift);
+    const direct = !guards.length && (opps.length === 0 || hasKw(s, uid, 'swift'));
     if (targets.length || direct) out.push({ uid, targets: targets.slice(), direct });
   }
   return out;

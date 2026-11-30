@@ -9,7 +9,7 @@ const KW = {
   guard: ['Guard', 'Opponents must attack this unit first.'],
   pierce: ['Pierce', 'Deals the difference as damage when it destroys a Defense Position unit.'],
   twin: ['Twin', 'Can attack twice each Battle Phase.'],
-  swift: ['Swift', 'Can attack directly even if your opponent has units, from the turn after it arrives.'],
+  swift: ['Swift', 'Can attack directly even if your opponent has units.'],
   ward: ['Ward', 'Cannot be targeted by your opponent\'s effects.'],
   sturdy: ['Sturdy', 'Once per turn, it is not destroyed by battle.'],
   drain: ['Drain', 'Battle damage this unit deals is also gained as LP by its controller.'],

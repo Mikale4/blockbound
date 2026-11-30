@@ -107,7 +107,7 @@ There is no online play: every opponent is the AI on your device.
 - Freeze stops a unit attacking or changing position until the end of its controller's next
   turn. Charge counters are stored on cards and spent by effects. Banished cards leave play
   without going to the grave.
-- Keywords: Guard, Pierce, Twin, Swift (attacks directly from the turn after it arrives), Ward, Sturdy, Drain (gain the battle damage as LP),
+- Keywords: Guard, Pierce, Twin, Swift, Ward, Sturdy, Drain (gain the battle damage as LP),
   Veil (cannot be attacked while its controller has a unit without Veil). Timings: Arrive,
   Fall, Brace (summoned in Defense Position).
 - A coin toss starts each duel; the winner chooses to go first or second.
