@@ -41,19 +41,24 @@ export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 export function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
 
 // Tap and long-press on one element without the two firing together.
+// Only the main button counts: a right-click means "back" (see App.back), not a tap.
 export function press(el, { tap, hold, holdMs = 420 }) {
-  let timer = null, held = false, sx = 0, sy = 0;
+  let timer = null, held = false, down = false, sx = 0, sy = 0;
   el.addEventListener('pointerdown', (e) => {
+    down = e.button === 0;
+    if (!down) return;
     held = false; sx = e.clientX; sy = e.clientY;
     if (hold) timer = setTimeout(() => { held = true; hold(e); }, holdMs);
   });
   const cancel = () => { clearTimeout(timer); timer = null; };
   el.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - sx, e.clientY - sy) > 12) cancel(); });
   el.addEventListener('pointerleave', cancel);
-  el.addEventListener('pointercancel', cancel);
+  el.addEventListener('pointercancel', () => { cancel(); down = false; });
   el.addEventListener('pointerup', (e) => {
     const wasHeld = held;
     cancel();
+    if (!down || e.button !== 0) return;
+    down = false;
     if (!wasHeld && tap && Math.hypot(e.clientX - sx, e.clientY - sy) <= 12) tap(e);
   });
   el.addEventListener('contextmenu', (e) => e.preventDefault());

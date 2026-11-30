@@ -304,7 +304,13 @@ export class Board {
     } else if (rec.model) {
       rec.model.visible = false;
     }
-    if (!changed && !instant) return;
+    if (!changed && !instant) {
+      // An animation that was cut short (say, an attack that began before the unit finished
+      // dropping in) can leave a card off its slot. Nothing else moves it, so bring it home.
+      const pos3 = rec.group.position;
+      if (!rec.busy && pos3.distanceToSquared(p) > 1e-4 && !this.tweens.some((t) => t.obj === pos3)) this.tween(pos3, { x: p.x, y: p.y, z: p.z }, 0.25, ease.out);
+      return;
+    }
     if (instant || rec.busy) {
       rec.group.position.copy(p);
       rec.group.rotation.set(0, rotY, 0);
@@ -619,7 +625,7 @@ export class Board {
   async activateFx(uid) {
     const rec = this.cards.get(uid);
     if (!rec) return;
-    const pos = rec.group.position.clone();
+    const pos = rec.zone ? this.slotPos(rec.side, rec.zone, rec.slot) : rec.group.position.clone();
     const d = CARDS[rec.id];
     const col = d.kind === 'trap' ? 0xff5d8a : d.kind === 'spell' ? 0x45e0d0 : elColor(d);
     this.tween(rec.group.position, { y: 0.5 }, 0.15).then(() => this.tween(rec.group.position, { y: pos.y }, 0.2));
@@ -630,7 +636,8 @@ export class Board {
   async attackFx(a, d, side) {
     const rec = this.cards.get(a);
     if (!rec) return;
-    const from = rec.group.position.clone();
+    // Lunge from and back to the unit's slot, not wherever it is mid-animation.
+    const from = rec.zone ? this.slotPos(rec.side, rec.zone, rec.slot) : rec.group.position.clone();
     const to = d != null && this.cards.get(d) ? this.cards.get(d).group.position.clone() : new THREE.Vector3(from.x * 0.5, 0.12, side === 0 ? -3.6 : 3.6);
     const dir = to.clone().sub(from);
     const hitAt = from.clone().addScaledVector(dir, 0.78);

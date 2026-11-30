@@ -4,46 +4,117 @@ import { CARDS } from './engine/core.js';
 import { Board } from './gfx/board.js';
 import { preloadArt } from './gfx/art.js';
 import { STARTERS } from './data/decks.js';
-import { loadSave, writeSave, activeDeck, deckProblems, grant, recordDuel, rankResult, dailyCheck } from './meta/save.js';
+import { freshSave, activeDeck, deckProblems, grant, recordDuel, rankResult, dailyCheck } from './meta/save.js';
+import { migrateLegacy, lastProfile, loadProfileSave, writeProfileSave, touchProfile, getProfile } from './meta/profiles.js';
 import { MISSIONS, RANKS } from './data/meta.js';
 import { DuelScreen } from './ui/duel.js';
 import * as S from './ui/screens.js';
-import { h, $, clear, toast } from './ui/dom.js';
-import { cardEl } from './ui/card.js';
-import { sfx, unlockAudio, audioSettings, playMusic } from './audio.js';
+import { h, $, toast } from './ui/dom.js';
+import { sfx, unlockAudio, audioSettings, playMusic, loadAudioFiles } from './audio.js';
 
 class App {
   constructor() {
-    this.save = loadSave();
+    // Nobody is signed in until the login screen says so; this stand-in keeps settings readable.
+    this.profile = null;
+    this.save = freshSave();
     this.board = new Board($('#gl'));
     this.duel = new DuelScreen(this);
     this.modals = [];
     this.current = null;
+    this.screenBack = null;
     this.applySettings();
+    loadAudioFiles();
     window.addEventListener('resize', () => this.board.resize());
     document.addEventListener('pointerdown', () => unlockAudio(), { once: true });
+    this.bindBack();
     // Draw the art for the starters first; the rest fills in as it is needed.
     preloadArt(Object.values(STARTERS).map((s) => s.mascot));
   }
 
-  persist() { writeSave(this.save); }
+  persist() { if (this.profile) writeProfileSave(this.profile.id, this.save); }
   applySettings() { audioSettings(this.save.settings); }
   music(name) { playMusic(name); }
+
+  // -------------------------------------------------------------- profiles
+  signIn(profile, { remember = false } = {}) {
+    this.profile = touchProfile(profile.id, remember) || profile;
+    this.save = loadProfileSave(profile.id);
+    this.save.name = this.profile.name;
+    this.applySettings();
+    const gift = dailyCheck(this.save);
+    this.persist();
+    unlockAudio();
+    sfx('coin');
+    this.music('menu');
+    if (!this.save.starter) this.go('starter');
+    else this.go('home', { gift });
+  }
+
+  signOut() {
+    this.persist();
+    this.profile = null;
+    this.save = freshSave();
+    this.applySettings();
+    this.go('login');
+  }
+
+  // Keeps the signed-in profile's name and password state current after Settings changes them.
+  refreshProfile() { if (this.profile) this.profile = getProfile(this.profile.id) || this.profile; }
+
+  // -------------------------------------------------------------- back / cancel
+  // Right-click (with a mouse) and Escape both mean "cancel or go back" everywhere.
+  bindBack() {
+    let lastPointer = 'mouse';
+    document.addEventListener('pointerdown', (e) => { lastPointer = e.pointerType || 'mouse'; }, true);
+    document.addEventListener('contextmenu', (e) => {
+      // Text fields keep the browser's menu, for copy and paste.
+      if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
+      e.preventDefault();
+      // A long-press on a touch screen also fires contextmenu; that one means "read the card".
+      if ((e.pointerType || lastPointer) !== 'mouse') return;
+      this.back();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const f = document.activeElement;
+      if (!this.modals.length && f && /^(INPUT|TEXTAREA)$/.test(f.tagName)) { f.blur(); return; }
+      e.preventDefault();
+      this.back();
+    });
+  }
+
+  back() {
+    const top = this.modals[this.modals.length - 1];
+    if (top) {
+      if (top._back) top._back();
+      else if (!top._noClose) { sfx('click'); top._close(); }
+      return true;
+    }
+    const opening = $('.opening');
+    if (opening) { if (opening._back) opening._back(); return true; }
+    if (!$('#duel').hidden) return this.duel.back();
+    if (this.screenBack) { sfx('click'); this.screenBack(); return true; }
+    return false;
+  }
 
   missionsReady() {
     return this.save.missions.list.some((m) => !m.claimed && m.progress >= ((MISSIONS.find((x) => x.id === m.id) || {}).goal || Infinity));
   }
 
   go(name, params = {}) {
+    if (name === 'title') name = 'login';
+    if (!this.profile) name = 'login';
+    else if (name !== 'login' && name !== 'starter' && !this.save.starter) name = 'starter';
     this.closeAllModals();
     this.current = { name, params };
     this.onCollectionChange = null;
+    this.screenBack = null;
     const fn = {
-      title: S.titleScreen, starter: S.starterScreen, home: S.homeScreen, solo: S.soloScreen, duel: S.duelScreen,
+      login: S.loginScreen, starter: S.starterScreen, home: S.homeScreen, solo: S.soloScreen, duel: S.duelScreen,
       decks: S.decksScreen, editor: S.editorScreen, shop: S.shopScreen, cards: S.cardsScreen, missions: S.missionsScreen, settings: S.settingsScreen,
     }[name] || S.homeScreen;
-    if (name !== 'title' && name !== 'starter' && !this.save.starter) return this.go('starter');
     fn(this, params);
+    if (this.profile) this.music(['decks', 'editor', 'cards'].includes(name) ? 'deck' : 'menu');
     const content = $('#screen .content');
     if (content) content.scrollTop = 0;
   }
@@ -59,12 +130,14 @@ class App {
     if (p2) p2.scrollTop = y;
   }
 
-  // Returns a close function.
-  modal(title, body, footer = null, { stack = false, noClose = false } = {}) {
+  // Returns a close function. onBack: what right-click / Escape does (by default, close).
+  modal(title, body, footer = null, { stack = false, noClose = false, onBack = null } = {}) {
     if (!stack) this.closeAllModals();
     const layer = h('div.modal-layer');
     const close = () => { layer.remove(); this.modals = this.modals.filter((m) => m !== layer); };
     layer._close = close;
+    layer._noClose = noClose;
+    layer._back = onBack;
     const box = h('div.mbox',
       h('header', h('h2', title), noClose ? null : h('button.xbtn', { onclick: () => { sfx('click'); close(); }, 'aria-label': 'Close' }, '✕')),
       h('div.mbody', body),
@@ -128,11 +201,10 @@ class App {
     if (!rewards.length) rewards.push([cfg.mode === 'solo' ? 'No reward' : 'Result', cfg.mode === 'solo' ? 'Win to claim this stage' : 'Better luck next time']);
     if (this.missionsReady()) rewards.push(['Missions', 'A mission is ready to claim']);
     this.persist();
-    sfx(won ? 'win' : 'lose');
+    this.music(won ? 'win' : 'lose');
     await this.showResult(won, rewards, res, cfg);
     this.duel.teardown();
     this.board.clear();
-    this.music('menu');
     this.go(back.name, back.params);
   }
 
@@ -150,16 +222,14 @@ class App {
 }
 
 function boot() {
+  migrateLegacy();
   const app = new App();
   window.blockbound = app;
-  const gift = app.save.starter ? dailyCheck(app.save) : 0;
-  if (!app.save.starter) dailyCheck(app.save);
-  app.persist();
   $('#boot').remove();
-  const q = new URLSearchParams(location.search);
-  if (q.has('home') && app.save.starter) app.go('home', { gift });
-  else app.go('title');
-  if (gift) setTimeout(() => toast(`Daily login: +${gift} Crystals`), 600);
+  // Developer shortcut: ?home signs straight in to the last profile if it needs no password here.
+  const last = lastProfile();
+  if (new URLSearchParams(location.search).has('home') && last && (!last.pass || last.remember)) app.signIn(last, { remember: last.remember });
+  else app.go('login');
 }
 
 try { boot(); } catch (e) {

@@ -22,6 +22,9 @@ export class DuelScreen {
     this.lpShown = [LP_START, LP_START];
     this.handIds = [];
     this.loop = null;
+    this.auto = false; // Auto mode: the AI plays the human side until switched off.
+    this.backAction = null; // what right-click / Escape does in the current prompt
+    this.inputClose = null; // closes a choice dialog that belongs to the current prompt
   }
 
   get speed() { return this.app.save.settings.speed || 1; }
@@ -43,15 +46,19 @@ export class DuelScreen {
     this.s = s;
     this.lpShown = [s.players[0].lp, s.players[1].lp];
     const ai = makeAI(cfg.opp.level || 'normal');
-    // Developer switch: ?auto lets the AI play the human side too.
-    const auto = /[?&]auto\b/.test(location.search) ? makeAI('normal') : null;
+    // Auto plays at Normal, which does not look at the opponent's face-down cards.
+    // ?auto in the address starts every duel with it on.
+    this.autoAI = makeAI('normal');
+    this.auto = /[?&]auto\b/.test(location.search);
+    this.paintAuto();
     this.board.clear();
     this.board.speed = this.speed;
     this.layout();
-    this.refresh(s);
+    this.mood = 'duel';
     this.app.music('duel');
+    this.refresh(s);
     const winner = await runAsync(duelLoop(s), s, {
-      decide: (st, req) => (req.player === 0 ? (auto ? this.aiDecide(st, req, auto) : this.decide(st, req)) : this.aiDecide(st, req, ai)),
+      decide: (st, req) => (req.player === 0 ? (this.auto ? this.aiDecide(st, req, this.autoAI) : this.decide(st, req)) : this.aiDecide(st, req, ai)),
       onEvent: (ev, st) => this.play(ev, st),
       stop: () => this.aborted,
     });
@@ -90,7 +97,9 @@ export class DuelScreen {
     U.secondary = h('button.btn.ghost.small', { onclick: () => this.onSecondary() }, 'End Turn');
     U.actbar = h('div.actbar', U.secondary, U.primary);
     U.actbar.hidden = true;
+    U.autoBtn = h('button.btn.ghost.small.autobtn', { onclick: () => this.setAuto(!this.auto), 'aria-pressed': 'false', title: 'Auto: let the AI play for you (A)' }, h('i'), 'Auto');
     U.topbtns = h('div.topbtns',
+      U.autoBtn,
       h('button.btn.ghost.small', { onclick: () => this.showLog(), 'aria-label': 'Duel log' }, 'Log'),
       h('button.btn.ghost.small', { onclick: () => this.menu(), 'aria-label': 'Duel menu' }, '☰'));
     U.hint = h('div.hint', '');
@@ -114,12 +123,23 @@ export class DuelScreen {
     }
     this.onResize = () => this.layout();
     window.addEventListener('resize', this.onResize);
+    // A toggles Auto (keyboards only; not while typing or with a dialog open).
+    this.onKey = (e) => {
+      if (e.key !== 'a' && e.key !== 'A') return;
+      if (e.ctrlKey || e.metaKey || e.altKey || this.root.hidden || this.app.modals.length || $('.result', this.root)) return;
+      if (/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) return;
+      this.setAuto(!this.auto);
+    };
+    window.addEventListener('keydown', this.onKey);
     const tick = () => { this.loop = requestAnimationFrame(tick); this.updateLabels(); };
     this.loop = requestAnimationFrame(tick);
   }
 
   teardown() {
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('keydown', this.onKey);
+    this.auto = false;
+    this.root.classList.remove('auto');
     cancelAnimationFrame(this.loop);
     clear(this.root);
     this.root.hidden = true;
@@ -158,9 +178,22 @@ export class DuelScreen {
     const backs = U.oppHand.children.length;
     if (backs !== P1.hand.length) { clear(U.oppHand); for (let i = 0; i < Math.min(P1.hand.length, 12); i++) U.oppHand.append(h('i')); }
     this.setLp(0, P0.lp); this.setLp(1, P1.lp);
+    this.updateMood(s);
     for (const i of U.phases.children) i.classList.toggle('on', i.dataset.p === s.phase);
     U.phases.classList.toggle('theirs', s.active === 1);
     this.renderHand(s);
+  }
+
+  // Music follows the duel: "advantage" when you lead by 2000 LP or more, "disadvantage" when
+  // you trail by as much, back to normal once the gap closes under 1000 (so it does not flicker).
+  updateMood(s) {
+    if (s.winner != null) return;
+    const lead = s.players[0].lp - s.players[1].lp;
+    let mood = this.mood || 'duel';
+    if (lead >= 2000) mood = 'advantage';
+    else if (lead <= -2000) mood = 'disadvantage';
+    else if (Math.abs(lead) < 1000) mood = 'duel';
+    if (mood !== this.mood) { this.mood = mood; this.app.music(mood); }
   }
 
   setLp(p, lp) {
@@ -370,6 +403,7 @@ export class DuelScreen {
     this.board.sync(s);
     this.refresh(s);
     const slow = req.decide === 'main' || req.decide === 'battle';
+    this.ui.thinking.textContent = req.player === 0 ? 'Auto is playing' : 'Opponent is thinking';
     if (slow) this.ui.thinking.hidden = false;
     await sleep(slow ? 280 / this.speed : 60);
     const t0 = performance.now();
@@ -378,6 +412,42 @@ export class DuelScreen {
     if (slow && spent < 200) await sleep((200 - spent) / this.speed);
     this.ui.thinking.hidden = true;
     return ans;
+  }
+
+  // -------------------------------------------------------------- auto mode
+  setAuto(on) {
+    if (this.auto === on || !this.ui) return;
+    this.auto = on;
+    sfx('click');
+    this.paintAuto();
+    toast(on ? 'Auto on: the AI plays your side. Tap Auto again to take over.' : 'Auto off: you are in control again.');
+    // A decision already waiting on the player goes to the AI straight away.
+    if (on && this.req && this.resolve) {
+      const req = this.req, finish = this.resolve;
+      this.clearInput();
+      this.aiDecide(this.s, req, this.autoAI).then((ans) => finish(ans));
+    }
+  }
+
+  paintAuto() {
+    if (!this.ui) return;
+    this.ui.autoBtn.classList.toggle('on', this.auto);
+    this.ui.autoBtn.setAttribute('aria-pressed', String(this.auto));
+    this.root.classList.toggle('auto', this.auto);
+  }
+
+  // Right-click / Escape during a duel: undo the step in progress, if there is one.
+  back() {
+    if (!this.ui || $('.result', this.root)) return false;
+    if (this.ui.layer.querySelector('.sheet') || [...this.ui.hand.children].some((el) => el.classList.contains('sel'))) {
+      sfx('click');
+      this.closeSheet();
+      if (this.req && !this.pickMode && this.req.decide === 'main') this.setupMain(this.s, this.req);
+      else if (this.req && !this.pickMode && this.req.decide === 'battle') this.setupBattle(this.s, this.req);
+      return true;
+    }
+    if (this.backAction) { sfx('click'); this.backAction(); return true; }
+    return false;
   }
 
   // -------------------------------------------------------------- the human's decisions
@@ -409,6 +479,8 @@ export class DuelScreen {
     this.resolve = null;
     this.sel = null;
     this.pickMode = null;
+    this.backAction = null;
+    if (this.inputClose) { const close = this.inputClose; this.inputClose = null; close(); }
     this.board.highlight([]);
     if (!this.ui) return;
     this.ui.meForge.el.classList.remove('glow');
@@ -571,8 +643,10 @@ export class DuelScreen {
     this.board.highlight([...this.zonesOf([uid], 0xffb259), ...this.zonesOf(opt.targets, 0xff5d73)]);
     const ask = h('div.ask.top', h('div.q', `Attack with ${CARDS[this.s.cards[uid].id].name}`));
     const row = h('div.row');
+    const cancel = () => { this.pickMode = null; this.backAction = null; ask.remove(); this.setupBattle(this.s, req); };
     if (opt.direct) row.append(h('button.btn.red', { onclick: () => { this.pickMode = null; this.resolve({ type: 'attack', uid, target: null }); } }, 'Direct attack'));
-    row.append(h('button.btn.ghost', { onclick: () => { this.pickMode = null; ask.remove(); this.setupBattle(this.s, req); } }, 'Cancel'));
+    row.append(h('button.btn.ghost', { onclick: cancel }, 'Cancel'));
+    this.backAction = cancel;
     if (opt.targets.length) ask.insertBefore(h('div.muted', 'Tap a red unit to attack it.'), null);
     ask.append(row);
     this.ui.layer.append(ask);
@@ -597,7 +671,11 @@ export class DuelScreen {
     const q = h('div.q', req.prompt);
     const confirm = h('button.btn', { onclick: () => done() }, 'Confirm');
     const row = h('div.row');
-    if (req.cancel) row.append(h('button.btn.ghost', { onclick: () => { this.pickMode = null; this.resolve(null); } }, 'Cancel'));
+    if (req.cancel) {
+      const cancel = () => { this.pickMode = null; this.resolve(null); };
+      row.append(h('button.btn.ghost', { onclick: cancel }, 'Cancel'));
+      this.backAction = cancel;
+    }
     const single = req.max === 1 && req.min === 1;
     if (!single) row.append(confirm);
     ask.append(q, row);
@@ -656,9 +734,12 @@ export class DuelScreen {
       grid.append(el);
     }
     const footer = [];
-    if (req.cancel) footer.push(h('button.btn.ghost', { onclick: () => { closeModal(); this.resolve(null); } }, 'Cancel'));
+    const cancel = req.cancel ? () => { closeModal(); this.resolve(null); } : null;
+    if (cancel) footer.push(h('button.btn.ghost', { onclick: cancel }, 'Cancel'));
     if (!(req.max === 1 && req.min === 1 && !mono)) footer.push(confirm);
-    const closeModal = this.app.modal(req.prompt, h('div', info, grid), footer, { noClose: true });
+    // noClose: tapping outside must not lose the choice; right-click cancels only when Cancel exists.
+    const closeModal = this.app.modal(req.prompt, h('div', info, grid), footer, { noClose: true, onBack: cancel ? () => { sfx('click'); cancel(); } : () => {} });
+    this.inputClose = closeModal;
     paint();
   }
 
@@ -682,6 +763,7 @@ export class DuelScreen {
     const go = h('button.btn.cyan', { onclick: () => { if (chosen) this.resolve(chosen); } }, 'Activate');
     go.disabled = !chosen;
     ask.append(cards, h('div.row', h('button.btn.ghost', { onclick: () => this.resolve(null) }, 'Pass'), go));
+    this.backAction = () => this.resolve(null);
     this.ui.layer.append(ask);
     sfx('alert');
     const focus = [e.uid, e.target].filter((u) => u != null);
@@ -691,6 +773,7 @@ export class DuelScreen {
   setupYesNo(s, req) {
     const ask = h('div.ask.bottom', h('div.q', req.prompt),
       h('div.row', h('button.btn.ghost', { onclick: () => this.resolve(false) }, 'No'), h('button.btn', { onclick: () => this.resolve(true) }, 'Yes')));
+    this.backAction = () => this.resolve(false);
     this.ui.layer.append(ask);
   }
 

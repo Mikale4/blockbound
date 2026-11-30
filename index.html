@@ -23,6 +23,22 @@
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="boot">Loading Blockbound</div>
 </div>
-<script type="module" src="js/main.js"></script>
+<script>
+// Browsers will not run the game's modules from a page opened straight from the folder (file://),
+// so say how to start it instead of sitting on "Loading" forever.
+function bootFail(why) {
+  var b = document.getElementById('boot');
+  if (!b) return;
+  b.innerHTML = why === 'file'
+    ? '<div class="boot-msg"><b>Blockbound has to run from a local server</b>' +
+      '<p>Browsers do not run the game when index.html is opened straight from the folder.</p>' +
+      '<p>Close this tab and double-click <code>play.cmd</code> in the game folder. It starts the game and opens it in your browser.</p>' +
+      '<p class="small">Or run <code>npm start</code> in the folder and open http://localhost:8080/</p></div>'
+    : '<div class="boot-msg"><b>Blockbound could not load</b><p>Reload the page to try again.</p></div>';
+}
+var notServed = !/^https?:$/.test(location.protocol);
+if (notServed) bootFail('file');
+</script>
+<script type="module" src="js/main.js" onerror="if (!notServed) bootFail('load')"></script>
 </body>
 </html>

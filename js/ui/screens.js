@@ -4,12 +4,16 @@ import { COLLECTIBLE, ARCHES, ELEMENTS, RARITY, cardLimit } from '../data/cards.
 import { STARTERS, MASTER } from '../data/decks.js';
 import { PACKS, PACK_COST, SOLO, RANKS, STARS_PER_RANK, MISSIONS, RIVAL_NAMES } from '../data/meta.js';
 import {
-  owned, craft, dismantle, buyPacks, chooseStarter, activeDeck, deckProblems, canAdd, newDeckId, claimMission, level, resetSave,
+  owned, craft, dismantle, buyPacks, chooseStarter, activeDeck, deckProblems, canAdd, newDeckId, claimMission, level, freshSave,
 } from '../meta/save.js';
+import {
+  listProfiles, lastProfile, createProfile, checkPassword, deleteProfile, renameProfile, setPassword, passProblem, loadProfileSave,
+  MAX_PROFILES, NAME_MAX, PASS_MIN,
+} from '../meta/profiles.js';
 import { withArt } from '../gfx/art.js';
 import { h, $, clear, press, toast, fmt } from './dom.js';
 import { cardEl, detailEl } from './card.js';
-import { sfx, unlockAudio } from '../audio.js';
+import { sfx } from '../audio.js';
 
 const img = (id, cls = '') => { const el = h('img' + cls, { alt: '' }); withArt(id, (u) => { el.src = u; }, true); return el; };
 const money = (app) => h('div.money', h('span.cur.crys', h('i'), fmt(app.save.crystals)), h('span.cur.frag', h('i'), fmt(app.save.fragments)));
@@ -22,6 +26,8 @@ function frame(app, { title, back = null, nav = null, noscroll = false, transpar
   const content = h(`div.content${noscroll ? '.noscroll' : ''}`);
   scr.append(top, content);
   if (nav) scr.append(navBar(app, nav));
+  // Right-click / Escape: the back button if there is one, otherwise the tabs lead back Home.
+  app.screenBack = back || (nav && nav !== 'home' ? () => app.go('home') : null);
   return content;
 }
 
@@ -43,32 +49,129 @@ function navBar(app, active) {
   }));
 }
 
-// ================================================================== title and first run
-export function titleScreen(app) {
+// ================================================================== login and first run
+const LOCK_SVG = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 7V5a4 4 0 018 0v2h1v8H3V7zm2 0h4V5a2 2 0 00-4 0z" fill="#ffd24a" stroke="#070816" stroke-width="1"/></svg>';
+const finePointer = () => window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+let fieldSeq = 0;
+// A labelled text field. Returns { wrap, input }.
+function field(label, attrs) {
+  const id = `f${++fieldSeq}`;
+  const input = h('input.search', { id, ...attrs });
+  return { input, wrap: h('div.field', h('label', { for: id }, label), input) };
+}
+
+export function loginScreen(app, params = {}) {
   app.board.showcase(['e_sovereign', 'l_solaris', 't_leviathan']);
   const scr = clear($('#screen'));
   scr.hidden = false;
   scr.style.background = 'transparent';
-  const box = h('div.title',
+  const profiles = listProfiles();
+  const last = lastProfile();
+  let mode = params.mode || (profiles.length ? 'signin' : 'create');
+  let sel = profiles.find((p) => p.id === (last && last.id)) || profiles[0] || null;
+  let keep = !!(sel && sel.remember);
+  const panel = h('div.login-panel');
+  const err = h('div.login-err', { role: 'alert', hidden: true });
+  const showErr = (text) => {
+    err.textContent = text || '';
+    err.hidden = !text;
+    if (!text) return;
+    sfx('alert');
+    panel.classList.remove('shake');
+    void panel.offsetWidth;
+    panel.classList.add('shake');
+  };
+  const focus = (el) => { if (el && finePointer()) requestAnimationFrame(() => el.focus()); };
+  const tabs = () => h('div.seg.login-tabs', [['signin', 'Sign in'], ['create', 'New profile']].map(([k, l]) =>
+    h('button', { type: 'button', class: mode === k ? 'on' : '', 'aria-pressed': String(mode === k), onclick: () => { if (mode !== k) { sfx('click'); mode = k; draw(); } } }, l)));
+
+  const drawSignIn = () => {
+    const list = h('div.plist', { role: 'listbox', 'aria-label': 'Profiles on this device' });
+    for (const p of profiles) {
+      const sv = loadProfileSave(p.id);
+      const sub = sv.starter ? `Lv ${level(sv)} · ${RANKS[sv.ranked.tier].name} · ${sv.stats.wins} win${sv.stats.wins === 1 ? '' : 's'}` : 'New duelist';
+      const row = h('button.prow', {
+        type: 'button', role: 'option', 'aria-selected': String(p === sel), class: p === sel ? 'on' : '',
+        onclick: () => { if (sel === p) return; sfx('click'); sel = p; keep = !!p.remember; showErr(''); draw(); },
+        ondblclick: () => { if (sel === p && (!p.pass || p.remember)) submit(); },
+      }, h('div.ava', img(sv.avatar || 'e_wyvern')), h('div.tx', h('b', p.name), h('span', sub)), p.pass ? h('span.lock', { title: 'Password protected', html: LOCK_SVG }) : null);
+      list.append(row);
+    }
+    const needPass = !!(sel && sel.pass && !(sel.remember && keep));
+    const pass = field('Password', { type: 'password', autocomplete: 'current-password', placeholder: `Password for ${sel.name}` });
+    const submit = () => {
+      if (!sel) return;
+      if (needPass && !pass.input.value) { showErr('Enter your password.'); focus(pass.input); return; }
+      if (needPass && !checkPassword(sel, pass.input.value)) { showErr('That password is not right. Try again.'); pass.input.select(); return; }
+      app.signIn(sel, { remember: !!sel.pass && keep });
+    };
+    const forgot = () => {
+      const who = sel;
+      const close = app.modal('Forgot your password?', h('div.howto',
+        h('p', 'Profiles live only in this browser, so a password cannot be recovered or reset.'),
+        h('p', `If you cannot remember it, you can delete ${who.name} and start a new profile. Its cards, decks and progress will be lost.`)), [
+        h('button.btn.ghost', { onclick: () => close() }, 'Keep trying'),
+        h('button.btn.red', { onclick: () => { close(); deleteProfile(who.id); toast(`${who.name} was deleted.`); app.go('login'); } }, `Delete ${who.name}`),
+      ]);
+    };
+    const form = h('form.login-form', { onsubmit: (e) => { e.preventDefault(); submit(); } },
+      // Lets password managers tell which profile a saved password belongs to.
+      h('input', { type: 'text', autocomplete: 'username', value: sel.name, readonly: true, hidden: true, tabindex: '-1', 'aria-hidden': 'true' }),
+      needPass ? pass.wrap : null,
+      sel.pass ? h('label.check', h('input', { type: 'checkbox', checked: keep, onchange: (e) => { keep = e.target.checked; if (sel.remember) draw(); } }), h('span', 'Keep me signed in on this device')) : null,
+      err,
+      h('button.btn.big.wide.play', { type: 'submit' }, h('span', '▶'), h('span.nm', `Play as ${sel.name}`)),
+      needPass ? h('button.linkbtn', { type: 'button', onclick: forgot }, 'Forgot password?') : null);
+    panel.append(h('div.login-sub', profiles.length > 1 ? 'Choose your profile' : 'Welcome back'), list, form);
+    focus(needPass ? pass.input : null);
+  };
+
+  const drawCreate = () => {
+    if (profiles.length >= MAX_PROFILES) {
+      panel.append(h('p.login-note', `This device already holds ${MAX_PROFILES} profiles, the most it can. Sign in and delete one in Settings to make room.`));
+      return;
+    }
+    const name = field('Duelist name', { maxlength: NAME_MAX, autocomplete: 'username', autocapitalize: 'words', spellcheck: 'false', placeholder: 'Up to 16 characters' });
+    const pass = field('Password (optional)', { type: 'password', autocomplete: 'new-password', placeholder: `At least ${PASS_MIN} characters, or leave empty` });
+    const pass2 = field('Type the password again', { type: 'password', autocomplete: 'new-password' });
+    pass2.wrap.hidden = true;
+    pass.input.addEventListener('input', () => { pass2.wrap.hidden = !pass.input.value; });
+    const submit = () => {
+      const bad = passProblem(pass.input.value, pass.input.value ? pass2.input.value : undefined);
+      if (bad) { showErr(bad); focus(pass2.wrap.hidden ? pass.input : pass2.input); return; }
+      const r = createProfile(name.input.value, pass.input.value);
+      if (r.error) { showErr(r.error); focus(name.input); return; }
+      app.signIn(r.profile);
+    };
+    panel.append(
+      profiles.length ? null : h('div.login-sub', 'Create your duelist to start'),
+      h('form.login-form', { onsubmit: (e) => { e.preventDefault(); submit(); } },
+        name.wrap, pass.wrap, pass2.wrap,
+        h('p.login-note', 'A password keeps other people who use this device out of your profile. It stays in this browser and cannot be recovered, so pick one you will remember.'),
+        err,
+        h('button.btn.big.wide', { type: 'submit' }, 'Create profile')));
+    focus(name.input);
+  };
+
+  const draw = () => {
+    clear(panel);
+    err.hidden = true;
+    app.screenBack = mode === 'create' && profiles.length ? () => { mode = 'signin'; draw(); } : null;
+    if (profiles.length) panel.append(tabs());
+    if (mode === 'signin' && sel) drawSignIn(); else drawCreate();
+  };
+  draw();
+  scr.append(h('div.login',
     h('div.logo', 'BLOCKBOUND', h('small', 'VOXEL CARD DUELS')),
-    h('div.tap', 'Tap to start'));
-  box.addEventListener('click', () => {
-    unlockAudio();
-    sfx('coin');
-    app.music('menu');
-    if (!app.save.starter) app.go('starter'); else app.go('home');
-  });
-  scr.append(box);
+    h('div.login-col', panel, h('div.login-foot', 'Profiles and progress are saved in this browser, on this device.'))));
 }
 
 export function starterScreen(app) {
   app.board.showcase(null);
-  const c = frame(app, { title: 'Choose a starter deck' });
+  const c = frame(app, { title: 'Choose a starter deck', back: () => app.signOut() });
   let pick = null;
-  const name = h('input.search', { value: app.save.name, maxlength: 16, 'aria-label': 'Your name', placeholder: 'Your name' });
   const grid = h('div.starters');
   const go = h('button.btn.big.wide', { disabled: true, onclick: () => {
-    app.save.name = (name.value || 'Duelist').trim().slice(0, 16) || 'Duelist';
     chooseStarter(app.save, pick);
     app.persist();
     sfx('win');
@@ -81,8 +184,7 @@ export function starterScreen(app) {
     grid.append(el);
   }
   c.append(h('div.wrap',
-    h('p', { style: { margin: 0 } }, 'Welcome to Blockbound. Pick the deck you start with. You can earn the others in Solo and from packs, and every deck can be changed later.'),
-    h('label.sect', 'Your name'), name,
+    h('p', { style: { margin: 0 } }, `Welcome to Blockbound, ${app.save.name}. Pick the deck you start with. You can earn the others in Solo and from packs, and every deck can be changed later.`),
     h('div.sect', 'Starter decks'), grid, go));
 }
 
@@ -497,6 +599,7 @@ function openingScreen(app, packId, packs) {
   const next = () => { idx++; if (idx < packs.length) showPack(); else summary(); };
   const summary = () => {
     clear(ov);
+    ov._back = () => { ov.remove(); app.go('shop'); };
     const fresh = all.filter((r) => r.isNew);
     const dust = all.reduce((n, r) => n + r.dust, 0);
     const best = [...all].sort((a, b) => rankR(CARDS[b.id].rarity) - rankR(CARDS[a.id].rarity)).slice(0, 8);
@@ -593,15 +696,91 @@ export function settingsScreen(app) {
     h('div.setrow', h('span', 'Vibration'), seg('haptics', [[true, 'On'], [false, 'Off']])),
     h('div.setrow', h('span', 'Animation speed'), seg('speed', [[1, '1x'], [1.6, '1.6x'], [2.5, '2.5x']])),
     h('div.setrow', h('div', h('div', 'Chain prompts'), h('div.muted', { style: { fontSize: '11px' } }, 'Smart asks only when your opponent acts.')), seg('prompts', [['smart', 'Smart'], ['always', 'Always']])),
-    h('div.setrow', h('span', 'Name'), h('input.search', { style: { width: '150px' }, value: app.save.name, maxlength: 16, onchange: (e) => { app.save.name = e.target.value.trim().slice(0, 16) || 'Duelist'; app.persist(); } })),
+    h('div.sect', 'Profile'),
+    accountRows(app),
     h('div.sect', 'Data'),
-    h('p.muted', { style: { margin: 0, fontSize: '12px' } }, 'Progress is saved in this browser only.'),
-    h('button.btn.red', { onclick: () => {
-      const close = app.modal('Reset all progress?', h('p', 'Your collection, decks, rank and Crystals will be erased. This cannot be undone.'), [
-        h('button.btn.ghost', { onclick: () => close() }, 'Cancel'),
-        h('button.btn.red', { onclick: () => { close(); app.save = resetSave(); app.persist(); app.go('title'); } }, 'Erase everything')]);
-    } }, 'Reset progress'),
+    h('p.muted', { style: { margin: 0, fontSize: '12px' } }, 'Profiles and progress are saved in this browser, on this device.'),
+    h('div.row2',
+      h('button.btn.red', { onclick: () => {
+        const close = app.modal('Reset all progress?', h('p', `${app.profile.name}'s collection, decks, rank and Crystals will be erased and you will choose a starter deck again. This cannot be undone.`), [
+          h('button.btn.ghost', { onclick: () => close() }, 'Cancel'),
+          h('button.btn.red', { onclick: () => { close(); const name = app.save.name; app.save = freshSave(); app.save.name = name; app.persist(); app.go('starter'); } }, 'Erase progress')]);
+      } }, 'Reset progress'),
+      h('button.btn.red', { onclick: () => deleteProfileModal(app) }, 'Delete profile')),
     h('p.muted', { style: { fontSize: '11px', textAlign: 'center' } }, 'Blockbound is a single-player game: every opponent is played by the AI on this device.')));
+}
+
+function accountRows(app) {
+  const p = app.profile;
+  const name = h('input.search', { style: { width: '150px' }, value: p.name, maxlength: NAME_MAX, 'aria-label': 'Profile name', onchange: () => {
+    const r = renameProfile(p.id, name.value);
+    if (r.error) { toast(r.error); name.value = app.profile.name; return; }
+    app.save.name = r.profile.name;
+    name.value = r.profile.name;
+    app.refreshProfile();
+    app.persist();
+    toast('Name changed.');
+  } });
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+    h('div.setrow',
+      h('div', h('div', `Signed in as ${p.name}`), h('div.muted', { style: { fontSize: '11px' } }, p.pass ? (p.remember ? 'Password protected · kept signed in here' : 'Password protected') : 'No password')),
+      h('button.btn.small.ghost', { onclick: () => { sfx('click'); app.signOut(); } }, 'Sign out')),
+    h('div.setrow', h('span', 'Name'), name),
+    h('div.setrow', h('span', 'Password'), h('button.btn.small.ghost', { onclick: () => passwordModal(app) }, p.pass ? 'Change' : 'Add a password')));
+}
+
+function passwordModal(app) {
+  const p = app.profile;
+  const cur = p.pass ? field('Current password', { type: 'password', autocomplete: 'current-password' }) : null;
+  const next = field(p.pass ? 'New password' : 'Password', { type: 'password', autocomplete: 'new-password', placeholder: `At least ${PASS_MIN} characters` });
+  const again = field('Type it again', { type: 'password', autocomplete: 'new-password' });
+  const err = h('div.login-err', { role: 'alert', hidden: true });
+  const fail = (t) => { err.textContent = t; err.hidden = false; sfx('alert'); };
+  const apply = (pass) => {
+    if (cur && !checkPassword(p, cur.input.value)) { fail('The current password is not right.'); return; }
+    const r = setPassword(p.id, pass);
+    if (r.error) { fail(r.error); return; }
+    app.refreshProfile();
+    close();
+    toast(pass ? 'Password saved.' : 'Password removed.');
+    app.go('settings');
+  };
+  const save = () => {
+    if (!next.input.value) { fail('Enter a password.'); return; }
+    const bad = passProblem(next.input.value, again.input.value);
+    if (bad) { fail(bad); return; }
+    apply(next.input.value);
+  };
+  const form = h('form.login-form', { onsubmit: (e) => { e.preventDefault(); save(); } },
+    h('input', { type: 'text', autocomplete: 'username', value: p.name, readonly: true, hidden: true, tabindex: '-1', 'aria-hidden': 'true' }),
+    cur && cur.wrap, next.wrap, again.wrap,
+    h('p.login-note', 'Passwords stay in this browser and cannot be recovered if you forget them.'),
+    err, h('button', { type: 'submit', hidden: true }));
+  const close = app.modal(p.pass ? 'Change password' : 'Add a password', form, [
+    p.pass ? h('button.btn.ghost', { onclick: () => apply('') }, 'Remove') : h('button.btn.ghost', { onclick: () => close() }, 'Cancel'),
+    h('button.btn', { onclick: save }, 'Save'),
+  ]);
+  if (finePointer()) (cur || next).input.focus();
+}
+
+function deleteProfileModal(app) {
+  const p = app.profile;
+  const cur = p.pass ? field('Password', { type: 'password', autocomplete: 'current-password' }) : null;
+  const err = h('div.login-err', { role: 'alert', hidden: true });
+  const close = app.modal(`Delete ${p.name}?`, h('div.login-form',
+    h('p', { style: { margin: 0 } }, 'This profile and everything in it (cards, decks, rank, Crystals) will be removed from this device. This cannot be undone.'),
+    cur && cur.wrap, err), [
+    h('button.btn.ghost', { onclick: () => close() }, 'Keep it'),
+    h('button.btn.red', { onclick: () => {
+      if (cur && !checkPassword(p, cur.input.value)) { err.textContent = 'That password is not right.'; err.hidden = false; sfx('alert'); return; }
+      close();
+      deleteProfile(p.id);
+      app.profile = null;
+      app.save = freshSave();
+      toast(`${p.name} was deleted.`);
+      app.go('login');
+    } }, 'Delete forever'),
+  ]);
 }
 
 export function rulesBody() {
@@ -621,5 +800,5 @@ export function rulesBody() {
     h('h3', 'Keywords'),
     h('ul', h('li', h('b', 'Guard: '), 'must be attacked first.'), h('li', h('b', 'Pierce: '), 'deals damage through Defense.'), h('li', h('b', 'Twin: '), 'attacks twice.'), h('li', h('b', 'Swift: '), 'can attack directly.'), h('li', h('b', 'Ward: '), 'your opponent\'s effects cannot target it.'), h('li', h('b', 'Sturdy: '), 'survives one battle each turn.'), h('li', h('b', 'Arrive / Fall / Flip: '), 'happens when the unit is summoned / sent from the field to the grave / turned face-up.')),
     h('h3', 'Controls'),
-    h('ul', h('li', 'Tap a glowing card to see what it can do.'), h('li', 'Long-press any card to read it in full.'), h('li', 'Tap the Grave and Forge counters to look through them.'), h('li', 'In battle, tap your unit, then tap the enemy to attack.')));
+    h('ul', h('li', 'Tap a glowing card to see what it can do.'), h('li', 'Long-press any card to read it in full.'), h('li', 'Tap the Grave and Forge counters to look through them.'), h('li', 'In battle, tap your unit, then tap the enemy to attack.'), h('li', 'With a mouse, right-click (or press Escape) to cancel or go back.'), h('li', 'Tap Auto in a duel (or press A) to let the AI play for you; tap it again to take over.')));
 }

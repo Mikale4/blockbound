@@ -1,9 +1,16 @@
-// Synthesised sound: no audio files. Effects plus two small looping tunes.
-let ctx = null, master = null, musicGain = null;
+// Sound. Files in audio/ (listed in audio/manifest.json, see audio/README.md) are played when
+// present; every sound and every kind of music without a file falls back to the synthesised
+// effects and two small looping tunes below, so the game works with no audio files at all.
+let ctx = null, master = null, musicGain = null, fileGain = null;
 let settings = { sound: true, music: true };
 let track = null, timer = null, step = 0, nextAt = 0;
 
-export function audioSettings(s) { settings = s; if (musicGain) musicGain.gain.value = s.music ? 0.12 : 0; if (master) master.gain.value = s.sound ? 0.5 : 0.0001; }
+export function audioSettings(s) {
+  settings = s;
+  if (musicGain) musicGain.gain.value = s.music ? 0.12 : 0;
+  if (master) master.gain.value = s.sound ? 0.5 : 0.0001;
+  if (song) { if (s.music) { song.el.volume = SONG_VOL; song.el.play().catch(() => {}); } else song.el.pause(); }
+}
 
 export function unlockAudio() {
   if (!ctx) {
@@ -16,8 +23,93 @@ export function unlockAudio() {
     musicGain = ctx.createGain();
     musicGain.gain.value = settings.music ? 0.12 : 0;
     musicGain.connect(master);
+    fileGain = ctx.createGain();
+    fileGain.gain.value = 1.4;
+    fileGain.connect(master);
+    decodeAll();
   }
   if (ctx.state === 'suspended') ctx.resume();
+}
+
+// ------------------------------------------------------------------ audio files
+let files = { sfx: {}, music: {} };
+const buffers = new Map(); // sound name -> decoded variations
+
+export async function loadAudioFiles(url = 'audio/manifest.json') {
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) return;
+    const m = await res.json();
+    files = { sfx: m.sfx || {}, music: m.music || {} };
+    if (ctx) decodeAll();
+  } catch { /* no manifest: synthesised sound only */ }
+}
+
+function decodeAll() {
+  for (const [name, list] of Object.entries(files.sfx)) {
+    if (buffers.has(name)) continue;
+    const got = [];
+    buffers.set(name, got);
+    for (const path of [].concat(list)) {
+      fetch(path).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+        .then((b) => new Promise((ok, bad) => ctx.decodeAudioData(b, ok, bad)))
+        .then((buf) => got.push(buf))
+        .catch(() => console.warn(`Blockbound: could not play ${decodeURIComponent(path)}`));
+    }
+  }
+}
+
+function playFile(name) {
+  const list = buffers.get(name);
+  if (!list || !list.length) return false;
+  const src = ctx.createBufferSource();
+  src.buffer = list[Math.floor(Math.random() * list.length)];
+  src.connect(fileGain);
+  src.start();
+  return true;
+}
+
+// Music from files streams through an <audio> element, so long tracks need no decoding.
+const SONG_VOL = 0.45;
+let song = null; // { el, cat }
+// Kinds of music with no files of their own borrow another's.
+const FALLBACK = { deck: 'menu', advantage: 'duel', disadvantage: 'duel' };
+const ONCE = new Set(['win', 'lose']);
+
+function musicFiles(name) {
+  for (let n = name; n; n = FALLBACK[n]) if (files.music[n] && files.music[n].length) return n;
+  return null;
+}
+
+function fadeOut(el) {
+  const v0 = el.volume;
+  let k = 1;
+  const t = setInterval(() => { k -= 0.1; if (k <= 0) { clearInterval(t); el.pause(); el.src = ''; } else el.volume = v0 * k; }, 50);
+}
+
+function startSong(cat, avoid = null) {
+  const list = files.music[cat];
+  let pick = list[Math.floor(Math.random() * list.length)];
+  if (list.length > 1 && pick === avoid) pick = list[(list.indexOf(pick) + 1) % list.length];
+  const el = new Audio(pick);
+  el.volume = SONG_VOL;
+  el.loop = ONCE.has(cat) ? false : list.length === 1;
+  // With several tracks, the next one starts when one ends.
+  if (!el.loop && !ONCE.has(cat)) el.addEventListener('ended', () => { if (song && song.el === el) { song = null; startSong(cat, pick); } });
+  el.addEventListener('error', () => console.warn(`Blockbound: could not play ${decodeURIComponent(pick)}`));
+  song = { el, cat };
+  if (settings.music) el.play().catch(() => {});
+}
+
+function stopSong() { if (song) { fadeOut(song.el); song = null; } }
+
+// For the console: what is loaded and playing.
+export function audioState() {
+  return {
+    unlocked: !!ctx, context: ctx && ctx.state, track,
+    song: song && { kind: song.cat, src: decodeURIComponent(song.el.src.split('/audio/')[1] || ''), playing: !song.el.paused },
+    sounds: Object.fromEntries([...buffers].map(([k, v]) => [k, v.length])),
+  };
 }
 
 function tone({ type = 'square', f = 440, to = null, dur = 0.1, vol = 0.2, at = 0, out = null }) {
@@ -78,6 +170,7 @@ const SFX = {
 
 export function sfx(name) {
   if (!ctx || !settings.sound) return;
+  try { if (playFile(name)) return; } catch { /* fall back to the synth */ }
   const f = SFX[name];
   if (f) try { f(); } catch { /* audio not ready */ }
 }
@@ -88,12 +181,21 @@ const TRACKS = {
   duel: { bpm: 128, bass: [40, 40, 47, 40, 43, 43, 45, 47], lead: [64, 67, 71, 67, 64, 0, 62, 64, 67, 71, 74, 71, 69, 0, 67, 0] },
 };
 
+// name: menu, deck, duel, advantage, disadvantage, win, lose, or null for silence.
 export function playMusic(name) {
   if (!ctx) return;
-  if (track === name) return;
-  track = name;
+  const cat = name && musicFiles(name);
+  // The synth only knows two tunes; the rest map onto them.
+  const synth = !name ? null : name === 'win' || name === 'lose' ? 'jingle' : name === 'menu' || name === 'deck' ? 'menu' : 'duel';
+  const key = cat ? `file:${cat}` : synth ? `synth:${synth}` : null;
+  if (track === key) return;
+  track = key;
   clearInterval(timer);
-  const T = TRACKS[name];
+  stopSong();
+  if (cat) { startSong(cat); return; }
+  // Without win/lose music, the result gets the short jingle (a win/lose sound file, or the synth).
+  if (synth === 'jingle') { track = null; sfx(name); return; }
+  const T = TRACKS[synth];
   if (!T) return;
   step = 0;
   nextAt = ctx.currentTime + 0.1;

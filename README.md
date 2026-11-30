@@ -12,14 +12,15 @@ text and art are all original and built in code.
 
 **Play it now: https://mikale4.github.io/blockbound/**
 
-It is a static site with no build step. To run it locally:
+It is a static site with no build step. To run it on your own computer (needs [Node.js](https://nodejs.org/)):
 
-```sh
-npm start        # then open http://localhost:8080/
-```
+- **Windows:** double-click `play.cmd`. It starts a small local server and opens the game in your
+  browser. Keep its window open while you play.
+- **Anywhere:** run `npm start`, then open http://localhost:8080/ (`npm run play` opens it for you).
 
-Any static host works (GitHub Pages and so on). It has to be served over HTTP because it uses
-ES modules. Progress is saved in the browser. On a phone, "Add to Home Screen" runs it
+Opening `index.html` straight from the folder does not work: browsers will not run the game's
+ES modules from a `file://` address, so the page explains this instead of loading. Any static host
+works too (GitHub Pages and so on). Progress is saved in the browser. On a phone, "Add to Home Screen" runs it
 full screen.
 
 ## What is in it
@@ -44,6 +45,15 @@ full screen.
   with you, with promotion rewards.
 - **Daily missions and a login streak** for Crystals. Free duels against any deck at any
   difficulty.
+- **Profiles.** A sign-in screen holds up to 8 duelists on one device, each with their own
+  collection and progress and an optional password ("Keep me signed in" skips it next time).
+  Profiles live in the browser, so a password keeps people sharing a device apart; it is not
+  online account security and cannot be recovered.
+- **Auto.** The Auto button in a duel (or the A key) lets the AI play your side; tap it again
+  to take over at the next decision.
+- **Your own audio.** Sound effects and music files dropped into `audio/` replace the built-in
+  synthesised sounds one by one, including separate music for when you are ahead or behind.
+  See `audio/README.md`.
 
 There is no online play: every opponent is the AI on your device.
 
@@ -70,6 +80,8 @@ There is no online play: every opponent is the AI on your device.
 | Read a card | Long-press | Press and hold |
 | Attack | Tap your unit, then the enemy | Click |
 | Browse grave or forge | Tap the counter | Click |
+| Cancel or go back | Back button, Cancel, Pass | Right-click or Escape |
+| Auto play | Auto button | Auto button or A |
 
 Portrait is the main layout; landscape phones, tablets and desktops get their own.
 
@@ -84,10 +96,12 @@ js/engine/ai.js             the AI: simulate each option, score the board
 js/data/cards.js            every card, its effects and its art description
 js/data/decks.js            starter and champion decks
 js/data/meta.js             packs, solo paths, ranks, missions
-js/meta/save.js             collection, crafting, decks, missions, ranks, saving
+js/meta/save.js             collection, crafting, decks, missions, ranks
+js/meta/profiles.js         profiles on this device: names, passwords, a save each
 js/gfx/                     voxel mesher, creature builders, spell icons, card art, the 3D board
 js/ui/                      duel screen, cards, menus
-js/audio.js                 synthesised sound effects and music
+js/audio.js                 audio files from audio/, with synthesised sound for anything missing
+audio/                      optional sound effect and music files (see audio/README.md)
 tests/                      rules and collection tests
 tools/sim.mjs               AI-vs-AI duels between every pair of decks
 tools/gallery.html          every card's art on one page
@@ -101,7 +115,8 @@ node tools/sim.mjs 12           # win rates between starter decks (12 duels per 
 node tools/sim.mjs 4 normal master   # the champion decks
 ```
 
-Add `?auto` to the page address to let the AI play your side as well.
+Add `?auto` to the page address to start every duel with Auto on, and `?home` to skip the
+sign-in screen for the last profile when it needs no password on this device.
 
 
 Card effects are generator functions that drive the duel through a small context

@@ -1,10 +1,12 @@
-// The player's profile: collection, decks, currencies, progress. Saved to localStorage.
+// One player's progress: collection, decks, currencies, progress. Each profile has its own
+// (see profiles.js, which stores them in localStorage).
 import { CARDS, DECK_MIN, DECK_MAX, FORGE_MAX } from '../engine/core.js';
 import { COLLECTIBLE, RARITY, cardLimit } from '../data/cards.js';
 import { STARTERS } from '../data/decks.js';
 import { MISSIONS, RANKS, STARS_PER_RANK, PACK_COST, openPack } from '../data/meta.js';
 
-const KEY = 'blockbound-save-v1';
+// Where the single save lived before profiles existed; profiles.js moves it into the first profile.
+export const LEGACY_KEY = 'blockbound-save-v1';
 
 export function today() {
   const d = new Date();
@@ -22,25 +24,11 @@ export function freshSave() {
   };
 }
 
-export function loadSave() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const s = JSON.parse(raw);
-      const base = freshSave();
-      return { ...base, ...s, settings: { ...base.settings, ...(s.settings || {}) }, ranked: { ...base.ranked, ...(s.ranked || {}) }, stats: { ...base.stats, ...(s.stats || {}) } };
-    }
-  } catch { /* storage unavailable or corrupt: start fresh */ }
-  return freshSave();
-}
-
-export function writeSave(save) {
-  try { localStorage.setItem(KEY, JSON.stringify(save)); return true; } catch { return false; }
-}
-
-export function resetSave() {
-  try { localStorage.removeItem(KEY); } catch { /* ignore */ }
-  return freshSave();
+// Fills in anything an older save is missing.
+export function upgradeSave(s) {
+  const base = freshSave();
+  if (!s || typeof s !== 'object') return base;
+  return { ...base, ...s, settings: { ...base.settings, ...(s.settings || {}) }, ranked: { ...base.ranked, ...(s.ranked || {}) }, stats: { ...base.stats, ...(s.stats || {}) } };
 }
 
 // ------------------------------------------------------------------ collection

@@ -6,6 +6,8 @@
   "description": "A voxel trading card game for the browser: build decks, open packs and duel AI rivals.",
   "scripts": {
     "start": "node tools/serve.mjs",
+    "play": "node tools/serve.mjs --open",
+    "audio": "node tools/audio-manifest.mjs",
     "test": "node --test",
     "sim": "node tools/sim.mjs"
   }
