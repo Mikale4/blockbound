@@ -17,7 +17,7 @@ const money = (app) => h('div.money', h('span.cur.crys', h('i'), fmt(app.save.cr
 function frame(app, { title, back = null, nav = null, noscroll = false, transparent = false }) {
   const scr = clear($('#screen'));
   scr.hidden = false;
-  scr.style.background = transparent ? 'transparent' : 'rgba(14,16,34,0.82)';
+  scr.style.background = transparent ? 'transparent' : 'rgba(14,16,34,0.93)';
   const top = h('div.topbar', back ? h('button.back', { onclick: () => { sfx('click'); back(); }, 'aria-label': 'Back' }, '‹') : null, h('div.ttl', title), money(app));
   const content = h(`div.content${noscroll ? '.noscroll' : ''}`);
   scr.append(top, content);
@@ -268,14 +268,25 @@ export function decksScreen(app) {
   c.append(wrap);
 }
 
+// Deck builder. The deck shows as one scrolling row (expandable) so the card pool keeps the screen.
+let deckExpanded = false;
 export function editorScreen(app, { id }) {
   const s = app.save;
   const deck = s.decks.find((d) => d.id === id);
   if (!deck) { app.go('decks'); return; }
   const c = frame(app, { title: 'Edit deck', back: () => { app.persist(); app.go('decks'); }, noscroll: true });
   const name = h('input', { value: deck.name, maxlength: 24, 'aria-label': 'Deck name', oninput: () => { deck.name = name.value.slice(0, 24) || 'Deck'; app.persist(); } });
-  const bar = h('div.deckbar');
+  const useBtn = h('button.btn.small', { onclick: () => { s.active = deck.id; app.persist(); toast('This is now your active deck.'); drawUse(); } });
+  const drawUse = () => {
+    const on = s.active === deck.id;
+    useBtn.textContent = on ? 'Active' : 'Use deck';
+    useBtn.className = `btn small ${on ? 'green' : ''}`;
+    useBtn.disabled = on;
+  };
+  const menuBtn = h('button.btn.small.ghost', { 'aria-label': 'More deck options', onclick: () => openMenu() }, '•••');
+  const stats = h('div.dk-stats');
   const list = h('div.decklist');
+  const toggle = h('button.dk-toggle', { onclick: () => { deckExpanded = !deckExpanded; drawDeck(); } });
   const pool = h('div.grid', { style: { '--gcw': '72px' } });
   const filt = { kind: 'all', el: 'all', q: '', own: true };
   const search = h('input.search', { placeholder: 'Search cards', 'aria-label': 'Search cards', oninput: () => { filt.q = search.value.toLowerCase(); drawPool(); } });
@@ -285,28 +296,36 @@ export function editorScreen(app, { id }) {
     clear(filters);
     for (const [k, l] of kinds) filters.append(h('button', { class: filt.kind === k ? 'on' : '', onclick: () => { filt.kind = k; drawFilters(); drawPool(); } }, l));
     for (const [k, e] of Object.entries(ELEMENTS)) filters.append(h('button', { class: filt.el === k ? 'on' : '', style: { color: filt.el === k ? '' : e.color }, onclick: () => { filt.el = filt.el === k ? 'all' : k; drawFilters(); drawPool(); } }, e.name));
-    filters.append(h('button', { class: filt.own ? 'on' : '', onclick: () => { filt.own = !filt.own; drawFilters(); drawPool(); } }, 'Owned'));
+    filters.append(h('button', { class: filt.own ? 'on' : '', onclick: () => { filt.own = !filt.own; drawFilters(); drawPool(); } }, 'Owned only'));
   };
   const counts = () => { const m = {}; for (const x of [...deck.main, ...deck.forge]) m[x] = (m[x] || 0) + 1; return m; };
-  const drawDeck = () => {
+  const drawDeck = (focus = null) => {
     clear(list);
+    list.className = `decklist ${deckExpanded ? 'open' : 'strip'}`;
     const m = counts();
     const order = Object.keys(m).sort((a, b) => sortKey(a) - sortKey(b));
     for (const cid of order) {
-      const el = cardEl(cid, { size: 's', count: m[cid] });
+      const el = cardEl(cid, { size: 's', count: `×${m[cid]}` });
       press(el, { tap: () => { removeOne(cid); }, hold: () => app.cardDetail(cid) });
       list.append(el);
+      if (cid === focus) {
+        el.classList.add('pulse');
+        requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }));
+      }
     }
-    if (!order.length) list.append(h('p.muted', { style: { gridColumn: '1 / -1', margin: '8px' } }, 'Empty. Tap cards below to add them.'));
+    if (!order.length) list.append(h('p.muted.dk-empty', 'Your deck is empty. Tap cards below to add them.'));
+    toggle.textContent = deckExpanded ? 'Show less ▴' : `Show all ${order.length ? '▾' : ''}`;
+    toggle.hidden = order.length < 6 && !deckExpanded;
     const probs = deckProblems(s, deck);
     const nU = deck.main.filter((x) => CARDS[x].kind === 'unit').length;
     const nS = deck.main.filter((x) => CARDS[x].kind === 'spell').length;
     const nT = deck.main.filter((x) => CARDS[x].kind === 'trap').length;
-    clear(bar).append(
-      h('span.pill', { class: deck.main.length < 30 || deck.main.length > 40 ? 'bad' : '' }, `Main ${deck.main.length}/30-40`),
-      h('span.pill', `Forge ${deck.forge.length}/10`),
-      h('span.pill', `${nU} units · ${nS} spells · ${nT} traps`),
-      probs.length ? h('span.pill.bad', probs[0]) : h('span.pill', { style: { color: 'var(--green)' } }, 'Legal'));
+    const bad = deck.main.length < 30 || deck.main.length > 40;
+    clear(stats).append(
+      h('b', { class: bad ? 'bad' : 'ok' }, `${deck.main.length}`), h('span', '/30–40'),
+      h('span.sep', '·'), h('span', `Forge ${deck.forge.length}/10`),
+      h('span.sep', '·'), h('span', `${nU} units ${nS} spells ${nT} traps`),
+      h('span.dk-note', { class: probs.length ? 'bad' : 'ok' }, probs.length ? probs[0] : 'Ready to duel'));
   };
   const removeOne = (cid) => {
     const listArr = CARDS[cid].mono ? deck.forge : deck.main;
@@ -314,6 +333,7 @@ export function editorScreen(app, { id }) {
     if (i >= 0) { listArr.splice(i, 1); sfx('set'); app.persist(); drawDeck(); drawPool(); }
   };
   const drawPool = () => {
+    const y = poolWrap.scrollTop;
     clear(pool);
     const m = counts();
     const ids = COLLECTIBLE.filter((cid) => {
@@ -328,36 +348,46 @@ export function editorScreen(app, { id }) {
     }).sort((a, b) => sortKey(a) - sortKey(b));
     for (const cid of ids) {
       const have = owned(s, cid), used = m[cid] || 0;
-      const el = cardEl(cid, { size: 's', dim: have === 0 || used >= Math.min(have, cardLimit(cid)), count: have ? `${have - used}` : null });
+      const max = Math.min(have, cardLimit(cid));
+      // Badge: copies in this deck / copies you can put in it.
+      const el = cardEl(cid, { size: 's', dim: have === 0 || used >= max, count: have ? `${used}/${max}` : null });
+      if (used) el.classList.add('indeck');
       press(el, {
         tap: () => {
           if (have === 0) { app.cardDetail(cid); return; }
           if (!canAdd(s, deck, cid)) { toast(used >= cardLimit(cid) ? `Limit ${cardLimit(cid)} per deck.` : used >= have ? 'No more copies owned.' : 'That part of the deck is full.'); return; }
           (CARDS[cid].mono ? deck.forge : deck.main).push(cid);
-          sfx('draw'); app.persist(); drawDeck(); drawPool();
+          sfx('draw'); app.persist(); drawDeck(cid); drawPool();
         },
         hold: () => app.cardDetail(cid),
       });
       pool.append(el);
     }
     if (!ids.length) pool.append(h('p.muted', 'No cards match.'));
+    poolWrap.scrollTop = y;
   };
-  const tools = h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } },
-    h('button.btn.small', { class: s.active === deck.id ? 'green' : '', onclick: (e) => { s.active = deck.id; app.persist(); toast('Set as your active deck.'); e.currentTarget.classList.add('green'); } }, s.active === deck.id ? 'Active' : 'Use this deck'),
-    h('button.btn.small.ghost', { onclick: () => { autoFill(s, deck); app.persist(); drawDeck(); drawPool(); } }, 'Auto-fill'),
-    h('button.btn.small.ghost', { onclick: () => { deck.main = []; deck.forge = []; app.persist(); drawDeck(); drawPool(); } }, 'Clear'),
-    h('button.btn.small.red', { onclick: () => {
-      if (s.decks.length <= 1) { toast('Keep at least one deck.'); return; }
-      const close = app.modal('Delete deck?', h('p', `"${deck.name}" will be removed. Your cards stay in your collection.`), [
-        h('button.btn.ghost', { onclick: () => close() }, 'Keep'),
-        h('button.btn.red', { onclick: () => { close(); s.decks = s.decks.filter((d) => d !== deck); if (s.active === deck.id) s.active = s.decks[0].id; app.persist(); app.go('decks'); } }, 'Delete')]);
-    } }, 'Delete'));
+  const openMenu = () => {
+    const close = app.modal(deck.name, h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
+      h('button.btn.wide', { disabled: s.active === deck.id, onclick: () => { s.active = deck.id; app.persist(); close(); toast('This is now your active deck.'); drawUse(); } }, s.active === deck.id ? 'Active deck' : 'Use this deck'),
+      h('button.btn.ghost.wide', { onclick: () => { autoFill(s, deck); app.persist(); close(); drawDeck(); drawPool(); } }, 'Auto-fill to 30'),
+      h('button.btn.ghost.wide', { onclick: () => { deck.main = []; deck.forge = []; app.persist(); close(); drawDeck(); drawPool(); } }, 'Remove every card'),
+      h('button.btn.red.wide', { onclick: () => {
+        close();
+        if (s.decks.length <= 1) { toast('Keep at least one deck.'); return; }
+        const c2 = app.modal('Delete deck?', h('p', `"${deck.name}" will be removed. Your cards stay in your collection.`), [
+          h('button.btn.ghost', { onclick: () => c2() }, 'Keep'),
+          h('button.btn.red', { onclick: () => { c2(); s.decks = s.decks.filter((d) => d !== deck); if (s.active === deck.id) s.active = s.decks[0].id; app.persist(); app.go('decks'); } }, 'Delete')]);
+      } }, 'Delete deck'),
+      h('p.muted', { style: { margin: '4px 0 0', fontSize: '12px' } }, 'Tap a card in your deck to take one copy out. Long-press any card to read it.')));
+  };
+  const poolWrap = h('div.pool', pool);
   c.append(h('div.split',
-    h('div.deckhead', name), tools, bar,
-    h('div.mine', list),
+    h('div.dk-row', name, useBtn, menuBtn),
+    stats,
+    h('div.mine', h('div.dk-head', h('span.sect', 'Your deck'), toggle), list),
     h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, search, filters),
-    h('div.pool', pool)));
-  drawFilters(); drawDeck(); drawPool();
+    poolWrap));
+  drawUse(); drawFilters(); drawDeck(); drawPool();
 }
 
 function sortKey(id) {
