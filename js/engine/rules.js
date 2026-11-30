@@ -3,7 +3,7 @@
 //   { decide: 'kind', player, ... }  a player must choose (the agent answers via next(answer))
 // The same code runs synchronously for AI look-ahead and asynchronously for the UI.
 import {
-  CARDS, HAND_START, HAND_LIMIT, rnd, shuffle, def, onField, unitsOf, backOf, freeUnit, freeBack,
+  CARDS, HAND_START, HAND_LIMIT, TURN_LIMIT, rnd, shuffle, def, onField, unitsOf, backOf, freeUnit, freeBack,
   fieldCards, log, place, atkOf, defOf, hasKw, restricted, match, stackValid, stackSets, offeringsFor, newCard, isField,
   isFrozen, bondValid, bondSets, ascendBases, summonLocked, ruleActive,
 } from './core.js';
@@ -25,9 +25,18 @@ export function* duel(s) {
   while (s.winner == null) {
     yield* turn(s);
     if (s.winner != null) break;
+    if (s.turn >= TURN_LIMIT) { yield* timeUp(s); break; }
     s.active = 1 - s.active;
     s.turn++;
   }
+}
+
+function* timeUp(s) {
+  const [a, b] = s.players;
+  const first = s.turn % 2 === 1 ? s.active : 1 - s.active;
+  s.winner = a.lp !== b.lp ? (a.lp > b.lp ? 0 : 1) : a.deck.length !== b.deck.length ? (a.deck.length > b.deck.length ? 0 : 1) : 1 - first;
+  log(s, `Time is up after turn ${s.turn}: ${s.players[s.winner].name} wins on ${a.lp !== b.lp ? 'LP' : a.deck.length !== b.deck.length ? 'cards left in the deck' : 'going second'}.`);
+  yield ev({ t: 'note', text: 'Time is up' });
 }
 
 function* turn(s) {
@@ -39,7 +48,9 @@ function* turn(s) {
 
   s.phase = 'draw';
   yield ev({ t: 'phase', phase: 'draw' });
-  if (s.turn > 1) yield* draw(s, p, 1);
+  // Draw until the hand holds HAND_START cards (none if it already does).
+  const need = HAND_START - P(s, p).hand.length;
+  if (need > 0) yield* draw(s, p, need);
   if (s.winner != null) return;
   yield* triggerField(s, 'turnStart', p);
 
@@ -116,9 +127,10 @@ export function mainActions(s, p) {
   for (const uid of Pl.hand) {
     const d = def(s, uid);
     if (d.kind === 'unit') {
-      if (!Pl.normalUsed && canNormal(s, p, uid)) {
-        out.push({ type: 'summon', uid });
-        out.push({ type: 'set', uid });
+      // Normal Summons are unlimited; units are summoned face-up, in Attack or Defense Position.
+      if (canNormal(s, p, uid)) {
+        out.push({ type: 'summon', uid, pos: 'atk' });
+        out.push({ type: 'summon', uid, pos: 'def' });
       }
       for (let i = 0; i < d.fx.length; i++) if (d.fx[i].kind === 'handAct' && canEffect(s, p, uid, i)) out.push({ type: 'act', uid, eff: i });
       if (d.ascend && ascendBases(s, p, uid).length && !summonLocked(s, p, uid, 'hand')) out.push({ type: 'ascend', uid });
@@ -164,8 +176,8 @@ export function mainActions(s, p) {
 
 export function* doAction(s, p, a) {
   switch (a.type) {
-    case 'summon': return yield* normalSummon(s, p, a.uid, false);
-    case 'set': return yield* normalSummon(s, p, a.uid, true);
+    case 'summon': return yield* normalSummon(s, p, a.uid, false, a.pos === 'def' ? 'def' : 'atk');
+    case 'set': return yield* normalSummon(s, p, a.uid, false, 'def');
     case 'setBack': return yield* setBack(s, p, a.uid);
     case 'cast': return yield* activateCard(s, p, a.uid);
     case 'activate': return yield* activateCard(s, p, a.uid);
@@ -180,7 +192,8 @@ export function* doAction(s, p, a) {
 }
 
 // ------------------------------------------------------------------ summoning
-function* normalSummon(s, p, uid, setIt) {
+// Normal Summon (any number per turn): face-up, in Attack or Defense Position. Units are never set.
+function* normalSummon(s, p, uid, _unused, pos = 'atk') {
   const d = def(s, uid);
   const need = offeringsFor(s, p, d);
   let offer = [];
@@ -189,7 +202,7 @@ function* normalSummon(s, p, uid, setIt) {
     if (opts.length < need) return false;
     offer = yield {
       decide: 'choose', player: p, kind: 'offer', source: uid, options: opts, min: need, max: need, cancel: true, ai: 'low',
-      prompt: `Offer ${need} unit${need > 1 ? 's' : ''} to ${setIt ? 'set' : 'summon'} ${d.name}`,
+      prompt: `Offer ${need} unit${need > 1 ? 's' : ''} to summon ${d.name}`,
     };
     if (!offer || offer.length !== need) return false;
   }
@@ -201,20 +214,14 @@ function* normalSummon(s, p, uid, setIt) {
     yield ev({ t: 'offer', uids: offer.slice() });
     yield* toGrave(s, offer, 'offer');
   }
-  if (freeUnit(s, p) < 0) return false;
+  if (freeUnit(s, p) < 0 || s.cards[uid].zone !== 'hand') return false;
   const c = s.cards[uid];
-  if (setIt) {
-    place(s, uid, 'unit', { side: p, faceUp: false, pos: 'def' });
-    c.setTurn = s.turn; c.turnIn = s.turn;
-    log(s, `${P(s, p).name} sets a unit.`);
-    yield ev({ t: 'set', uid, p });
-    return true;
-  }
-  place(s, uid, 'unit', { side: p, faceUp: true, pos: 'atk' });
+  place(s, uid, 'unit', { side: p, faceUp: true, pos: pos === 'def' ? 'def' : 'atk' });
   c.turnIn = s.turn;
   c.how = 'normal';
+  c.flags.from = 'hand';
   s.stats[p].summons++;
-  log(s, `${P(s, p).name} summons ${d.name}.`);
+  log(s, `${P(s, p).name} summons ${d.name}${pos === 'def' ? ' in Defense Position' : ''}.`);
   yield ev({ t: 'summon', uid, p, how: offer.length ? 'offer' : 'normal' });
   yield* afterSummon(s, p, uid, true);
   return true;
@@ -713,7 +720,8 @@ export function attackOptions(s, p) {
   for (const uid of unitsOf(s, p)) {
     if (!canAttack(s, uid)) continue;
     const targets = guards.length ? guards : open;
-    const direct = !guards.length && (opps.length === 0 || hasKw(s, uid, 'swift'));
+    const swift = hasKw(s, uid, 'swift') && s.cards[uid].turnIn !== s.turn;
+    const direct = !guards.length && (opps.length === 0 || swift);
     if (targets.length || direct) out.push({ uid, targets: targets.slice(), direct });
   }
   return out;

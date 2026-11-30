@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/data/cards.js';
-import { CARDS } from '../js/engine/core.js';
+import { CARDS, DECK_MIN, DECK_MAX } from '../js/engine/core.js';
 import { COLLECTIBLE, RARITY, cardLimit } from '../js/data/cards.js';
 import { STARTERS, MASTER } from '../js/data/decks.js';
 import { PACKS, openPack, SOLO, MISSIONS, RANKS, STARS_PER_RANK } from '../js/data/meta.js';
@@ -17,7 +17,7 @@ function seeded(seed) {
 
 test('every starter and champion deck is legal', () => {
   for (const d of [...Object.values(STARTERS), ...Object.values(MASTER)]) {
-    assert.ok(d.main.length >= 30 && d.main.length <= 40, `${d.name} size`);
+    assert.ok(d.main.length >= DECK_MIN && d.main.length <= DECK_MAX, `${d.name} size`);
     assert.ok(d.forge.length <= 10, `${d.name} forge`);
     const counts = {};
     for (const id of [...d.main, ...d.forge]) {

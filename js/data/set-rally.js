@@ -16,7 +16,7 @@ const GOBLIN = 0x8fbf4a;
 
 export const RALLY_SET = [
   // ================================================================ ember: Warband
-  U('wb_drummer', 'Warband Drummer', 'ember', 'Warrior', 2, 700, 500, 'common', {
+  U('wb_drummer', 'Warband Drummer', 'ember', 'Warrior', 2, 800, 600, 'common', {
     arch: 'warband', value: 0.5,
     text: 'Arrive: Summon 1 Tier 2 or lower Warband unit from your deck in Defense Position. Once per turn by name.',
     fx: [arrive(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 2 }), { pos: 'def' }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 2 })) })],
@@ -54,9 +54,9 @@ export const RALLY_SET = [
   }),
   U('wb_banner', 'Banner-Bearer Grok', 'ember', 'Warrior', 4, 1500, 1200, 'rare', {
     arch: 'warband', value: 0.4,
-    text: 'Other Warband units you control gain 100 ATK.\nAct (once per turn): Send this card to the grave; Summon 1 Tier 5 or 6 Warband unit from your deck. It cannot attack this turn.',
+    text: 'Other Warband units you control gain 200 ATK.\nAct (once per turn): Send this card to the grave; Summon 1 Tier 5 or 6 Warband unit from your deck. It cannot attack this turn.',
     fx: [
-      aura((s, src, t) => (mineUp(src, t) && t.uid !== src.uid && isArch(t, 'warband') ? { atk: 100 } : null)),
+      aura((s, src, t) => (mineUp(src, t) && t.uid !== src.uid && isArch(t, 'warband') ? { atk: 200 } : null)),
       act(function* (c) {
         if (c.onField(c.uid)) yield* c.toGrave(c.uid);
         const [u] = yield* c.summonFrom('deck', wb({ minTier: 5, maxTier: 6 }));
@@ -103,10 +103,10 @@ export const RALLY_SET = [
   }),
   S('wb_camp', 'Warcamp Bonfire', 'terrain', 'rare', {
     arch: 'warband', theme: 'lava',
-    text: 'All Warband units gain 100 ATK.\nOnce per turn, when a Warband unit you control is destroyed by battle: Summon 1 Warband unit with a lower Tier from your deck.',
+    text: 'All Warband units gain 200 ATK.\nOnce per turn, when a Warband unit you control is destroyed by battle: Summon 1 Warband unit with a lower Tier from your deck.',
     fx: [
       cast(function* () {}),
-      aura((s, src, t) => (unitUp(t) && isArch(t, 'warband') ? { atk: 100 } : null)),
+      aura((s, src, t) => (unitUp(t) && isArch(t, 'warband') ? { atk: 200 } : null)),
       watch('fall', function* (c) { yield* c.summonFrom('deck', wb({ maxTier: tierOf(c, c.extra.uid) - 1 })); }, {
         once: true,
         cond: (c) => c.extra.side === c.me && c.extra.reason === 'battle' && c.s.cards[c.extra.uid]
@@ -123,10 +123,10 @@ export const RALLY_SET = [
   }),
   T('wb_pact', 'Blood Pact', 'cont', 'rare', {
     arch: 'warband',
-    text: 'Warband units you control that were summoned from the deck gain 200 ATK and cannot be destroyed by card effects.',
+    text: 'Warband units you control that were summoned from the deck gain 300 ATK and cannot be destroyed by card effects.',
     fx: [
       cast(function* () {}),
-      aura((s, src, t) => (mineUp(src, t) && isArch(t, 'warband') && t.flags.from === 'deck' ? { atk: 200, effectSafe: true } : null)),
+      aura((s, src, t) => (mineUp(src, t) && isArch(t, 'warband') && t.flags.from === 'deck' ? { atk: 300, effectSafe: true } : null)),
     ],
     art: ['icon', { i: 'goblet', c: 0xd8432f, c2: 0x6a1f3a, a: 0xffe066 }],
   }),
@@ -147,8 +147,8 @@ export const RALLY_SET = [
   // ================================================================ tide: Corsair
   U('cs_deckhand', 'Corsair Deckhand', 'tide', 'Warrior', 2, 900, 500, 'common', {
     arch: 'corsair',
-    text: 'Hand Act: If you control no units, Summon this card.',
-    fx: [handAct(summonSelf(), { cond: (c) => c.units(c.me).length === 0 && canSelf(c) })],
+    text: 'Ambush: When an opponent\'s unit attacks you directly: Summon this card from your hand in Defense Position.',
+    fx: [ambush('attack', summonSelf({ pos: 'def' }), { cond: (c) => c.event && c.event.t === 'attack' && c.event.target == null && canSelf(c) })],
     art: ['knight', { c: 0xe8e4dc, c2: 0x1d4f8c, c3: 0xe8c8a8, a: 0xd8432f, weapon: 'sword', helm: 'bandana', hair: 0x6e4a28 }],
   }),
   U('cs_parrot', 'Lookout Parrot', 'tide', 'Bird', 2, 800, 1000, 'common', {
@@ -177,20 +177,20 @@ export const RALLY_SET = [
   }),
   U('cs_stowaway', 'Stowaway', 'tide', 'Warrior', 2, 700, 600, 'common', {
     arch: 'corsair', handValue: 2.5,
-    text: 'When this card is discarded: Summon 1 Tier 4 or lower Corsair unit from your hand. Once per turn by name.',
-    fx: [buried(function* (c) { yield* c.summonFrom('hand', cs({ maxTier: 4 })); }, { nameOnce: true, cond: (c) => c.extra.from === 'hand' && c.canSummonFrom('hand', cs({ maxTier: 4 })) })],
+    text: 'When this card is discarded: Summon 1 Corsair unit from your hand (no offerings needed). Once per turn by name.',
+    fx: [buried(function* (c) { yield* c.summonFrom('hand', cs()); }, { nameOnce: true, cond: (c) => c.extra.from === 'hand' && c.canSummonFrom('hand', cs()) })],
     art: ['knight', { c: 0x5a6272, c2: 0x2b2f3a, c3: 0xe8c8a8, a: 0x9fe3ff, helm: 'hood', hair: 0x6e4a28, size: 0.85 }],
   }),
   U('cs_firstmate', 'First Mate Brine', 'tide', 'Warrior', 4, 1500, 1300, 'rare', {
     arch: 'corsair',
-    text: 'Arrive: You may Summon 1 Tier 3 or lower Corsair unit from your hand.',
-    fx: [arrive(function* (c) { yield* c.summonFrom('hand', cs({ maxTier: 3 })); }, { optional: true, cond: (c) => c.canSummonFrom('hand', cs({ maxTier: 3 })) })],
+    text: 'Arrive: You may Summon 1 Tier 5 or higher Corsair unit from your hand (no offerings needed).',
+    fx: [arrive(function* (c) { yield* c.summonFrom('hand', cs({ minTier: 5 })); }, { optional: true, cond: (c) => c.canSummonFrom('hand', cs({ minTier: 5 })) })],
     art: ['knight', { c: 0x1d4f8c, c2: 0x13305a, c3: 0xe8c8a8, a: 0xffe066, weapon: 'sword', helm: 'tricorn', hair: 0x9a6a3c, cape: 0x2f7fd8 }],
   }),
   U('cs_quartermaster', 'Quartermaster Silt', 'tide', 'Warrior', 4, 1400, 1600, 'rare', {
     arch: 'corsair',
-    text: 'Act (once per turn): Discard 1 card; Summon 1 Tier 4 or lower Corsair unit from your hand.',
-    fx: [act(function* (c) { yield* c.summonFrom('hand', cs({ maxTier: 4 })); }, { cost: { discard: 1 }, cond: (c) => c.canSummonFrom('hand', cs({ maxTier: 4 })) })],
+    text: 'Act (once per turn): Discard 1 card; Summon 1 Corsair unit from your grave.',
+    fx: [act(function* (c) { yield* c.summonFrom('grave', cs()); }, { cost: { discard: 1 }, cond: (c) => c.canSummonFrom('grave', cs()) })],
     art: ['mage', { c: 0x2f5fa8, c2: 0x13305a, c3: 0xe8c8a8, a: 0xffe066, hat: 'top', lantern: true }],
   }),
   U('cs_kraken', 'Bilge Kraken', 'tide', 'Aqua', 7, 2600, 2200, 'epic', {
@@ -213,8 +213,8 @@ export const RALLY_SET = [
   }),
   S('cs_shanty', 'Sea Shanty', 'normal', 'rare', {
     arch: 'corsair',
-    text: 'Summon up to 2 Tier 3 or lower Corsair units from your hand in Defense Position.',
-    fx: [cast(function* (c) { yield* c.summonFrom('hand', cs({ maxTier: 3 }), { count: 2, min: 1, pos: 'def' }); }, { cond: (c) => c.canSummonFrom('hand', cs({ maxTier: 3 })) })],
+    text: 'Summon up to 2 Corsair units from your hand in Defense Position, with no offerings needed.',
+    fx: [cast(function* (c) { yield* c.summonFrom('hand', cs(), { count: 2, min: 1, pos: 'def' }); }, { cond: (c) => c.canSummonFrom('hand', cs({ minTier: 5 })) || c.summonable('hand', cs()).length >= 2 })],
     art: ['icon', { i: 'note', c: 0x9fe3ff, c2: 0x1d4f8c, a: 0xffe066 }],
   }),
   S('cs_plunder', 'Plunder the Hold', 'normal', 'common', {

@@ -53,8 +53,9 @@ full screen.
   Vault of Forge cards and World Shapers of Terrains; a Spotlight pack for each archetype, unlocked once you own a card from
   it; and Deck Kits that sell an archetype's whole starter deck. Four rarities with a foil
   shimmer on Legendaries, crafting and dismantling with Fragments, and NEW tags.
-- **Nineteen starter decks**, one picked at the start; a deck builder with filters, search and
-  auto-fill; as many decks as you like.
+- **Nineteen starter decks** of 40 cards, one picked at the start; a deck builder with search,
+  sorting (type, name, ATK, DEF, Tier, rarity, Element, copies owned), filters (type, Element,
+  archetype, rarity, Tier, owned, in deck, new) and auto-fill; as many decks as you like.
 - **Solo**: nineteen paths of four duels, each ending with a champion. First clears award
   Crystals and a card from that path, including each path's Legendary. You can borrow the
   path's deck.
@@ -76,10 +77,13 @@ There is no online play: every opponent is the AI on your device.
 
 ## Rules in short
 
-- 8000 LP each. Reduce your opponent to 0, or make them draw from an empty deck.
-- Turn: Draw, Main, Battle, Main 2, End. The first player skips the first draw and cannot
-  attack on the first turn.
-- One Normal Summon or Set per turn. Tier 5 to 6 needs one offering, Tier 7 and above two.
+- 8000 LP and 5 cards each; decks hold 40 to 60 cards. Reduce your opponent to 0, or make
+  them draw from an empty deck. At turn 60 the duelist with more LP wins.
+- Turn: Draw, Main, Battle, Main 2, End. Draw until you hold 5 cards (none if you already
+  do). The first player cannot attack on the first turn. At the end of your turn, discard down
+  to 5.
+- Normal Summon as many units as you like, face-up in Attack or Defense Position (units are
+  never set). Tier 5 to 6 needs one offering, Tier 7 and above two.
 - ATK against ATK: the weaker unit is destroyed and its controller takes the difference.
   ATK against DEF: the defender is destroyed if ATK is higher (no damage unless Pierce); if
   lower, the attacker's controller takes the difference.
@@ -90,11 +94,11 @@ There is no online play: every opponent is the AI on your device.
 - Bond units also live in the Forge. Send units that match each material they list (for
   example "1 Rime unit + 1 Beast") to Bond Summon them.
 - Ascend: a unit that says "Ascend: from ..." can be summoned from the hand in place of a
-  matching face-up unit you control. It does not use the Normal Summon.
+  matching face-up unit you control, with no offerings.
 - Flash: an effect used from the hand when the opponent does the named thing; the card is
   discarded to use it.
-- Effects can Summon units from the deck, hand, grave or banished pile without using the
-  Normal Summon. Ambush works like Flash but the card stays (it usually summons itself); Hand
+- Effects can Summon units from the deck, hand, grave or banished pile, often with no
+  offerings. Ambush works like Flash but the card stays (it usually summons itself); Hand
   Act is used from the hand in your Main Phase; Echo from the grave; Beyond while banished.
   Phase out banishes a unit until the end of the turn. "Once per turn by name" counts every
   copy of a card.
@@ -103,9 +107,9 @@ There is no online play: every opponent is the AI on your device.
 - Freeze stops a unit attacking or changing position until the end of its controller's next
   turn. Charge counters are stored on cards and spent by effects. Banished cards leave play
   without going to the grave.
-- Keywords: Guard, Pierce, Twin, Swift, Ward, Sturdy, Drain (gain the battle damage as LP),
+- Keywords: Guard, Pierce, Twin, Swift (attacks directly from the turn after it arrives), Ward, Sturdy, Drain (gain the battle damage as LP),
   Veil (cannot be attacked while its controller has a unit without Veil). Timings: Arrive,
-  Fall, Flip.
+  Fall, Brace (summoned in Defense Position).
 - A coin toss starts each duel; the winner chooses to go first or second.
 
 ## Controls

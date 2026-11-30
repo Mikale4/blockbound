@@ -234,7 +234,7 @@ const LIST = [
   }),
   S('tr_colosseum', 'Colosseum of Equals', 'terrain', 'epic', {
     theme: 'arena',
-    text: 'While a player controls a unit, their opponent cannot summon or set units if they already control as many units as that player.',
+    text: 'While a player controls a unit, their opponent cannot summon units if they already control as many units as that player.',
     fx: [cast(function* () {})],
     lock: (s, src, { p }) => { const theirs = unitsOf(s, 1 - p).length; return theirs >= 1 && unitsOf(s, p).length >= theirs; },
     art: ['icon', { i: 'arena', c: 0xd9b56a, c2: 0x9a6a3c, a: 0xffe066 }],
@@ -297,10 +297,10 @@ const LIST = [
   }),
   S('tr_plaza', 'Summoner\'s Plaza', 'terrain', 'rare', {
     theme: 'arena',
-    text: 'Either player, once during each of their turns (Act): Summon 1 Tier 4 or lower unit from your hand in Defense Position.',
+    text: 'Either player, once during each of their turns (Act): Summon 1 Tier 5 or higher unit from your hand in Defense Position, with no offerings needed.',
     fx: [
       cast(function* () {}),
-      act(function* (c) { yield* c.summonFrom('hand', unit({ maxTier: 4, mono: false }), { pos: 'def' }); }, { shared: true, cond: (c) => c.canSummonFrom('hand', unit({ maxTier: 4, mono: false })) }),
+      act(function* (c) { yield* c.summonFrom('hand', unit({ minTier: 5, mono: false }), { pos: 'def' }); }, { shared: true, cond: (c) => c.canSummonFrom('hand', unit({ minTier: 5, mono: false })) }),
     ],
     art: ['icon', { i: 'rings', c: 0xd9a03c, c2: 0x6e4a28, a: 0x8ff3ff }],
   }),

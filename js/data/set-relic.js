@@ -16,46 +16,46 @@ const relicsIn = (s, p) => s.players[p].grave.filter((u) => CARDS[s.cards[u].id]
 
 export const RELIC_SET = [
   // ================================================================ lumen: Reliquary
-  U('rl_acolyte', 'Reliquary Acolyte', 'lumen', 'Mage', 2, 600, 900, 'common', {
+  U('rl_acolyte', 'Reliquary Acolyte', 'lumen', 'Mage', 2, 800, 1200, 'common', {
     arch: 'relic', value: 0.4,
     text: 'Arrive: Send 1 Reliquary card from your deck to the grave. Once per turn by name.',
     fx: [arrive(function* (c) { yield* c.bury({ arch: 'relic' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'relic' }).length > 0 })],
     art: ['mage', { c: 0xe9e4d4, c2: 0xd9a03c, c3: 0xf2c9a0, a: 0x8ff3ff, hat: 'hood', lantern: true }],
   }),
-  U('rl_squire', 'Reliquary Squire', 'lumen', 'Warrior', 3, 1200, 800, 'common', {
+  U('rl_squire', 'Reliquary Squire', 'lumen', 'Warrior', 3, 1400, 1100, 'common', {
     arch: 'relic', value: 0.3,
     text: 'Echo: Banish 1 other Reliquary card from your grave; Summon this card in Defense Position. Once per turn by name.',
     fx: [echo(summonSelf({ pos: 'def' }), { nameOnce: true, cost: { banish: { count: 1, filter: { arch: 'relic' } } }, cond: canSelf })],
     art: ['knight', { c: 0xe9e4d4, c2: 0x9aa3b5, c3: 0xf2c9a0, a: 0xd9a03c, weapon: 'spear', shield: true, helm: 'visor' }],
   }),
-  U('rl_censer', 'Censer Bearer', 'lumen', 'Mage', 3, 1000, 1200, 'common', {
+  U('rl_censer', 'Censer Bearer', 'lumen', 'Mage', 3, 1100, 1500, 'common', {
     arch: 'relic', value: 0.3,
     text: 'When this card is sent to the grave from the hand or deck: Summon 1 Tier 4 or lower Reliquary unit from your grave in Defense Position, other than Censer Bearer. Once per turn by name.',
     fx: [buried(function* (c) { yield* c.summonFrom('grave', rl({ maxTier: 4, notId: 'rl_censer' }), { pos: 'def' }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', rl({ maxTier: 4, notId: 'rl_censer' })) })],
     art: ['mage', { c: 0xfff6e0, c2: 0xd9a03c, c3: 0xe8c8a8, a: 0xffe066, hat: 'mitre', lantern: true }],
   }),
-  U('rl_martyr', 'Lantern Martyr', 'lumen', 'Fairy', 2, 400, 600, 'common', {
+  U('rl_martyr', 'Lantern Martyr', 'lumen', 'Fairy', 2, 600, 1000, 'common', {
     arch: 'relic', value: 0.5,
-    text: 'Fall: Summon 1 Tier 3 or lower Reliquary unit from your grave, other than Lantern Martyr.',
-    fx: [fall(function* (c) { yield* c.summonFrom('grave', rl({ maxTier: 3, notId: 'rl_martyr' })); }, { cond: (c) => c.canSummonFrom('grave', rl({ maxTier: 3, notId: 'rl_martyr' })) })],
+    text: 'Fall: Summon 1 Tier 4 or lower Reliquary unit from your grave, other than Lantern Martyr.',
+    fx: [fall(function* (c) { yield* c.summonFrom('grave', rl({ maxTier: 4, notId: 'rl_martyr' })); }, { cond: (c) => c.canSummonFrom('grave', rl({ maxTier: 4, notId: 'rl_martyr' })) })],
     art: ['spirit', { c: 0xfff6e0, c2: 0xd9a03c, a: 0xffe066, lantern: true }],
   }),
-  U('rl_paladin', 'Reliquary Paladin', 'lumen', 'Warrior', 4, 1700, 1300, 'common', {
+  U('rl_paladin', 'Reliquary Paladin', 'lumen', 'Warrior', 4, 1900, 1500, 'common', {
     arch: 'relic',
     text: 'Arrive: If this was summoned from the grave, destroy 1 Spell or Trap your opponent controls.',
     fx: [arrive(function* (c) { yield* c.destroy(c.targets); }, { target: oppBack(), cond: (c) => c.from(c.uid) === 'grave' })],
     art: ['knight', { c: 0xe9e4d4, c2: 0xd9a03c, c3: 0xf2c9a0, a: 0x8ff3ff, weapon: 'hammer', shield: true, helm: 'halo', cape: 0xfff6e0 }],
   }),
-  U('rl_saint', 'Saint of the Second Dawn', 'lumen', 'Fairy', 4, 1400, 1800, 'rare', {
+  U('rl_saint', 'Saint of the Second Dawn', 'lumen', 'Fairy', 4, 1500, 2000, 'rare', {
     arch: 'relic',
-    text: 'Act: Summon 1 Tier 3 or lower Reliquary unit from your grave in Defense Position. Its effects are negated. Once per turn by name.',
-    fx: [act(function* (c) { yield* c.summonFrom('grave', rl({ maxTier: 3 }), { pos: 'def', mute: true }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', rl({ maxTier: 3 })) })],
+    text: 'Act: Summon 1 Tier 4 or lower Reliquary unit from your grave in Defense Position. Once per turn by name.',
+    fx: [act(function* (c) { yield* c.summonFrom('grave', rl({ maxTier: 4 }), { pos: 'def' }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', rl({ maxTier: 4 })) })],
     art: ['knight', { c: 0xfff6e0, c2: 0xd9a03c, c3: 0xf2c9a0, a: 0xffe066, helm: 'halo', wings: true, hair: 0xffe066 }],
   }),
-  U('rl_phoenix', 'Dawnfire Phoenix', 'lumen', 'Bird', 5, 1900, 1200, 'rare', {
+  U('rl_phoenix', 'Dawnfire Phoenix', 'lumen', 'Bird', 5, 2100, 1400, 'rare', {
     arch: 'relic',
-    text: 'Echo: Banish 2 other Reliquary cards from your grave; Summon this card. Once per turn by name.',
-    fx: [echo(summonSelf(), { nameOnce: true, cost: { banish: { count: 2, filter: { arch: 'relic' } } }, cond: canSelf })],
+    text: 'Echo: Banish 1 other Reliquary card from your grave; Summon this card. Once per turn by name.',
+    fx: [echo(summonSelf(), { nameOnce: true, cost: { banish: { count: 1, filter: { arch: 'relic' } } }, cond: canSelf })],
     art: ['bird', { c: 0xffe066, c2: 0xff9838, c3: 0xfff6e0, a: 0xff5d2c, kind: 'roc', crest: true, tails: true, size: 1.1 }],
   }),
   U('rl_keeper', 'The Reliquarian', 'lumen', 'Mage', 6, 2200, 2100, 'epic', {
@@ -107,10 +107,10 @@ export const RELIC_SET = [
   }),
   S('rl_ossuary', 'Hallowed Ossuary', 'terrain', 'rare', {
     arch: 'relic', theme: 'temple',
-    text: 'Once per turn, when a Reliquary unit is summoned from your grave: gain 500 LP.\nAt the end of your turn: if you control no units, Summon 1 Tier 3 or lower Reliquary unit from your grave in Defense Position.',
+    text: 'Once per turn, when a Reliquary unit is summoned from your grave: draw 1 card.\nAt the end of your turn: if you control no units, Summon 1 Tier 3 or lower Reliquary unit from your grave in Defense Position.',
     fx: [
       cast(function* () {}),
-      watch('summon', function* (c) { yield* c.heal(c.me, 500); }, {
+      watch('summon', function* (c) { yield* c.draw(1); }, {
         once: true, cond: (c) => c.extra.player === c.me && c.extra.from === 'grave' && c.s.cards[c.extra.uid] && CARDS[c.s.cards[c.extra.uid].id].arch === 'relic',
       }),
       { kind: 'turnEnd', run: function* (c) { yield* c.summonFrom('grave', rl({ maxTier: 3 }), { pos: 'def' }); }, cond: (c) => !c.units(c.me).length && c.canSummonFrom('grave', rl({ maxTier: 3 })) },
@@ -139,9 +139,9 @@ export const RELIC_SET = [
     ],
     art: ['icon', { i: 'flame', c: 0xfff6e0, c2: 0x8ff3ff, a: 0xffe066 }],
   }),
-  B('rl_requiem', 'Requiem Seraph', 'lumen', 'Fairy', 7, 2500, 2400, 'epic', [{ arch: 'relic' }, { arch: 'relic' }, { from: 'grave' }], '2 Reliquary units + 1 unit summoned from the grave', {
+  B('rl_requiem', 'Requiem Seraph', 'lumen', 'Fairy', 7, 2500, 2400, 'epic', [{ arch: 'relic' }, { from: 'grave' }], '1 Reliquary unit + 1 unit summoned from the grave', {
     arch: 'relic',
-    text: 'Bond: 2 Reliquary units + 1 unit summoned from the grave.\nArrive: Summon 1 Tier 3 or lower unit from your grave in Defense Position.\nFall: Summon 1 Reliquary unit from your grave.',
+    text: 'Bond: 1 Reliquary unit + 1 unit summoned from the grave.\nArrive: Summon 1 Tier 3 or lower unit from your grave in Defense Position.\nFall: Summon 1 Reliquary unit from your grave.',
     fx: [
       arrive(function* (c) { yield* c.summonFrom('grave', { kind: 'unit', maxTier: 3 }, { pos: 'def' }); }, { cond: (c) => c.canSummonFrom('grave', { kind: 'unit', maxTier: 3 }) }),
       fall(function* (c) { yield* c.summonFrom('grave', rl()); }, { cond: (c) => c.canSummonFrom('grave', rl()) }),
@@ -203,11 +203,11 @@ export const RELIC_SET = [
   }),
   U('bl_sentinel', 'Blink Sentinel', 'volt', 'Machine', 4, 1300, 1900, 'rare', {
     arch: 'blink',
-    text: 'Gains 300 ATK for each of your banished Blink cards (up to 1500).',
+    text: 'Gains 200 ATK for each of your banished Blink cards (up to 1200).',
     fx: [aura((s, src, t) => {
       if (!self(src, t)) return null;
       const n = s.players[t.side].banished.filter((u) => CARDS[s.cards[u].id].arch === 'blink').length;
-      return n ? { atk: Math.min(1500, 300 * n) } : null;
+      return n ? { atk: Math.min(1200, 200 * n) } : null;
     })],
     art: ['bot', { c: 0x9aa3b5, c2: 0x3b4252, a: 0xd8ff3a, type: 'tower' }],
   }),
@@ -263,10 +263,10 @@ export const RELIC_SET = [
   }),
   S('bl_lab', 'Phase Laboratory', 'terrain', 'rare', {
     arch: 'blink', theme: 'storm',
-    text: 'All Volt units gain 300 ATK.\nWhen a Blink card of yours is banished: put 1 Charge on this card.\nAct (once per turn): Remove 3 Charge from this card; Summon 1 Blink unit from your banished zone.',
+    text: 'All Volt units gain 200 ATK.\nWhen a Blink card of yours is banished: put 1 Charge on this card.\nAct (once per turn): Remove 3 Charge from this card; Summon 1 Blink unit from your banished zone.',
     fx: [
       cast(function* () {}),
-      aura((s, src, t) => (unitUp(t) && isEl(t, 'volt') ? { atk: 300 } : null)),
+      aura((s, src, t) => (unitUp(t) && isEl(t, 'volt') ? { atk: 200 } : null)),
       watch('banish', function* (c) { yield* c.addCharge(c.uid, 1); }, { cond: (c) => c.extra.side === c.me && c.s.cards[c.extra.uid] && CARDS[c.s.cards[c.extra.uid].id].arch === 'blink' }),
       act(function* (c) { yield* c.summonFrom('banished', bl()); }, { cost: { counters: 3 }, cond: (c) => c.canSummonFrom('banished', bl()) }),
     ],

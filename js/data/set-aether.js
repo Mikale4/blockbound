@@ -139,8 +139,8 @@ export const AETHER_SET = [
     art: ['spirit', aeth({ c: 0xd8c8f0, c2: 0x8f7ab0, a: 0xffd6f4 })],
   }),
   U('mg_echo', 'Echo Sprite', 'aether', 'Fairy', 2, 600, 600, 'common', {
-    arch: 'mirage', text: 'Flash: When your opponent activates a Spell card: draw 1 card.',
-    fx: [flash('spell', function* (c) { yield* c.draw(1); })],
+    arch: 'mirage', text: 'Flash: When your opponent activates a Spell card: draw 2 cards.',
+    fx: [flash('spell', function* (c) { yield* c.draw(2); }, { cond: (c) => c.deck(c.me).length >= 2 })],
     art: ['spirit', aeth({ c: 0xffd6f4, c2: 0xff7ad9, a: 0x9ff7ff })],
   }),
   U('mg_jester', 'Smirking Jester', 'aether', 'Fiend', 2, 900, 400, 'common', {
@@ -154,8 +154,8 @@ export const AETHER_SET = [
     art: ['mage', { c: 0x8f7ab0, c2: 0xffd6f4, c3: 0xf2d0e8, a: 0xff7ad9, hat: 'hood', lantern: true }],
   }),
   U('mg_dancer', 'Masquerade Dancer', 'aether', 'Warrior', 3, 1300, 900, 'common', {
-    arch: 'mirage', text: 'Arrive: Add 1 Mirage unit with Tier 3 or lower from your deck to your hand.',
-    fx: [arrive(function* (c) { yield* c.search({ kind: 'unit', arch: 'mirage', maxTier: 3 }); }, { cond: (c) => c.deck(c.me, { kind: 'unit', arch: 'mirage', maxTier: 3 }).length > 0 })],
+    arch: 'mirage', text: 'Arrive: Add 1 Mirage unit with Tier 3 or lower from your deck to your hand, other than Masquerade Dancer. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.search({ kind: 'unit', arch: 'mirage', maxTier: 3, notId: 'mg_dancer' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { kind: 'unit', arch: 'mirage', maxTier: 3, notId: 'mg_dancer' }).length > 0 })],
     art: ['knight', { c: 0xff7ad9, c2: 0x3a1f5f, c3: 0xf2d0b0, a: 0xffe066, weapon: 'sword', helm: 'none', head: 'mask', cape: 0x3a1f5f }],
   }),
   U('mg_specter', 'Smoke Specter', 'aether', 'Spirit', 4, 1800, 600, 'common', {

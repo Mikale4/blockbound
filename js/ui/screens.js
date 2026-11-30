@@ -1,10 +1,10 @@
 // Menu screens. Each takes the app and fills #screen.
-import { CARDS } from '../engine/core.js';
+import { CARDS, DECK_MIN, DECK_MAX } from '../engine/core.js';
 import { COLLECTIBLE, ARCHES, ELEMENTS, RARITY, cardLimit } from '../data/cards.js';
 import { STARTERS, MASTER } from '../data/decks.js';
 import { PACKS, SPOTLIGHT, packById, PACK_COST, KIT_COST, SOLO, RANKS, STARS_PER_RANK, MISSIONS, RIVAL_NAMES } from '../data/meta.js';
 import {
-  owned, craft, dismantle, buyPacks, buyKit, spotlightOpen, chooseStarter, activeDeck, deckProblems, canAdd, newDeckId, claimMission, level, freshSave,
+  owned, craft, dismantle, buyPacks, buyKit, spotlightOpen, chooseStarter, activeDeck, deckProblems, canAdd, newDeckId, claimMission, level, freshSave, fillDeck,
 } from '../meta/save.js';
 import {
   listProfiles, lastProfile, createProfile, checkPassword, deleteProfile, renameProfile, setPassword, passProblem, loadProfileSave,
@@ -13,6 +13,7 @@ import {
 import { withArt } from '../gfx/art.js';
 import { h, $, clear, press, toast, fmt } from './dom.js';
 import { cardEl, detailEl } from './card.js';
+import { cardFilter, typeKey } from './cardfilter.js';
 import { sfx } from '../audio.js';
 
 const img = (id, cls = '') => { const el = h('img' + cls, { alt: '' }); withArt(id, (u) => { el.src = u; }, true); return el; };
@@ -366,7 +367,7 @@ export function decksScreen(app) {
       const d = { id: newDeckId(), name: `${base.name} copy`.slice(0, 24), main: base.main.slice(), forge: base.forge.slice() };
       s.decks.push(d); app.persist(); app.go('editor', { id: d.id });
     } }, 'Copy active')));
-  wrap.append(h('p.muted', { style: { fontSize: '12px', margin: 0 } }, 'A deck needs 30 to 40 cards, with up to 3 copies of a card (1 for Legendaries and some others). Monoliths go in the Forge, up to 10.'));
+  wrap.append(h('p.muted', { style: { fontSize: '12px', margin: 0 } }, `A deck needs ${DECK_MIN} to ${DECK_MAX} cards, with up to 3 copies of a card (1 for Legendaries and some others). Monoliths go in the Forge, up to 10.`));
   c.append(wrap);
 }
 
@@ -390,22 +391,19 @@ export function editorScreen(app, { id }) {
   const list = h('div.decklist');
   const toggle = h('button.dk-toggle', { onclick: () => { deckExpanded = !deckExpanded; drawDeck(); } });
   const pool = h('div.grid', { style: { '--gcw': '72px' } });
-  const filt = { kind: 'all', el: 'all', q: '', own: true };
-  const search = h('input.search', { placeholder: 'Search cards', 'aria-label': 'Search cards', oninput: () => { filt.q = search.value.toLowerCase(); drawPool(); } });
-  const kinds = [['all', 'All'], ['unit', 'Units'], ['spell', 'Spells'], ['trap', 'Traps'], ['mono', 'Forge']];
-  const filters = h('div.filters');
-  const drawFilters = () => {
-    clear(filters);
-    for (const [k, l] of kinds) filters.append(h('button', { class: filt.kind === k ? 'on' : '', onclick: () => { filt.kind = k; drawFilters(); drawPool(); } }, l));
-    for (const [k, e] of Object.entries(ELEMENTS)) filters.append(h('button', { class: filt.el === k ? 'on' : '', style: { color: filt.el === k ? '' : e.color }, onclick: () => { filt.el = filt.el === k ? 'all' : k; drawFilters(); drawPool(); } }, e.name));
-    filters.append(h('button', { class: filt.own ? 'on' : '', onclick: () => { filt.own = !filt.own; drawFilters(); drawPool(); } }, 'Owned only'));
-  };
   const counts = () => { const m = {}; for (const x of [...deck.main, ...deck.forge]) m[x] = (m[x] || 0) + 1; return m; };
+  const cf = cardFilter({
+    onChange: () => drawPool(),
+    owned: (cid) => owned(s, cid),
+    inDeck: (cid) => deck.main.includes(cid) || deck.forge.includes(cid),
+    isNew: (cid) => s.seen[cid] === false,
+    defaults: { own: true },
+  });
   const drawDeck = (focus = null) => {
     clear(list);
     list.className = `decklist ${deckExpanded ? 'open' : 'strip'}`;
     const m = counts();
-    const order = Object.keys(m).sort((a, b) => sortKey(a) - sortKey(b));
+    const order = Object.keys(m).sort((a, b) => typeKey(a) - typeKey(b));
     for (const cid of order) {
       const el = cardEl(cid, { size: 's', count: `×${m[cid]}` });
       press(el, { tap: () => { removeOne(cid); }, hold: () => app.cardDetail(cid) });
@@ -422,11 +420,13 @@ export function editorScreen(app, { id }) {
     const nU = deck.main.filter((x) => CARDS[x].kind === 'unit').length;
     const nS = deck.main.filter((x) => CARDS[x].kind === 'spell').length;
     const nT = deck.main.filter((x) => CARDS[x].kind === 'trap').length;
-    const bad = deck.main.length < 30 || deck.main.length > 40;
+    const bad = deck.main.length < DECK_MIN || deck.main.length > DECK_MAX;
+    const tiers = [[1, 4], [5, 6], [7, 12]].map(([lo, hi]) => deck.main.filter((x) => CARDS[x].kind === 'unit' && CARDS[x].tier >= lo && CARDS[x].tier <= hi).length);
     clear(stats).append(
-      h('b', { class: bad ? 'bad' : 'ok' }, `${deck.main.length}`), h('span', '/30–40'),
+      h('b', { class: bad ? 'bad' : 'ok' }, `${deck.main.length}`), h('span', `/${DECK_MIN}–${DECK_MAX}`),
       h('span.sep', '·'), h('span', `Forge ${deck.forge.length}/10`),
       h('span.sep', '·'), h('span', `${nU} units ${nS} spells ${nT} traps`),
+      h('span.sep', '·'), h('span', { title: 'Units by Tier' }, `Tier 1–4: ${tiers[0]} · 5–6: ${tiers[1]} · 7+: ${tiers[2]}`),
       h('span.dk-note', { class: probs.length ? 'bad' : 'ok' }, probs.length ? probs[0] : 'Ready to duel'));
   };
   const removeOne = (cid) => {
@@ -438,16 +438,8 @@ export function editorScreen(app, { id }) {
     const y = poolWrap.scrollTop;
     clear(pool);
     const m = counts();
-    const ids = COLLECTIBLE.filter((cid) => {
-      const d = CARDS[cid];
-      if (filt.own && owned(s, cid) === 0) return false;
-      if (filt.kind === 'mono' && !d.mono) return false;
-      if (filt.kind === 'unit' && (d.kind !== 'unit' || d.mono)) return false;
-      if ((filt.kind === 'spell' || filt.kind === 'trap') && d.kind !== filt.kind) return false;
-      if (filt.el !== 'all' && d.el !== filt.el && !(d.arch && ARCHES[d.arch].el === filt.el)) return false;
-      if (filt.q && !(d.name.toLowerCase().includes(filt.q) || (d.text || '').toLowerCase().includes(filt.q) || (d.kin || '').toLowerCase().includes(filt.q))) return false;
-      return true;
-    }).sort((a, b) => sortKey(a) - sortKey(b));
+    const ids = cf.apply(COLLECTIBLE);
+    cf.setCount(ids.length);
     for (const cid of ids) {
       const have = owned(s, cid), used = m[cid] || 0;
       const max = Math.min(have, cardLimit(cid));
@@ -465,13 +457,13 @@ export function editorScreen(app, { id }) {
       });
       pool.append(el);
     }
-    if (!ids.length) pool.append(h('p.muted', 'No cards match.'));
+    if (!ids.length) pool.append(h('p.muted', cf.state.own ? 'No owned cards match. Try "Owned only" off to see every card.' : 'No cards match.'));
     poolWrap.scrollTop = y;
   };
   const openMenu = () => {
     const close = app.modal(deck.name, h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
       h('button.btn.wide', { disabled: s.active === deck.id, onclick: () => { s.active = deck.id; app.persist(); close(); toast('This is now your active deck.'); drawUse(); } }, s.active === deck.id ? 'Active deck' : 'Use this deck'),
-      h('button.btn.ghost.wide', { onclick: () => { autoFill(s, deck); app.persist(); close(); drawDeck(); drawPool(); } }, 'Auto-fill to 30'),
+      h('button.btn.ghost.wide', { onclick: () => { autoFill(s, deck); app.persist(); close(); drawDeck(); drawPool(); } }, `Auto-fill to ${DECK_MIN}`),
       h('button.btn.ghost.wide', { onclick: () => { deck.main = []; deck.forge = []; app.persist(); close(); drawDeck(); drawPool(); } }, 'Remove every card'),
       h('button.btn.red.wide', { onclick: () => {
         close();
@@ -480,47 +472,24 @@ export function editorScreen(app, { id }) {
           h('button.btn.ghost', { onclick: () => c2() }, 'Keep'),
           h('button.btn.red', { onclick: () => { c2(); s.decks = s.decks.filter((d) => d !== deck); if (s.active === deck.id) s.active = s.decks[0].id; app.persist(); app.go('decks'); } }, 'Delete')]);
       } }, 'Delete deck'),
-      h('p.muted', { style: { margin: '4px 0 0', fontSize: '12px' } }, 'Tap a card in your deck to take one copy out. Long-press any card to read it.')));
+      h('p.muted', { style: { margin: '4px 0 0', fontSize: '12px' } }, 'Tap a card below to add a copy; tap a card in your deck to take one out. Long-press any card to read it. The numbers on cards below show copies in this deck / copies you can use.')));
   };
   const poolWrap = h('div.pool', pool);
   c.append(h('div.split',
     h('div.dk-row', name, useBtn, menuBtn),
     stats,
     h('div.mine', h('div.dk-head', h('span.sect', 'Your deck'), toggle), list),
-    h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, search, filters),
+    cf.el,
     poolWrap));
-  drawUse(); drawFilters(); drawDeck(); drawPool();
+  drawUse(); drawDeck(); drawPool();
 }
 
-function sortKey(id) {
-  const d = CARDS[id];
-  const k = d.kind === 'unit' ? (d.mono ? 3 : 0) : d.kind === 'spell' ? 1 : 2;
-  return k * 1000 + (d.tier || 0) * 10 + (d.atk || 0) / 1000;
-}
-
-// Fill a deck to 30 with owned cards that suit what is already in it.
+// Fill a deck to the minimum with owned cards that suit what is already in it, and the Forge to 4.
 function autoFill(save, deck) {
-  const els = {};
-  for (const id of deck.main) if (CARDS[id].el) els[CARDS[id].el] = (els[CARDS[id].el] || 0) + 1;
-  const favourite = Object.keys(els).sort((a, b) => els[b] - els[a])[0];
-  const score = (id) => {
-    const d = CARDS[id];
-    let v = { common: 1, rare: 2, epic: 3, legendary: 4 }[d.rarity];
-    if (favourite && (d.el === favourite || (d.arch && ARCHES[d.arch].el === favourite))) v += 5;
-    if (!d.arch) v += 2;
-    if (d.kind === 'unit' && d.tier <= 4) v += 1;
-    return v;
-  };
-  const cands = COLLECTIBLE.filter((id) => owned(save, id) > 0).sort((a, b) => score(b) - score(a));
-  for (const id of cands) {
-    while (deck.main.length < 30 && !CARDS[id].mono && canAdd(save, deck, id)) {
-      const units = deck.main.filter((x) => CARDS[x].kind === 'unit').length;
-      if (CARDS[id].kind !== 'unit' && units < 15 && deck.main.length > 15) break;
-      deck.main.push(id);
-    }
-  }
-  for (const id of cands) while (CARDS[id].mono && deck.forge.length < 4 && canAdd(save, deck, id)) deck.forge.push(id);
-  if (deck.main.length < 30) toast('Not enough cards owned to fill the deck. Open more packs!');
+  fillDeck(save, deck, DECK_MIN);
+  const forge = COLLECTIBLE.filter((id) => CARDS[id].mono && owned(save, id) > 0).sort((a, b) => (CARDS[b].arch === deck.arch) - (CARDS[a].arch === deck.arch));
+  for (const id of forge) while (deck.forge.length < 4 && canAdd(save, deck, id)) deck.forge.push(id);
+  if (deck.main.length < DECK_MIN) toast('Not enough cards owned to fill the deck. Open more packs!');
 }
 
 // ================================================================== shop and packs
@@ -652,29 +621,13 @@ export function cardsScreen(app) {
   app.board.showcase(null);
   const c = frame(app, { title: 'Cards', nav: 'cards', noscroll: true });
   const s = app.save;
-  const filt = { kind: 'all', el: 'all', rar: 'all', q: '' };
   const grid = h('div.grid', { style: { '--gcw': '76px' } });
-  const filters = h('div.filters');
   const count = h('div.muted', { style: { fontSize: '12px' } });
-  const search = h('input.search', { placeholder: 'Search', 'aria-label': 'Search cards', oninput: () => { filt.q = search.value.toLowerCase(); draw(); } });
-  const drawF = () => {
-    clear(filters);
-    for (const [k, l] of [['all', 'All'], ['unit', 'Units'], ['spell', 'Spells'], ['trap', 'Traps'], ['mono', 'Forge']]) filters.append(h('button', { class: filt.kind === k ? 'on' : '', onclick: () => { filt.kind = k; drawF(); draw(); } }, l));
-    for (const [k, r] of Object.entries(RARITY)) filters.append(h('button', { class: filt.rar === k ? 'on' : '', style: { color: filt.rar === k ? '' : r.color }, onclick: () => { filt.rar = filt.rar === k ? 'all' : k; drawF(); draw(); } }, r.name));
-    for (const [k, e] of Object.entries(ELEMENTS)) filters.append(h('button', { class: filt.el === k ? 'on' : '', style: { color: filt.el === k ? '' : e.color }, onclick: () => { filt.el = filt.el === k ? 'all' : k; drawF(); draw(); } }, e.name));
-  };
+  const cf = cardFilter({ onChange: () => draw(), owned: (id) => owned(s, id), isNew: (id) => s.seen[id] === false });
   const draw = () => {
     clear(grid);
-    const ids = COLLECTIBLE.filter((id) => {
-      const d = CARDS[id];
-      if (filt.kind === 'mono' && !d.mono) return false;
-      if (filt.kind === 'unit' && (d.kind !== 'unit' || d.mono)) return false;
-      if ((filt.kind === 'spell' || filt.kind === 'trap') && d.kind !== filt.kind) return false;
-      if (filt.rar !== 'all' && d.rarity !== filt.rar) return false;
-      if (filt.el !== 'all' && d.el !== filt.el && !(d.arch && ARCHES[d.arch].el === filt.el)) return false;
-      if (filt.q && !(d.name.toLowerCase().includes(filt.q) || (d.text || '').toLowerCase().includes(filt.q))) return false;
-      return true;
-    }).sort((a, b) => sortKey(a) - sortKey(b));
+    const ids = cf.apply(COLLECTIBLE);
+    cf.setCount(ids.length, COLLECTIBLE.length);
     for (const id of ids) {
       const n = owned(s, id);
       const el = cardEl(id, { size: 's', dim: n === 0, count: n ? `×${n}` : null, badge: s.seen[id] === false ? 'NEW' : null });
@@ -684,8 +637,8 @@ export function cardsScreen(app) {
     const have = COLLECTIBLE.filter((id) => owned(s, id) > 0).length;
     count.textContent = `${have} of ${COLLECTIBLE.length} cards found · ${fmt(s.fragments)} Fragments. Tap a card to craft or dismantle it.`;
   };
-  c.append(h('div.split', h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, count, search, filters), h('div.pool', grid)));
-  drawF(); draw();
+  c.append(h('div.split', h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, count, cf.el), h('div.pool', grid)));
+  draw();
   app.onCollectionChange = draw;
 }
 
@@ -820,11 +773,11 @@ function deleteProfileModal(app) {
 export function rulesBody() {
   return h('div.howto',
     h('h3', 'Goal'),
-    h('p', 'Both duelists start with 8000 LP. Bring your opponent to 0 LP to win. A duelist who has to draw from an empty deck loses.'),
+    h('p', 'Both duelists start with 8000 LP and 5 cards. Bring your opponent to 0 LP to win. A duelist who has to draw from an empty deck loses. If a duel reaches turn 60, the duelist with more LP wins.'),
     h('h3', 'A turn'),
-    h('ul', h('li', 'Draw a card. (The first player skips this, and cannot attack on the first turn.)'), h('li', 'Main Phase: summon, set cards, activate Spells and effects.'), h('li', 'Battle Phase: each unit in Attack Position may attack once.'), h('li', 'Main Phase 2, then End. Hands over 7 cards are discarded down to 7.')),
+    h('ul', h('li', 'Draw until you hold 5 cards. If you already hold 5 or more, you draw none. (The first player cannot attack on the first turn.)'), h('li', 'Main Phase: summon units, set Spells and Traps, activate Spells and effects.'), h('li', 'Battle Phase: each unit in Attack Position may attack once.'), h('li', 'Main Phase 2, then End. Hands over 5 cards are discarded down to 5.')),
     h('h3', 'Units'),
-    h('ul', h('li', 'Once per turn you may Summon a unit face-up in Attack Position, or Set it face-down in Defense Position.'), h('li', 'Tier 5 and 6 units need 1 offering (a unit you control sent to the grave); Tier 7 and above need 2.'), h('li', 'You can switch a unit\'s position once per turn, but not on the turn it arrived. Flip a set unit face-up with a Flip Summon.')),
+    h('ul', h('li', 'Normal Summon as many units as you like each turn. Each one goes face-up, in Attack Position or in Defense Position: you choose. Units are never set face-down.'), h('li', 'Tier 5 and 6 units need 1 offering (a unit you control sent to the grave); Tier 7 and above need 2.'), h('li', 'You can switch a unit\'s position once per turn, but not on the turn it arrived.')),
     h('h3', 'Battle'),
     h('ul', h('li', 'ATK against ATK: the weaker unit is destroyed and its controller takes the difference as damage. A tie destroys both.'), h('li', 'ATK against DEF: if ATK is higher the defender is destroyed with no damage; if lower, the attacker\'s controller takes the difference.'), h('li', 'If your opponent has no units, attack them directly.')),
     h('h3', 'Spells and Traps'),
@@ -834,11 +787,11 @@ export function rulesBody() {
     h('h3', 'Bond Summons'),
     h('p', 'Bond units also wait in your Forge. Each lists exact materials, like "1 Rime unit + 1 Beast". In your Main Phase, send units you control that match every listed material to the grave to summon it. Some Spells let you use cards from your hand as materials too.'),
     h('h3', 'Ascend Summons'),
-    h('p', 'Some units say "Ascend: from a face-up ... unit". Summon one from your hand in place of a matching unit you control, which goes to the grave. It does not use your Normal Summon and needs no offerings, so you can Ascend and still Normal Summon in the same turn.'),
+    h('p', 'Some units say "Ascend: from a face-up ... unit". Summon one from your hand in place of a matching unit you control, which goes to the grave. It needs no offerings.'),
     h('h3', 'Flash'),
     h('p', 'Cards with a Flash effect can be used from your hand when your opponent does the named thing, like summoning a unit or declaring an attack. Discard the card to use the effect. You are asked when it is possible.'),
     h('h3', 'Summoning from anywhere'),
-    h('p', 'Besides the Normal Summon, effects can Summon units straight from your deck, hand, grave or banished pile. These do not use your Normal Summon, and a unit remembers where it came from while it stays on the field (some cards care).'),
+    h('p', 'Besides Normal Summons, effects can Summon units straight from your deck, hand, grave or banished pile, and often without offerings. A unit remembers where it came from while it stays on the field (some cards care).'),
     h('ul',
       h('li', h('b', 'Ambush: '), 'like Flash, used from your hand when the opponent does the named thing, but the card is not discarded: it usually summons itself.'),
       h('li', h('b', 'Hand Act: '), 'used from your hand in your Main Phase, often to summon the card itself when a condition is met.'),
@@ -850,7 +803,7 @@ export function rulesBody() {
     h('h3', 'Terrains'),
     h('p', 'One Terrain is in play at a time, shared by both duelists; its name is shown above the phase strip. Tap it to read it or use its effects. Many Terrains change the rules for both players: who can summon, who takes damage, what happens to the grave. Some let either player use them on their own turn.'),
     h('h3', 'Keywords'),
-    h('ul', h('li', h('b', 'Guard: '), 'must be attacked first.'), h('li', h('b', 'Pierce: '), 'deals damage through Defense.'), h('li', h('b', 'Twin: '), 'attacks twice.'), h('li', h('b', 'Swift: '), 'can attack directly.'), h('li', h('b', 'Ward: '), 'your opponent\'s effects cannot target it.'), h('li', h('b', 'Sturdy: '), 'survives one battle each turn.'), h('li', h('b', 'Drain: '), 'battle damage it deals is also gained as LP.'), h('li', h('b', 'Veil: '), 'cannot be attacked while its controller has a unit without Veil.'), h('li', h('b', 'Arrive / Fall / Flip: '), 'happens when the unit is summoned / sent from the field to the grave / turned face-up.')),
+    h('ul', h('li', h('b', 'Guard: '), 'must be attacked first.'), h('li', h('b', 'Pierce: '), 'deals damage through Defense.'), h('li', h('b', 'Twin: '), 'attacks twice.'), h('li', h('b', 'Swift: '), 'can attack directly, from the turn after it arrives.'), h('li', h('b', 'Ward: '), 'your opponent\'s effects cannot target it.'), h('li', h('b', 'Sturdy: '), 'survives one battle each turn.'), h('li', h('b', 'Drain: '), 'battle damage it deals is also gained as LP.'), h('li', h('b', 'Veil: '), 'cannot be attacked while its controller has a unit without Veil.'), h('li', h('b', 'Arrive / Fall: '), 'happens when the unit is summoned / sent from the field to the grave.'), h('li', h('b', 'Brace: '), 'happens when the unit is summoned in Defense Position.')),
     h('h3', 'Freeze, Charge and Banish'),
     h('ul', h('li', h('b', 'Freeze: '), 'a Frozen unit (❄ on its label) cannot attack or change position until the end of its controller\'s next turn.'), h('li', h('b', 'Charge: '), 'counters on a card (⚡ on its label). Effects add them and spend them; they are lost when the card leaves the field.'), h('li', h('b', 'Banish: '), 'the card leaves play for the banished pile, not the grave, so Fall effects do not happen. Banished cards are listed under the grave.')),
     h('h3', 'Who goes first'),

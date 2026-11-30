@@ -146,7 +146,7 @@ test('Banished cards leave play without Fall effects and power Void Gazer', () =
   assert.equal(atkOf(s, gazer), 1600 + 200);
 });
 
-test('Charge: Coilbot stores 2 and spends them for 700 damage', () => {
+test('Charge: Coilbot stores 2 and spends them for 500 damage', () => {
   const s = setup();
   const coil = give(s, 0, 'dy_coil', 'hand');
   run(s, doAction(s, 0, { type: 'summon', uid: coil }));
@@ -155,7 +155,7 @@ test('Charge: Coilbot stores 2 and spends them for 700 damage', () => {
   assert.ok(act);
   run(s, doAction(s, 0, act));
   assert.equal(s.cards[coil].counters, 0);
-  assert.equal(s.players[1].lp, LP_START - 700);
+  assert.equal(s.players[1].lp, LP_START - 500);
   assert.ok(!mainActions(s, 0).some((a) => a.type === 'act' && a.uid === coil), 'no Charge left');
 });
 

@@ -4,7 +4,7 @@
 import { defineCards, unitsOf, CARDS } from '../engine/core.js';
 import { stackSummon, canStack } from '../engine/rules.js';
 import {
-  PAL, pal, arrive, fall, flip, hit, kill, act, cast, aura, atStart, unitUp, mineUp, isEl, isArch, equipped,
+  PAL, pal, arrive, fall, flip, brace, hit, kill, act, cast, aura, atStart, unitUp, mineUp, isEl, isArch, equipped,
   oppUnit, myUnit, anyUnit, attacker, U, M, S, T,
 } from './cardkit.js';
 import { FROST_SET } from './set-frost.js';
@@ -41,8 +41,8 @@ const BASE_SET = [
     art: ['drake', { c: 0xb7e8ff, c2: 0x6fb6ff, c3: 0xffffff, a: 0xff9fe8, wings: true, size: 0.85 }],
   }),
   U('n_mimic', 'Crate Mimic', 'umbra', 'Fiend', 3, 1200, 1300, 'rare', {
-    text: 'Flip: Destroy 1 unit on the field.', value: 0.4,
-    fx: [flip(function* (c) { yield* c.destroy(c.targets); }, { target: anyUnit() })],
+    text: 'Brace: Destroy 1 unit your opponent controls with 2000 or less ATK.', value: 0.4,
+    fx: [brace(function* (c) { yield* c.destroy(c.targets); }, { target: oppUnit({ filter: { maxAtk: 2000 } }) })],
     art: ['mimic', { c: 0x9a6a3c, c2: 0x6e4a28, c3: 0xff5d73, a: 0xffe066 }],
   }),
   U('n_sentinel', 'Prism Sentinel', 'stone', 'Machine', 4, 800, 1900, 'common', {
@@ -164,7 +164,7 @@ const BASE_SET = [
     art: ['icon', { i: 'chain', c: 0x9aa3b5, c2: 0x4b5263, a: 0xf2c14e }],
   }),
   T('n_rebuild', 'Rebuild', 'normal', 'common', {
-    text: 'Draw 1 card. If you control no units, draw 2 cards instead.', setValue: 2.2,
+    text: 'Draw 1 card. If you control no units, draw 2 cards instead.', setValue: 1.2,
     fx: [cast(function* (c) { yield* c.draw(c.units(c.me).length ? 1 : 2); })],
     art: ['icon', { i: 'blocks', c: 0x4fb0ff, c2: 0xf2c14e, a: 0xff5d73 }],
   }),
@@ -263,8 +263,8 @@ const BASE_SET = [
     art: ['crab', pal('tide', { c: 0xe8662e, c2: 0x9a3a1e, a: 0x7ffcff })],
   }),
   U('t_eel', 'Volt Eel', 'tide', 'Serpent', 3, 1300, 900, 'common', {
-    arch: 'reef', text: 'Flip: Return 1 unit your opponent controls to the hand.',
-    fx: [flip(function* (c) { yield* c.bounce(c.targets); }, { target: oppUnit() })],
+    arch: 'reef', text: 'Brace: Return 1 unit your opponent controls with Tier 4 or lower to the hand.',
+    fx: [brace(function* (c) { yield* c.bounce(c.targets); }, { target: oppUnit({ filter: { maxTier: 4 } }) })],
     art: ['serpent', pal('tide', { c: 0x2fa39a, c2: 0x1d5f5a, a: 0xffe066, fins: true, size: 0.8 })],
   }),
   U('t_scout', 'Reef Scout', 'tide', 'Aqua', 2, 900, 700, 'common', {
@@ -297,8 +297,8 @@ const BASE_SET = [
     art: ['serpent', pal('tide', { c: 0x1d4f8c, c2: 0x0f2a4f, c3: 0x9fe3ff, a: 0xffffff, fins: true, crown: true, coils: 3, size: 1.5 })],
   }),
   S('t_riptide', 'Riptide', 'normal', 'common', {
-    arch: 'reef', text: 'Return 1 unit on the field to its owner\'s hand.',
-    fx: [cast(function* (c) { yield* c.bounce(c.targets); }, { target: anyUnit() })],
+    arch: 'reef', text: 'Return 1 unit on the field with Tier 6 or lower to its owner\'s hand.',
+    fx: [cast(function* (c) { yield* c.bounce(c.targets); }, { target: anyUnit({ filter: { maxTier: 6 } }) })],
     art: ['icon', { i: 'wave', ...PAL.tide }],
   }),
   S('t_divers', 'Pearl Divers', 'normal', 'rare', {
@@ -594,9 +594,9 @@ const BASE_SET = [
   }),
 
   // ================================================================ umbra: Hex
-  U('u_imp', 'Hex Imp', 'umbra', 'Fiend', 2, 1000, 400, 'common', {
-    arch: 'hex', value: 0.4, text: 'Fall: Your opponent discards 1 random card.',
-    fx: [fall(function* (c) { yield* c.discard(c.opp, 1, { random: true }); })],
+  U('u_imp', 'Hex Imp', 'umbra', 'Fiend', 2, 1100, 600, 'common', {
+    arch: 'hex', value: 0.4, text: 'Fall: Your opponent discards 1 random card and loses 500 LP.',
+    fx: [fall(function* (c) { yield* c.discard(c.opp, 1, { random: true }); yield* c.damage(c.opp, 500); })],
     art: ['imp', pal('umbra', { c: 0x9b4dff, c2: 0x5a3d8f, a: 0xffe066, size: 0.7 })],
   }),
   U('u_wisp', 'Grave Wisp', 'umbra', 'Spirit', 1, 300, 300, 'common', {
@@ -604,9 +604,9 @@ const BASE_SET = [
     fx: [fall(function* (c) { yield* c.recover({ kind: 'unit', el: 'umbra', notId: 'u_wisp' }); })],
     art: ['spirit', pal('umbra', { c: 0xb9a7ff, c2: 0x7a55b0, a: 0xff4fd8 })],
   }),
-  U('u_shade', 'Shade Stalker', 'umbra', 'Fiend', 4, 1800, 900, 'common', {
-    arch: 'hex', text: 'When this deals battle damage to your opponent: they discard 1 random card.',
-    fx: [hit(function* (c) { yield* c.discard(c.opp, 1, { random: true }); }, { cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid })],
+  U('u_shade', 'Shade Stalker', 'umbra', 'Fiend', 4, 1900, 1000, 'common', {
+    arch: 'hex', text: 'When this deals battle damage to your opponent: they discard 1 random card, then you draw 1 card.',
+    fx: [hit(function* (c) { yield* c.discard(c.opp, 1, { random: true }); yield* c.draw(1); }, { cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid && c.deck(c.me).length > 0 })],
     art: ['beast', { c: 0x2e1f4a, c2: 0x15101f, c3: 0x5a3d8f, a: 0xff4fd8, ears: 'point', tail: 'thin', size: 0.9, shadow: true }],
   }),
   U('u_nyx', 'Coven Witch Nyx', 'umbra', 'Mage', 4, 1500, 1300, 'rare', {
@@ -616,7 +616,7 @@ const BASE_SET = [
     })],
     art: ['mage', { c: 0x2e1f4a, c2: 0x9b4dff, c3: 0xdcd0ee, a: 0xff4fd8, hat: 'point', staff: true }],
   }),
-  U('u_wraith', 'Wraith Knight', 'umbra', 'Warrior', 5, 2200, 1300, 'rare', {
+  U('u_wraith', 'Wraith Knight', 'umbra', 'Warrior', 5, 2300, 1500, 'rare', {
     arch: 'hex', value: 0.3, text: 'Fall: Summon 1 Tier 4 or lower Umbra unit from your grave.',
     fx: [fall(function* (c) { if (c.target != null) yield* c.summon(c.target); }, {
       target: { side: 'me', zone: 'grave', filter: { kind: 'unit', el: 'umbra', maxTier: 4 }, ai: 'best' }, cond: (c) => c.free(c.me) > 0,

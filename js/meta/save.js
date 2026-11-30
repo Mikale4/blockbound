@@ -1,7 +1,7 @@
 // One player's progress: collection, decks, currencies, progress. Each profile has its own
 // (see profiles.js, which stores them in localStorage).
 import { CARDS, DECK_MIN, DECK_MAX, FORGE_MAX } from '../engine/core.js';
-import { COLLECTIBLE, RARITY, cardLimit } from '../data/cards.js';
+import { COLLECTIBLE, RARITY, ARCHES, cardLimit } from '../data/cards.js';
 import { STARTERS } from '../data/decks.js';
 import { MISSIONS, RANKS, STARS_PER_RANK, PACK_COST, KIT_COST, openPack } from '../data/meta.js';
 
@@ -15,7 +15,7 @@ export function today() {
 
 export function freshSave() {
   return {
-    v: 1, name: 'Duelist', created: Date.now(), crystals: 1000, fragments: 0, xp: 0,
+    v: 1, rules: RULES, name: 'Duelist', created: Date.now(), crystals: 1000, fragments: 0, xp: 0,
     starter: null, avatar: null, coll: {}, seen: {}, decks: [], active: null,
     solo: {}, ranked: { tier: 0, stars: 0, best: 0, wins: 0, losses: 0, streak: 0 },
     missions: { day: null, list: [] }, login: { day: null, streak: 0 },
@@ -24,11 +24,72 @@ export function freshSave() {
   };
 }
 
+// Rules version. 2: decks hold 40 to 60 cards (they used to hold 30 to 40).
+export const RULES = 2;
+
 // Fills in anything an older save is missing.
 export function upgradeSave(s) {
   const base = freshSave();
   if (!s || typeof s !== 'object') return base;
-  return { ...base, ...s, settings: { ...base.settings, ...(s.settings || {}) }, ranked: { ...base.ranked, ...(s.ranked || {}) }, stats: { ...base.stats, ...(s.stats || {}) } };
+  const out = { ...base, ...s, settings: { ...base.settings, ...(s.settings || {}) }, ranked: { ...base.ranked, ...(s.ranked || {}) }, stats: { ...base.stats, ...(s.stats || {}) } };
+  if ((s.rules || 1) < 2) { out.rules = 1; migrateDecks(out); }
+  return out;
+}
+
+// The 40-card minimum: top up every deck that is now too small. A starter or kit deck gets the
+// cards its archetype's starter deck gained (given to the player if they do not own them); then
+// owned cards that suit the deck; then, if still short, common cards are given to fill it.
+export function migrateDecks(save) {
+  for (const deck of save.decks || []) {
+    if (deck.main.length >= DECK_MIN) continue;
+    const st = deck.arch && STARTERS[deck.arch];
+    if (st) {
+      const have = {};
+      for (const id of deck.main) have[id] = (have[id] || 0) + 1;
+      for (const id of st.main) {
+        if (deck.main.length >= DECK_MIN) break;
+        if ((have[id] || 0) >= st.main.filter((x) => x === id).length) continue;
+        if (owned(save, id) <= (have[id] || 0)) grant(save, [id]);
+        if (owned(save, id) <= (have[id] || 0)) continue;
+        deck.main.push(id);
+        have[id] = (have[id] || 0) + 1;
+      }
+    }
+    fillDeck(save, deck, DECK_MIN);
+    if (deck.main.length < DECK_MIN) fillDeck(save, deck, DECK_MIN, { give: true });
+  }
+  save.rules = RULES;
+}
+
+// Fill a deck's main to `target` with cards that suit what is already in it: owned cards, or with
+// `give`, common cards given to the player. Returns how many were added.
+export function fillDeck(save, deck, target = DECK_MIN, { give = false } = {}) {
+  const els = {};
+  for (const id of deck.main) if (CARDS[id] && CARDS[id].el) els[CARDS[id].el] = (els[CARDS[id].el] || 0) + 1;
+  const favourite = Object.keys(els).sort((a, b) => els[b] - els[a])[0];
+  const score = (id) => {
+    const d = CARDS[id];
+    let v = { common: 1, rare: 2, epic: 3, legendary: 4 }[d.rarity];
+    if (favourite && (d.el === favourite || (d.arch && ARCHES[d.arch].el === favourite))) v += 5;
+    if (deck.arch && d.arch === deck.arch) v += 3;
+    if (!d.arch) v += 2;
+    if (d.kind === 'unit' && d.tier <= 4) v += 1;
+    return v;
+  };
+  const pool = give ? COLLECTIBLE.filter((id) => CARDS[id].rarity === 'common') : COLLECTIBLE.filter((id) => owned(save, id) > 0);
+  const cands = pool.filter((id) => !CARDS[id].mono).sort((a, b) => score(b) - score(a));
+  const before = deck.main.length;
+  for (const id of cands) {
+    while (deck.main.length < target) {
+      if (give && owned(save, id) < cardLimit(id) && deck.main.filter((x) => x === id).length >= owned(save, id)) grant(save, [id]);
+      if (!canAdd(save, deck, id)) break;
+      const units = deck.main.filter((x) => CARDS[x].kind === 'unit').length;
+      if (CARDS[id].kind !== 'unit' && units < target / 2 && deck.main.length > target / 2) break;
+      deck.main.push(id);
+    }
+    if (deck.main.length >= target) break;
+  }
+  return deck.main.length - before;
 }
 
 // ------------------------------------------------------------------ collection

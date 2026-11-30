@@ -5,9 +5,14 @@ export const CARDS = {};
 export const LP_START = 8000;
 export const HAND_START = 5;
 export const SLOTS = 5;
-export const HAND_LIMIT = 7;
-export const DECK_MIN = 30;
-export const DECK_MAX = 40;
+// At the start of each turn the turn player draws until they hold HAND_START cards; at the
+// end of the turn they discard down to HAND_LIMIT.
+export const HAND_LIMIT = 5;
+export const DECK_MIN = 40;
+export const DECK_MAX = 60;
+// Drawing only refills the hand, so a locked board could go on forever: at the end of this turn
+// the duelist with more LP wins (then more cards left in the deck, then the player who went second).
+export const TURN_LIMIT = 60;
 export const FORGE_MAX = 10;
 
 export function defineCards(list) {

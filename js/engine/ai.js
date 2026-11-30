@@ -1,8 +1,8 @@
 // The duel AI. It plays every main-phase option out on a copy of the duel, then scores the
 // result; attacks and responses are judged the same way. It does not peek at face-down cards
 // (except on Hard) and it shuffles both decks in its copies so it cannot read the next draw.
-import { CARDS, defineCards, atkOf, defOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen } from './core.js';
-import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks } from './rules.js';
+import { CARDS, defineCards, atkOf, defOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen, HAND_LIMIT, HAND_START } from './core.js';
+import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks, canNormal } from './rules.js';
 import { runSync } from './runner.js';
 
 defineCards([
@@ -111,27 +111,79 @@ function backValue(s, u) {
     if (d.setValue != null) return d.setValue;
     if (d.kind === 'trap') return 3.1;
     if (d.sub === 'quick') return 2.9;
-    return 2.0;
+    // A normal Spell set face-down does nothing until it is activated: no better than holding it.
+    return 0.5;
   }
   if (d.sub === 'equip') return 1.1;
   return 1.4 + (d.value || 0);
 }
 
 function lpValue(lp) {
-  let v = lp / 400;
+  let v = lp / 500;
   if (lp < 2500) v -= (2500 - lp) / 600;
   if (lp <= 0) v -= 1000;
   return v;
 }
 
+// What a unit would add once on the field (the face-up part of unitValue, from its printed stats).
+function playValue(d) {
+  return 1 + Math.pow(Math.max(d.atk, d.def * 0.8) / 1000, 1.5) * 1.5 + (d.value || 0);
+}
+
+// Cards in hand. Each turn starts by drawing up to HAND_START, so a card still held at the end of
+// a turn mostly just takes the place of a later draw: on its own it is worth little. What counts
+// is what can still be played this turn (in the turn player's Main Phase) and what works from the
+// hand on the opponent's turn (Flash, Ambush, Quick Spells). Valuing the hand this way is what
+// makes draws and searches worth using: the cards they bring can be played straight away.
+function handCardValue(s, p, u, mainNow) {
+  const d = def(s, u);
+  let v = 0.35 + (handValue(d) - 2.2) * 0.6;
+  if (d.sub === 'quick' || d.fx.some((e) => e.kind === 'flash' || e.kind === 'ambush')) v += 0.7;
+  if (mainNow) {
+    // Units can be summoned at once (Normal Summons are unlimited). A Spell or Trap held back is
+    // worth less than using it: casting, setting or spending it on a cost should usually win.
+    // A unit with an Arrive effect is worth a little more in hand: summoning it uses the effect
+    // (so returning one to the hand and summoning it again pays off). A Trap does nothing from the
+    // hand, so it should be set.
+    if (d.kind === 'unit') {
+      const arrive = d.fx.some((e) => e.kind === 'arrive') ? 0.5 : 0;
+      v += (canNormal(s, p, u) ? 0.6 * playValue(d) + arrive : 0.15 * playValue(d));
+    } else v += d.kind === 'trap' ? 0.2 : 0.4;
+  }
+  return v;
+}
+
+function handPart(s, p) {
+  const P = s.players[p];
+  const mainNow = s.active === p && (s.phase === 'main1' || s.phase === 'main2');
+  const vals = P.hand.map((u) => handCardValue(s, p, u, mainNow)).sort((a, b) => b - a);
+  return vals.reduce((n, x, i) => {
+    if (i < HAND_LIMIT) return n + x;
+    // Past the hand limit: the turn player discards these at the end of the turn unless they are
+    // played; for the other player they are real extra cards next turn (drawing only fills to 5).
+    if (s.active === p) return n + x * (mainNow ? 0.6 : 0.1);
+    return n + 1.2 + (x - 0.35);
+  }, 0);
+}
+
+// A Terrain of your own: more if it does something beyond changing stats (effects to use, things it
+// watches for, effects at the start or end of turns).
+function terrainValue(d) {
+  const busy = d.fx.some((e) => ['act', 'when', 'turnStart', 'turnEnd'].includes(e.kind));
+  return 1.0 + (busy ? 0.8 : 0) + (d.value || 0);
+}
+
 function sideValue(s, p) {
   const P = s.players[p];
   let v = lpValue(P.lp);
-  P.hand.forEach((u, i) => { v += i < 7 ? handValue(def(s, u)) : 0.6; });
+  v += handPart(s, p);
   for (const u of P.units) if (u != null) v += unitValue(s, u);
   for (const u of P.back) if (u != null) v += backValue(s, u);
-  if (s.terrain != null && s.cards[s.terrain].side === p) v += 1.0;
-  if (P.deck.length < 5) v -= (5 - P.deck.length) * 1.2;
+  if (s.terrain != null && s.cards[s.terrain].side === p) v += terrainValue(CARDS[s.cards[s.terrain].id]);
+  // Running out: next turn this player draws up to HAND_START, and losing if the deck cannot.
+  const nextDraw = Math.max(0, HAND_START - Math.min(P.hand.length, HAND_LIMIT));
+  if (P.deck.length < nextDraw) v -= 40;
+  else if (P.deck.length < nextDraw + 6) v -= (nextDraw + 6 - P.deck.length) * 0.8;
   v += P.grave.length * 0.03;
   // Units phased out until the end of the turn are as good as on the field.
   for (const r of s.returns || []) {
@@ -210,11 +262,27 @@ function scoreAfter(c, me, phase, L) {
   return evaluate(c, me, L);
 }
 
+// Effects that bring cards into the hand (draws, searches, returning cards from the grave or
+// banished pile). Using them first, while the hand still has spare cards to discard and before
+// committing other plays, gives more to choose from for the rest of the turn.
+const digs = {};
+function isDig(s, a) {
+  if (a.uid == null || !s.cards[a.uid] || !['cast', 'act', 'activate'].includes(a.type)) return false;
+  const id = s.cards[a.uid].id;
+  if (!(id in digs)) {
+    const t = CARDS[id].text || '';
+    digs[id] = /\bdraw\b/i.test(t) || /\bfrom your (deck|grave)\b[^.\n]*\bto your hand\b/i.test(t) || /\badd 1\b[^.\n]*\bto your hand\b/i.test(t) || /\bbanished\b[^.\n]*\bto your hand\b/i.test(t);
+  }
+  return digs[id];
+}
+
 function aiMain(s, req, me, L) {
   const acts = req.actions;
   const fallback = acts.find((a) => a.type === 'battle') || acts.find((a) => a.type === 'end') || { type: 'end' };
+  const base = scoreAfter(copy(s, me, L), me, req.phase, L);
   let best = fallback;
-  let bestScore = scoreAfter(copy(s, me, L), me, req.phase, L) + L.margin;
+  let bestScore = base + L.margin;
+  let dig = null, digScore = -Infinity;
   for (const a of acts) {
     if (a.type === 'battle' || a.type === 'end') continue;
     const c = copy(s, me, L);
@@ -222,7 +290,10 @@ function aiMain(s, req, me, L) {
     let sc = scoreAfter(c, me, req.phase, L);
     if (L.noise) sc += (rnd(s) * 2 - 1) * L.noise;
     if (sc > bestScore) { best = a; bestScore = sc; }
+    if (isDig(s, a) && sc > digScore) { dig = a; digScore = sc; }
   }
+  // Draw and search before anything else, as long as it costs nothing in the scoring.
+  if (dig && dig !== best && digScore >= base - 0.05) return dig;
   return best;
 }
 
@@ -307,9 +378,13 @@ function cardWorth(s, u, me) {
   const d = CARDS[c.id];
   if (c.zone === 'unit') return unitValue(s, u);
   if (c.zone === 'back' || c.zone === 'terrain') return backValue(s, u);
-  if (c.zone === 'hand') return handValue(d);
-  // Grave or deck: how useful would it be in hand or on the field?
-  if (d.kind === 'unit') return 1 + d.atk / 1000 + (d.tier <= 4 ? 0.6 : 0) + (d.value || 0);
+  // Hand, grave or deck: what the card itself is worth, so a discard throws away the weakest card
+  // (not the unit a search just fetched) and a search fetches the best one.
+  return intrinsicWorth(d);
+}
+
+export function intrinsicWorth(d) {
+  if (d.kind === 'unit') return 0.5 + 0.6 * playValue(d) * (d.mono ? 1 : d.tier <= 4 ? 1 : 0.7);
   return 2 + (d.value || 0) + ({ common: 0, rare: 0.2, epic: 0.4, legendary: 0.6 }[d.rarity] || 0);
 }
 
@@ -322,7 +397,7 @@ function aiChoose(s, req, me) {
     const valid = req.kind === 'bond' ? bondValid : stackValid;
     for (const set of sets) {
       if (!valid(s, mono, set)) continue;
-      const cost = set.reduce((n, u) => n + (onField(s, u) ? unitValue(s, u) : handValue(def(s, u)) * 1.1), 0);
+      const cost = set.reduce((n, u) => n + (onField(s, u) ? unitValue(s, u) : intrinsicWorth(def(s, u)) * 1.1), 0);
       if (cost < bestCost) { bestCost = cost; best = set; }
     }
     return best || null;

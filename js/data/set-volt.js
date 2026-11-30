@@ -37,10 +37,10 @@ export const VOLT_SET = [
     art: ['bot', { c: 0x9aa3b5, c2: 0x3b4252, a: 0xd8ff3a, type: 'drone' }],
   }),
   U('dy_coil', 'Coilbot', 'volt', 'Machine', 3, 1300, 1000, 'common', {
-    arch: 'dynamo', text: 'Arrive: Put 2 Charge on this card.\nAct (once per turn): Remove 2 Charge from this card; deal 700 damage to your opponent.',
+    arch: 'dynamo', text: 'Arrive: Put 2 Charge on this card.\nAct (once per turn): Remove 2 Charge from this card; deal 500 damage to your opponent.',
     fx: [
       arrive(function* (c) { yield* c.addCharge(c.uid, 2); }),
-      act(function* (c) { yield* c.damage(c.opp, 700); }, { cost: { counters: 2 } }),
+      act(function* (c) { yield* c.damage(c.opp, 500); }, { cost: { counters: 2 } }),
     ],
     art: ['bot', { c: 0xc87533, c2: 0x3b4252, a: 0xd8ff3a, type: 'coil' }],
   }),
@@ -73,9 +73,9 @@ export const VOLT_SET = [
     art: ['tower', volt({ c: 0x9aa3b5, c2: 0x3b4252, a: 0xd8ff3a, turbine: true })],
   }),
   U('dy_tesla', 'Tesla Warden', 'volt', 'Machine', 5, 2000, 1700, 'rare', {
-    arch: 'dynamo', text: 'Arrive: Put 3 Charge on this card.\nAct (once per turn): Remove 3 Charge from this card; destroy 1 card your opponent controls.',
+    arch: 'dynamo', text: 'Arrive: Put 2 Charge on this card.\nAct (once per turn): Remove 3 Charge from this card; destroy 1 card your opponent controls.',
     fx: [
-      arrive(function* (c) { yield* c.addCharge(c.uid, 3); }),
+      arrive(function* (c) { yield* c.addCharge(c.uid, 2); }),
       act(function* (c) { yield* c.destroy(c.targets); }, { cost: { counters: 3 }, target: oppField() }),
     ],
     art: ['bot', { c: 0xc9d3e0, c2: 0x3b4252, a: 0xd8ff3a, type: 'tower', coil: true }],
@@ -89,9 +89,9 @@ export const VOLT_SET = [
     art: ['golem', volt({ c: 0x5a6272, c2: 0x3b4252, c3: 0xd8ff3a, crystals: true, size: 1.2 })],
   }),
   U('dy_reactor', 'Thunder Reactor', 'volt', 'Machine', 7, 2600, 2400, 'epic', {
-    arch: 'dynamo', text: 'Arrive: Put 3 Charge on this card.\nAct (once per turn): Remove 3 Charge from this card; destroy all units your opponent controls with less ATK than this unit.',
+    arch: 'dynamo', text: 'Arrive: Put 1 Charge on this card.\nAct (once per turn): Remove 3 Charge from this card; destroy all units your opponent controls with less ATK than this unit.',
     fx: [
-      arrive(function* (c) { yield* c.addCharge(c.uid, 3); }),
+      arrive(function* (c) { yield* c.addCharge(c.uid, 1); }),
       act(function* (c) { const a = c.atk(c.uid); yield* c.destroy(c.units(c.opp, { faceUp: true }).filter((u) => c.atk(u) < a)); }, {
         cost: { counters: 3 }, cond: (c) => c.units(c.opp, { faceUp: true }).some((u) => c.atk(u) < c.atk(c.uid)),
       }),
@@ -175,7 +175,7 @@ export const VOLT_SET = [
     fx: [fall(function* (c) { yield* c.draw(1); })],
     art: ['bird', volt({ c: 0x8a6a55, c2: 0x5a4030, a: 0xd8ff3a, kind: 'hawk', size: 0.6 })],
   }),
-  U('tp_finch', 'Squall Finch', 'volt', 'Bird', 2, 1000, 600, 'common', {
+  U('tp_finch', 'Squall Finch', 'volt', 'Bird', 2, 800, 600, 'common', {
     arch: 'tempest', kw: ['swift'], text: 'Swift.',
     art: ['bird', volt({ c: 0xf2c14e, c2: 0x3b4252, a: 0x7cf0ff, kind: 'finch', size: 0.6 })],
   }),
@@ -190,15 +190,15 @@ export const VOLT_SET = [
     art: ['bird', { c: 0x3b4252, c2: 0x20232b, c3: 0xffffff, a: 0xd8ff3a, kind: 'gull', size: 0.75 }],
   }),
   U('tp_rider', 'Kite Rider', 'volt', 'Warrior', 3, 1300, 1100, 'common', {
-    arch: 'tempest', text: 'Arrive: Add 1 Tempest unit with Tier 3 or lower from your deck to your hand.',
-    fx: [arrive(function* (c) { yield* c.search({ kind: 'unit', arch: 'tempest', maxTier: 3 }); }, { cond: (c) => c.deck(c.me, { kind: 'unit', arch: 'tempest', maxTier: 3 }).length > 0 })],
+    arch: 'tempest', text: 'Arrive: Add 1 Tempest unit with Tier 3 or lower from your deck to your hand, other than Kite Rider. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.search({ kind: 'unit', arch: 'tempest', maxTier: 3, notId: 'tp_rider' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { kind: 'unit', arch: 'tempest', maxTier: 3, notId: 'tp_rider' }).length > 0 })],
     art: ['knight', { c: 0x4f7fd0, c2: 0xf2c14e, c3: 0xf2c9a0, a: 0xd8ff3a, weapon: 'spear', helm: 'hood', cape: 0xd8ff3a, hair: 0x6e4a28 }],
   }),
   U('tp_nimbus', 'Nimbus Drifter', 'volt', 'Elemental', 3, 600, 1400, 'common', {
     arch: 'tempest', kw: ['veil'], text: 'Veil.',
     art: ['spirit', { c: 0xc9d3e0, c2: 0x6f7c99, a: 0xd8ff3a }],
   }),
-  U('tp_hawk', 'Galecrest Hawk', 'volt', 'Bird', 4, 1800, 1000, 'common', {
+  U('tp_hawk', 'Galecrest Hawk', 'volt', 'Bird', 4, 1500, 1000, 'common', {
     arch: 'tempest', kw: ['swift'], text: 'Swift.',
     art: ['bird', volt({ c: 0x9a6a3c, c2: 0x5a3b26, c3: 0xfff1dc, a: 0xd8ff3a, kind: 'hawk', size: 0.9 })],
   }),
@@ -228,8 +228,8 @@ export const VOLT_SET = [
     art: ['bird', volt({ c: 0xf6ffc0, c2: 0x7cf0ff, c3: 0xffffff, a: 0xd8ff3a, kind: 'roc', crest: true, crown: true, size: 1.45 })],
   }),
   S('tp_tailwind', 'Tailwind', 'quick', 'common', {
-    arch: 'tempest', text: 'Target 1 face-up Bird you control: it gains 800 ATK and Swift until the end of this turn.',
-    fx: [cast(function* (c) { if (c.target != null) yield* c.buff(c.target, 800, 0, { kw: ['swift'] }); }, { target: myUnit({ filter: { faceUp: true, kin: 'Bird' } }) })],
+    arch: 'tempest', text: 'Target 1 face-up Bird you control: it gains 500 ATK and Swift until the end of this turn.',
+    fx: [cast(function* (c) { if (c.target != null) yield* c.buff(c.target, 500, 0, { kw: ['swift'] }); }, { target: myUnit({ filter: { faceUp: true, kin: 'Bird' } }) })],
     art: ['icon', { i: 'feather', c: 0xf6ffc0, c2: 0x7cf0ff, a: 0xd8ff3a }],
   }),
   S('tp_updraft', 'Updraft', 'normal', 'rare', {
@@ -238,8 +238,8 @@ export const VOLT_SET = [
     art: ['icon', { i: 'tornado', c: 0xf6ffc0, c2: 0x9aa3b5, a: 0xd8ff3a }],
   }),
   S('tp_skies', 'Stormcloud Skies', 'terrain', 'rare', {
-    arch: 'tempest', theme: 'storm', text: 'All Birds gain 400 ATK. All other Volt units gain 100 ATK.',
-    fx: [cast(function* () {}), aura((s, src, t) => (!unitUp(t) ? null : isKin(t, 'Bird') ? { atk: 400 } : isEl(t, 'volt') ? { atk: 100 } : null))],
+    arch: 'tempest', theme: 'storm', text: 'All Birds gain 200 ATK. All other Volt units gain 100 ATK.',
+    fx: [cast(function* () {}), aura((s, src, t) => (!unitUp(t) ? null : isKin(t, 'Bird') ? { atk: 200 } : isEl(t, 'volt') ? { atk: 100 } : null))],
     art: ['icon', { i: 'cloud', c: 0x6f7c99, c2: 0x3b4252, a: 0xd8ff3a, bolt: true }],
   }),
   S('tp_downburst', 'Downburst', 'normal', 'rare', {

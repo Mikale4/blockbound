@@ -680,7 +680,7 @@ export class DuelScreen {
     const s = this.s;
     const d = CARDS[s.cards[a.uid].id];
     switch (a.type) {
-      case 'summon': { const n = d.tier >= 7 ? 2 : d.tier >= 5 ? 1 : 0; return n ? `Summon (offer ${n})` : 'Summon'; }
+      case 'summon': { const n = d.tier >= 7 ? 2 : d.tier >= 5 ? 1 : 0; const where = a.pos === 'def' ? 'Summon in Defense' : 'Summon in Attack'; return n ? `${where} (offer ${n})` : where; }
       case 'set': return d.kind === 'unit' && d.tier >= 5 ? `Set (offer ${d.tier >= 7 ? 2 : 1})` : 'Set face-down';
       case 'setBack': return 'Set face-down';
       case 'cast': return 'Activate';

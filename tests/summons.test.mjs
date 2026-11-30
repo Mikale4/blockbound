@@ -128,7 +128,7 @@ test('Corsair Gunner ambushes an attack and deals 400', () => {
   assert.equal(s.players[1].lp, LP_START - 400);
 });
 
-test('Powder Monkey summons itself when discarded; Stowaway summons a Corsair from the hand', () => {
+test('Powder Monkey summons itself when discarded; Stowaway summons a Corsair from the hand without offerings', () => {
   const s = setup();
   const bosun = give(s, 0, 'cs_bosun', 'hand');
   const monkey = give(s, 0, 'cs_monkey', 'hand');
@@ -137,24 +137,35 @@ test('Powder Monkey summons itself when discarded; Stowaway summons a Corsair fr
   const s2 = setup();
   const qm = give(s2, 0, 'cs_quartermaster', 'unit');
   const stow = give(s2, 0, 'cs_stowaway', 'hand');
-  const gunner = give(s2, 0, 'cs_gunner', 'hand');
-  const mate = give(s2, 0, 'cs_firstmate', 'hand');
-  give(s2, 0, 'cs_kraken', 'hand'); // Tier 7: too big for the Quartermaster
-  // Quartermaster discards Stowaway, which summons Gunner; then Quartermaster's own effect summons the First Mate.
-  run(s2, doAction(s2, 0, actOf(s2, 0, qm)), [{ decide: 'choose', value: [stow] }, { decide: 'choose', value: [gunner] }, { decide: 'choose', value: (req) => { assert.ok(!req.options.some((u) => s2.cards[u].id === 'cs_kraken')); return [mate]; } }]);
+  const kraken = give(s2, 0, 'cs_kraken', 'hand'); // Tier 7, summoned with no offerings
+  const gunner = give(s2, 0, 'cs_gunner', 'grave');
+  // Quartermaster discards Stowaway, which summons the Kraken; then Quartermaster's effect brings back the Gunner.
+  run(s2, doAction(s2, 0, actOf(s2, 0, qm)), [{ decide: 'choose', value: [stow] }, { decide: 'choose', value: [kraken] }, { decide: 'choose', value: [gunner] }]);
+  assert.equal(s2.cards[kraken].zone, 'unit');
   assert.equal(s2.cards[gunner].zone, 'unit');
-  assert.equal(s2.cards[mate].zone, 'unit');
 });
 
-test('Hand Act: Corsair Deckhand summons itself only when you control no units', () => {
+test('Hand Act: Usurper Drake summons itself only when the opponent has units and you have none', () => {
   const s = setup();
+  const dr = give(s, 0, 'n_usurper', 'hand');
+  assert.ok(!actOf(s, 0, dr), 'no enemy units');
+  give(s, 1, 'n_squire', 'unit');
+  assert.ok(actOf(s, 0, dr));
+  run(s, doAction(s, 0, actOf(s, 0, dr)));
+  assert.equal(s.cards[dr].zone, 'unit');
+  assert.equal(s.cards[dr].flags.from, 'hand');
+  const dr2 = give(s, 0, 'n_usurper', 'hand');
+  assert.ok(!actOf(s, 0, dr2), 'you have a unit now');
+});
+
+test('Corsair Deckhand ambushes a direct attack', () => {
+  const s = setup();
+  s.active = 1;
   const dh = give(s, 0, 'cs_deckhand', 'hand');
-  assert.ok(actOf(s, 0, dh));
-  run(s, doAction(s, 0, actOf(s, 0, dh)));
+  const foe = give(s, 1, 'n_squire', 'unit');
+  run(s, attack(s, 1, foe, null), [{ decide: 'respond', value: (req) => req.options.find((o) => o.uid === dh) }]);
   assert.equal(s.cards[dh].zone, 'unit');
-  assert.equal(s.cards[dh].flags.from, 'hand');
-  const dh2 = give(s, 0, 'cs_deckhand', 'hand');
-  assert.ok(!actOf(s, 0, dh2));
+  assert.equal(s.cards[dh].pos, 'def');
 });
 
 test('Phase out: Warp Engineer banishes a unit until the end of the turn', () => {

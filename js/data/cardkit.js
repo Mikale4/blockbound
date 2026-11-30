@@ -19,6 +19,8 @@ export const pal = (el, o = {}) => ({ ...PAL[el], ...o });
 export const arrive = (run, o = {}) => ({ kind: 'arrive', run, ...o });
 export const fall = (run, o = {}) => ({ kind: 'fall', run, ...o });
 export const flip = (run, o = {}) => ({ kind: 'flip', run, ...o });
+// Brace: an Arrive effect that only happens when the unit is summoned in Defense Position.
+export const brace = (run, o = {}) => ({ kind: 'arrive', run, ...o, cond: (c) => !!c.card && c.card.faceUp && c.card.pos === 'def' && (!o.cond || o.cond(c)) });
 export const hit = (run, o = {}) => ({ kind: 'hit', run, ...o });
 export const kill = (run, o = {}) => ({ kind: 'kill', run, ...o });
 export const act = (run, o = {}) => ({ kind: 'act', run, ...o });
