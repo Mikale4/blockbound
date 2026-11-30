@@ -259,6 +259,8 @@ export class DuelScreen {
   async play(ev, s) {
     const b = this.board;
     b.speed = this.speed;
+    // Moves that followed the previous event are done now; bring the field up to date first.
+    if (ev.t !== 'start') b.sync(s);
     switch (ev.t) {
       case 'start': b.clear(); b.sync(s, true); break;
       case 'turn': {
@@ -288,8 +290,9 @@ export class DuelScreen {
       case 'attack': sfx('attack'); await b.attackFx(ev.a, ev.d, s.cards[ev.a] ? s.cards[ev.a].side : s.active); break;
       case 'battle': sfx('hit'); await this.wait(0.15); break;
       case 'attackStopped': this.floatAtCard(ev.a, ev.endBattle ? 'Battle over' : 'Stopped', 'buff'); await this.wait(0.45); break;
-      case 'destroy': for (const u of ev.uids) b.shatter(u); sfx('shatter'); this.vibrate(40); await this.wait(0.6); b.sync(s); this.refresh(s); break;
-      case 'toGrave': b.sync(s); this.refresh(s); await this.wait(0.12); break;
+      // These three arrive just before the card moves, so take it off the board here rather than syncing.
+      case 'destroy': for (const u of ev.uids) b.shatter(u); sfx('shatter'); this.vibrate(40); await this.wait(0.6); for (const u of ev.uids) b.removeCard(u); this.refresh(s); break;
+      case 'toGrave': if (['unit', 'back', 'terrain'].includes(ev.from)) b.removeCard(ev.uid); this.refresh(s); await this.wait(0.12); break;
       case 'damage': {
         this.refresh(s);
         sfx(ev.n >= 1500 ? 'bigdamage' : 'damage');
@@ -310,7 +313,7 @@ export class DuelScreen {
         break;
       }
       case 'buff': this.floatAtCard(ev.uid, `${ev.atk ? (ev.atk > 0 ? '+' : '') + ev.atk + ' ATK' : ''}${ev.def ? ' ' + (ev.def > 0 ? '+' : '') + ev.def + ' DEF' : ''}`.trim(), 'buff'); sfx('buff'); await this.wait(0.35); break;
-      case 'bounce': b.sync(s); this.refresh(s); sfx('set'); await this.wait(0.35); break;
+      case 'bounce': b.removeCard(ev.uid); this.refresh(s); sfx('set'); await this.wait(0.35); break;
       case 'discard': {
         this.refresh(s);
         if (ev.p === 1) toast(`Opponent discards ${CARDS[s.cards[ev.uid].id].name}`);
@@ -364,6 +367,8 @@ export class DuelScreen {
 
   // -------------------------------------------------------------- the AI's turn
   async aiDecide(s, req, ai) {
+    this.board.sync(s);
+    this.refresh(s);
     const slow = req.decide === 'main' || req.decide === 'battle';
     if (slow) this.ui.thinking.hidden = false;
     await sleep(slow ? 280 / this.speed : 60);
@@ -377,6 +382,9 @@ export class DuelScreen {
 
   // -------------------------------------------------------------- the human's decisions
   decide(s, req) {
+    // Every move has happened by the time anyone decides, so the field is exact here.
+    this.board.sync(s);
+    this.refresh(s);
     // Responses the player would not want to be asked about are passed automatically.
     if (req.decide === 'respond' && !this.shouldAsk(s, req)) return null;
     return new Promise((resolve) => {
