@@ -20,6 +20,8 @@ class App {
     this.board = new Board($('#gl'));
     this.duel = new DuelScreen(this);
     this.modals = [];
+    // Per-screen memory for this session (filters, sort, scroll), so they survive redraws and trips away.
+    this.uiMemory = {};
     this.current = null;
     this.screenBack = null;
     this.applySettings();
@@ -40,6 +42,7 @@ class App {
     this.profile = touchProfile(profile.id, remember) || profile;
     this.save = loadProfileSave(profile.id);
     this.save.name = this.profile.name;
+    this.uiMemory = {};
     this.applySettings();
     const gift = dailyCheck(this.save);
     this.persist();
@@ -117,6 +120,13 @@ class App {
     if (this.profile) this.music(['decks', 'editor', 'cards'].includes(name) ? 'deck' : 'menu');
     const content = $('#screen .content');
     if (content) content.scrollTop = 0;
+  }
+
+  // After crafting or dismantling: redraw just what shows the collection when the screen knows how
+  // (keeping its filters and scroll), otherwise the whole screen.
+  collectionChanged() {
+    if (this.onCollectionChange) { this.onCollectionChange(); S.updateMoney(this); return; }
+    this.refreshScreen();
   }
 
   refreshScreen() {

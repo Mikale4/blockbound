@@ -1,5 +1,7 @@
 // The card search, sort and filter bar shared by the deck editor and the Cards screen.
-//   const cf = cardFilter({ onChange, owned: (id) => n, inDeck: (id) => n, isNew: (id) => bool, defaults })
+//   const cf = cardFilter({ onChange, owned: (id) => n, inDeck: (id) => n, isNew: (id) => bool, defaults, memory })
+//   memory: an object kept by the caller; the search, sort, filters and open panel are saved in it and
+//   restored from it, so they survive the screen being redrawn or visited again.
 //   cf.el          the bar (search, sort, Filters button, count, collapsible panel)
 //   cf.apply(ids)  the ids that pass the filters, sorted
 //   cf.setCount(n) shows how many cards match
@@ -32,19 +34,22 @@ function words(id) {
 }
 const elOf = (d) => d.el || (d.arch && ARCHES[d.arch] ? ARCHES[d.arch].el : null);
 
-export function cardFilter({ onChange, owned = null, inDeck = null, isNew = null, defaults = {} }) {
+export function cardFilter({ onChange: onChangeOuter, owned = null, inDeck = null, isNew = null, defaults = {}, memory = null }) {
   const f = { q: '', kind: 'all', els: new Set(), arch: 'all', rars: new Set(), tier: 'all', own: false, deck: 'all', fresh: false, sort: 'type', ...defaults };
+  if (memory && memory.f) Object.assign(f, memory.f, { els: new Set(memory.f.els), rars: new Set(memory.f.rars) });
+  let open = !!(memory && memory.open);
+  const remember = () => { if (memory) { memory.f = { ...f, els: [...f.els], rars: [...f.rars] }; memory.open = open; } };
+  const onChange = () => { remember(); onChangeOuter(); };
   const fire = () => { drawPanel(); drawSummary(); onChange(); };
 
-  const search = h('input.search', { type: 'search', placeholder: 'Search name, text, kind…', 'aria-label': 'Search cards', oninput: () => { f.q = search.value.trim().toLowerCase(); onChange(); } });
+  const search = h('input.search', { type: 'search', value: f.q, placeholder: 'Search name, text, kind…', 'aria-label': 'Search cards', oninput: () => { f.q = search.value.trim().toLowerCase(); onChange(); } });
   const sort = h('select.cf-sort', { 'aria-label': 'Sort cards', onchange: () => { f.sort = sort.value; onChange(); } },
     SORTS.filter(([k]) => k !== 'owned' || owned).map(([k, l]) => h('option', { value: k, selected: k === f.sort }, l)));
-  const toggle = h('button.cf-toggle', { 'aria-expanded': 'false', onclick: () => { open = !open; panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); drawSummary(); } });
+  const toggle = h('button.cf-toggle', { 'aria-expanded': String(open), onclick: () => { open = !open; panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); remember(); drawSummary(); } });
   const count = h('span.cf-count');
   const summary = h('div.cf-summary');
   const panel = h('div.cf-panel');
-  panel.hidden = true;
-  let open = false;
+  panel.hidden = !open;
 
   const chip = (label, on, onclick, color = null) => h('button', { class: on ? 'on' : '', style: color && !on ? { color } : {}, 'aria-pressed': String(!!on), onclick }, label);
   const line = (label, ...items) => h('div.cf-line', h('span.cf-lbl', label), h('div.filters.cf-chips', ...items));

@@ -17,6 +17,11 @@ import { cardFilter, typeKey } from './cardfilter.js';
 import { sfx } from '../audio.js';
 
 const img = (id, cls = '') => { const el = h('img' + cls, { alt: '' }); withArt(id, (u) => { el.src = u; }, true); return el; };
+// Crystals and Fragments in the top bar.
+export function updateMoney(app) {
+  const old = $('#screen .topbar .money');
+  if (old) old.replaceWith(money(app));
+}
 const money = (app) => h('div.money', h('span.cur.crys', h('i'), fmt(app.save.crystals)), h('span.cur.frag', h('i'), fmt(app.save.fragments)));
 
 function frame(app, { title, back = null, nav = null, noscroll = false, transparent = false }) {
@@ -392,12 +397,14 @@ export function editorScreen(app, { id }) {
   const toggle = h('button.dk-toggle', { onclick: () => { deckExpanded = !deckExpanded; drawDeck(); } });
   const pool = h('div.grid', { style: { '--gcw': '72px' } });
   const counts = () => { const m = {}; for (const x of [...deck.main, ...deck.forge]) m[x] = (m[x] || 0) + 1; return m; };
+  const mem = (app.uiMemory.editor ||= {});
   const cf = cardFilter({
     onChange: () => drawPool(),
     owned: (cid) => owned(s, cid),
     inDeck: (cid) => deck.main.includes(cid) || deck.forge.includes(cid),
     isNew: (cid) => s.seen[cid] === false,
     defaults: { own: true },
+    memory: mem,
   });
   const drawDeck = (focus = null) => {
     clear(list);
@@ -482,6 +489,10 @@ export function editorScreen(app, { id }) {
     cf.el,
     poolWrap));
   drawUse(); drawDeck(); drawPool();
+  // Keep the place in the card list across redraws and visits; crafting redraws only the lists.
+  if (mem.y) requestAnimationFrame(() => { poolWrap.scrollTop = mem.y; });
+  poolWrap.addEventListener('scroll', () => { mem.y = poolWrap.scrollTop; }, { passive: true });
+  app.onCollectionChange = () => { drawDeck(); drawPool(); };
 }
 
 // Fill a deck to the minimum with owned cards that suit what is already in it, and the Forge to 4.
@@ -623,8 +634,11 @@ export function cardsScreen(app) {
   const s = app.save;
   const grid = h('div.grid', { style: { '--gcw': '76px' } });
   const count = h('div.muted', { style: { fontSize: '12px' } });
-  const cf = cardFilter({ onChange: () => draw(), owned: (id) => owned(s, id), isNew: (id) => s.seen[id] === false });
+  const mem = (app.uiMemory.cards ||= {});
+  const cf = cardFilter({ onChange: () => draw(), owned: (id) => owned(s, id), isNew: (id) => s.seen[id] === false, memory: mem });
+  const poolEl = h('div.pool', grid);
   const draw = () => {
+    const y = poolEl.scrollTop;
     clear(grid);
     const ids = cf.apply(COLLECTIBLE);
     cf.setCount(ids.length, COLLECTIBLE.length);
@@ -636,9 +650,13 @@ export function cardsScreen(app) {
     }
     const have = COLLECTIBLE.filter((id) => owned(s, id) > 0).length;
     count.textContent = `${have} of ${COLLECTIBLE.length} cards found · ${fmt(s.fragments)} Fragments. Tap a card to craft or dismantle it.`;
+    poolEl.scrollTop = y;
   };
-  c.append(h('div.split', h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, count, cf.el), h('div.pool', grid)));
+  c.append(h('div.split', h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, count, cf.el), poolEl));
   draw();
+  // Keep the place in the list across redraws and visits; crafting redraws only the list.
+  if (mem.y) requestAnimationFrame(() => { poolEl.scrollTop = mem.y; });
+  poolEl.addEventListener('scroll', () => { mem.y = poolEl.scrollTop; }, { passive: true });
   app.onCollectionChange = draw;
 }
 
@@ -650,8 +668,8 @@ export function cardDetailModal(app, id, crafting = false) {
   const n = owned(s, id);
   const body = h('div', detailEl(id), h('p.muted', { style: { marginTop: '10px', fontSize: '12px' } }, `You own ${n} of ${cardLimit(id)}. Craft: ${r.craft} Fragments. Dismantle: +${r.dust}.`));
   const footer = crafting && d.collectible !== false ? [
-    h('button.btn.ghost', { disabled: n <= 0, onclick: () => { if (dismantle(s, id)) { sfx('offer'); app.persist(); toast(`+${r.dust} Fragments`); close(); app.refreshScreen(); } } }, `Dismantle +${r.dust}`),
-    h('button.btn', { disabled: n >= cardLimit(id) || s.fragments < r.craft, onclick: () => { if (craft(s, id)) { sfx('rare'); app.persist(); toast(`Crafted ${d.name}`); close(); app.refreshScreen(); } } }, `Craft ${r.craft}`),
+    h('button.btn.ghost', { disabled: n <= 0, onclick: () => { if (dismantle(s, id)) { sfx('offer'); app.persist(); toast(`+${r.dust} Fragments`); close(); app.collectionChanged(); } } }, `Dismantle +${r.dust}`),
+    h('button.btn', { disabled: n >= cardLimit(id) || s.fragments < r.craft, onclick: () => { if (craft(s, id)) { sfx('rare'); app.persist(); toast(`Crafted ${d.name}`); close(); app.collectionChanged(); } } }, `Craft ${r.craft}`),
   ] : null;
   const close = app.modal(d.name, body, footer, { stack: true });
 }
