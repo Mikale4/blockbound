@@ -1,15 +1,34 @@
 // Packs, solo paths, ranks and missions.
 import { CARDS } from '../engine/core.js';
-import { COLLECTIBLE } from './cards.js';
+import { COLLECTIBLE, ARCHES, ELEMENTS } from './cards.js';
 
 export const PACK_COST = 100;
+export const KIT_COST = 600;
 
 export const PACKS = [
   { id: 'core', name: 'Origin Cube', blurb: 'Every card in Blockbound. 8 cards, the last one Rare or better.', arches: null, cover: 'n_titan', color: ['#4b5470', '#1c2030'] },
   { id: 'forge', name: 'Forge & Flame', blurb: 'Mostly Cinder dragons and Brick golems.', arches: ['cinder', 'brick'], cover: 'e_magma', color: ['#c8553d', '#3a201c'] },
   { id: 'tide', name: 'Tide & Halo', blurb: 'Mostly Reef sea creatures and Halo knights.', arches: ['reef', 'halo'], cover: 'l_seraph', color: ['#2f7fd8', '#1a1f38'] },
   { id: 'root', name: 'Root & Ruin', blurb: 'Mostly Moss beasts and Hex fiends.', arches: ['moss', 'hex'], cover: 'u_lich', color: ['#4f9a3e', '#2e1f4a'] },
+  { id: 'frost', name: 'Frostfall', blurb: 'Mostly Rime snow beasts and Shard crystal guardians.', arches: ['rime', 'shard'], cover: 'r_wyrm', color: ['#5fa8cf', '#1a2f48'] },
+  { id: 'storm', name: 'Stormfront', blurb: 'Mostly Dynamo machines and Tempest birds.', arches: ['dynamo', 'tempest'], cover: 'tp_thunderbird', color: ['#9fb82a', '#1a1f30'] },
+  { id: 'aether', name: 'Starlit Illusions', blurb: 'Mostly Nebula star creatures and Mirage tricksters.', arches: ['nebula', 'mirage'], cover: 'nb_wyrm', color: ['#b05be6', '#1a0f2f'] },
+  { id: 'wilds', name: 'Silk, Steam & Night', blurb: 'Mostly Mothkin insects, Gearwright machines and Vesper night creatures.', arches: ['mothkin', 'gear', 'vesper'], cover: 'mk_atlas', color: ['#d9a03c', '#2e1f1f'] },
+  { id: 'vault', name: 'Monolith Vault', blurb: 'Mostly Forge cards: Monoliths and Bond units, including the generic Monoliths any deck can stack.', mono: true, arches: null, cover: 'n_omnicube', color: ['#6f7c99', '#15171f'] },
 ];
+
+// Spotlight packs: one per archetype, mostly its cards. Each unlocks once you own a card from it.
+const SPOT_COVER = {
+  cinder: 'e_sovereign', reef: 't_leviathan', moss: 'g_titan', brick: 's_first', halo: 'l_solaris', hex: 'u_nocthex',
+  rime: 'r_hiemal', shard: 'sh_crystara', dynamo: 'dy_voltaros', tempest: 'tp_zephyra', nebula: 'nb_astraeon', mirage: 'mg_oneira',
+  mothkin: 'mk_atlas', vesper: 'vs_vesperine', gear: 'gw_artificer',
+};
+export const SPOTLIGHT = Object.keys(ARCHES).map((arch) => ({
+  id: `spot-${arch}`, name: `${ARCHES[arch].name} Spotlight`, spotlight: arch, arches: [arch], focus: 0.85,
+  blurb: `Mostly ${ARCHES[arch].name} cards. ${ARCHES[arch].blurb}`,
+  cover: SPOT_COVER[arch], color: [ELEMENTS[ARCHES[arch].el].color, ELEMENTS[ARCHES[arch].el].dark],
+}));
+export const packById = (id) => PACKS.find((p) => p.id === id) || SPOTLIGHT.find((p) => p.id === id) || PACKS[0];
 
 const SLOT_ODDS = {
   base: [['common', 72], ['rare', 22], ['epic', 5], ['legendary', 1]],
@@ -25,14 +44,18 @@ function roll(odds, r) {
 
 // rand: () => [0,1). Returns 8 card ids.
 export function openPack(packId, rand = Math.random) {
-  const pack = PACKS.find((p) => p.id === packId) || PACKS[0];
+  const pack = packById(packId);
   const slots = ['base', 'base', 'base', 'base', 'base', 'base', 'rare', 'top'];
   const out = [];
   for (const slot of slots) {
     const rar = roll(SLOT_ODDS[slot], rand);
     let pool = COLLECTIBLE.filter((id) => CARDS[id].rarity === rar);
-    if (pack.arches && rand() < 0.7) {
+    if (pack.arches && rand() < (pack.focus || 0.7)) {
       const focus = pool.filter((id) => pack.arches.includes(CARDS[id].arch));
+      if (focus.length) pool = focus;
+    }
+    if (pack.mono && rand() < 0.75) {
+      const focus = pool.filter((id) => CARDS[id].mono);
       if (focus.length) pool = focus;
     }
     out.push(pool[Math.floor(rand() * pool.length)]);
@@ -97,6 +120,87 @@ export const SOLO = {
       L('hex', 'Nyxara', 'Eclipse Witch', 'master', 'hard', 400, ['u_nocthex'], 'When the sun goes out over the marsh, Nyxara is awake.'),
     ],
   },
+  rime: {
+    name: 'The Frozen Reach', mascot: 'r_hiemal',
+    stages: [
+      L('rime', 'Pip', 'Snow Scout', 'starter', 'easy', 120, ['r_kit'], 'Pip tracks hares across the ice and usually falls through it.'),
+      L('rime', 'Bjarta', 'Yeti Herder', 'starter', 'normal', 160, ['r_shaman'], 'Her yetis are gentle. Her shaman is not.'),
+      L('rime', 'Kael', 'Wolf Rider', 'master', 'normal', 220, ['r_wyrm'], 'Kael rides at the head of the pack and never looks back.'),
+      L('rime', 'Hiemal', 'Queen of Rime', 'master', 'hard', 400, ['r_hiemal'], 'Every winter on the grid begins in her throne room.'),
+    ],
+  },
+  shard: {
+    name: 'The Glass Caverns', mascot: 'sh_crystara',
+    stages: [
+      L('shard', 'Lio', 'Gem Cutter', 'starter', 'easy', 120, ['sh_sprite'], 'Lio has cut a thousand gems and kept none of them.'),
+      L('shard', 'Opal', 'Cave Warden', 'starter', 'normal', 160, ['sh_mirror'], 'She guards the caverns from behind a wall of her own reflections.'),
+      L('shard', 'Facet', 'Mirror Knight', 'master', 'normal', 220, ['sh_titan'], 'His armour shows you your own mistakes as you make them.'),
+      L('shard', 'Crystara', 'Glass Empress', 'master', 'hard', 400, ['sh_crystara'], 'Her throne is one flawless crystal, older than the grid.'),
+    ],
+  },
+  dynamo: {
+    name: 'The Thunder Works', mascot: 'dy_voltaros',
+    stages: [
+      L('dynamo', 'Zip', 'Apprentice Lineman', 'starter', 'easy', 120, ['dy_coil'], 'Zip has been shocked forty times. Zip is still smiling.'),
+      L('dynamo', 'Ampere', 'Night Shift', 'starter', 'normal', 160, ['dy_tesla'], 'She keeps the works humming while the grid sleeps.'),
+      L('dynamo', 'Ohmra', 'Chief Engineer', 'master', 'normal', 220, ['dy_reactor'], 'Ohmra built the reactor. She is the only one who can turn it off.'),
+      L('dynamo', 'The Living Storm', 'Storm Core', 'master', 'hard', 400, ['dy_voltaros'], 'The works were built to hold it. They are not holding it.'),
+    ],
+  },
+  tempest: {
+    name: 'The Cloudspire Peaks', mascot: 'tp_zephyra',
+    stages: [
+      L('tempest', 'Skye', 'Kite Flyer', 'starter', 'easy', 120, ['tp_finch'], 'Skye flies kites into storms on purpose.'),
+      L('tempest', 'Gale', 'Falconer', 'starter', 'normal', 160, ['tp_heron'], 'Gale whistles once and the sky fills with wings.'),
+      L('tempest', 'Corwin', 'Sky Captain', 'master', 'normal', 220, ['tp_thunderbird'], 'He has never landed his airship. Nobody knows if he can.'),
+      L('tempest', 'Zephyra', 'Eye of the Storm', 'master', 'hard', 400, ['tp_zephyra'], 'At the top of the peaks, the calm at the centre of every storm.'),
+    ],
+  },
+  nebula: {
+    name: 'The Starfall Observatory', mascot: 'nb_astraeon',
+    stages: [
+      L('nebula', 'Orla', 'Stargazer', 'starter', 'easy', 120, ['nb_seer'], 'Orla counts the stars every night. The number keeps changing.'),
+      L('nebula', 'Vex', 'Comet Chaser', 'starter', 'normal', 160, ['nb_witch'], 'Vex has caught two comets. Both are very angry.'),
+      L('nebula', 'Halcyon', 'Astronomer', 'master', 'normal', 220, ['nb_wyrm'], 'He opened the observatory roof and something looked back in.'),
+      L('nebula', 'The Singularity', 'Void Heart', 'master', 'hard', 400, ['nb_astraeon'], 'At the bottom of the telescope, a hole where the sky should be.'),
+    ],
+  },
+  mirage: {
+    name: 'The Masquerade Hall', mascot: 'mg_oneira',
+    stages: [
+      L('mirage', 'Fenn', 'Street Magician', 'starter', 'easy', 120, ['mg_jester'], 'Pick a card, any card. Fenn already has it.'),
+      L('mirage', 'Lisette', 'Mask Dancer', 'starter', 'normal', 160, ['mg_doppel'], 'Nobody at the masquerade has seen her real face.'),
+      L('mirage', 'Marlo', 'Grand Illusionist', 'master', 'normal', 220, ['mg_dragon'], 'His greatest trick is a dragon. Or is it?'),
+      L('mirage', 'Oneira', 'Mirage Sovereign', 'master', 'hard', 400, ['mg_oneira'], 'She rules a hall of mirrors where every exit is a reflection.'),
+    ],
+  },
+  mothkin: {
+    name: 'The Silkwood', mascot: 'mk_atlas',
+    stages: [
+      L('mothkin', 'Tilly', 'Bug Catcher', 'starter', 'easy', 120, ['mk_larva'], 'Tilly has a jar for every bug in the Silkwood.'),
+      L('mothkin', 'Brin', 'Silk Farmer', 'starter', 'normal', 160, ['mk_duskwing'], 'Brin spins cloth from cocoons and lets the moths fly free.'),
+      L('mothkin', 'Mother Weaver', 'Hive Keeper', 'master', 'normal', 220, ['mk_matriarch'], 'She has raised more moths than the forest has leaves.'),
+      L('mothkin', 'Atlas', 'Silk Emperor', 'master', 'hard', 400, ['mk_atlas'], 'When his wings open, the whole wood goes quiet.'),
+    ],
+  },
+  vesper: {
+    name: 'The Crimson Manor', mascot: 'vs_vesperine',
+    stages: [
+      L('vesper', 'Hob', 'Bell Ringer', 'starter', 'easy', 120, ['vs_bat'], 'Hob rings the manor bell at midnight. The bats come home.'),
+      L('vesper', 'Lady Morrow', 'Night Courtier', 'starter', 'normal', 160, ['vs_countess'], 'She hosts the finest parties. Guests rarely leave.'),
+      L('vesper', 'Baron Grimsby', 'Lord of the Manor', 'master', 'normal', 220, ['vs_elder'], 'The Baron has owned the manor for three hundred years.'),
+      L('vesper', 'Vesperine', 'Queen of Night', 'master', 'hard', 400, ['vs_vesperine'], 'The manor, the night and everyone in it belong to her.'),
+    ],
+  },
+  gear: {
+    name: 'The Brass Foundry', mascot: 'gw_artificer',
+    stages: [
+      L('gear', 'Nib', 'Apprentice Tinker', 'starter', 'easy', 120, ['gw_cog'], 'Nib builds a new gadget every day. Most of them work.'),
+      L('gear', 'Rivet', 'Foundry Hand', 'starter', 'normal', 160, ['gw_crane'], 'Rivet can lift anything with the right crane.'),
+      L('gear', 'Brassa', 'Chief Engineer', 'master', 'normal', 220, ['gw_orrery'], 'She keeps the great engines turning with a wrench and a glare.'),
+      L('gear', 'The Grand Artificer', 'Master of the Foundry', 'master', 'hard', 400, ['gw_artificer'], 'Every machine in the foundry was once a drawing on his desk.'),
+    ],
+  },
 };
 
 // ------------------------------------------------------------------ ranked
@@ -125,4 +229,9 @@ export const MISSIONS = [
   { id: 'stack2', text: 'Stack Summon 2 Monoliths', stat: 'stacks', goal: 2, reward: 90 },
   { id: 'damage8k', text: 'Deal 8000 damage', stat: 'damage', goal: 8000, reward: 80 },
   { id: 'offer4', text: 'Offer 4 units to summon bigger ones', stat: 'offerings', goal: 4, reward: 60 },
+  { id: 'bond2', text: 'Bond Summon 2 units', stat: 'bonds', goal: 2, reward: 90 },
+  { id: 'ascend2', text: 'Ascend Summon 2 units', stat: 'ascends', goal: 2, reward: 90 },
+  { id: 'freeze5', text: 'Freeze 5 units', stat: 'freezes', goal: 5, reward: 70 },
+  { id: 'banish5', text: 'Banish 5 cards', stat: 'banishes', goal: 5, reward: 70 },
+  { id: 'flash2', text: 'Use 2 Flash effects from your hand', stat: 'flashes', goal: 2, reward: 80 },
 ];

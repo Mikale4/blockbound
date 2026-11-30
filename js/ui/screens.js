@@ -2,9 +2,9 @@
 import { CARDS } from '../engine/core.js';
 import { COLLECTIBLE, ARCHES, ELEMENTS, RARITY, cardLimit } from '../data/cards.js';
 import { STARTERS, MASTER } from '../data/decks.js';
-import { PACKS, PACK_COST, SOLO, RANKS, STARS_PER_RANK, MISSIONS, RIVAL_NAMES } from '../data/meta.js';
+import { PACKS, SPOTLIGHT, packById, PACK_COST, KIT_COST, SOLO, RANKS, STARS_PER_RANK, MISSIONS, RIVAL_NAMES } from '../data/meta.js';
 import {
-  owned, craft, dismantle, buyPacks, chooseStarter, activeDeck, deckProblems, canAdd, newDeckId, claimMission, level, freshSave,
+  owned, craft, dismantle, buyPacks, buyKit, spotlightOpen, chooseStarter, activeDeck, deckProblems, canAdd, newDeckId, claimMission, level, freshSave,
 } from '../meta/save.js';
 import {
   listProfiles, lastProfile, createProfile, checkPassword, deleteProfile, renameProfile, setPassword, passProblem, loadProfileSave,
@@ -202,7 +202,7 @@ export function homeScreen(app, params = {}) {
       h('div.tx', h('b', 'Ranked Duel'), h('span', `${RANKS[R.tier].name} · ${R.tier === RANKS.length - 1 ? `${R.stars} wins at the top` : `${R.stars}/${STARS_PER_RANK} stars`}`), h('span', 'Climb the ladder against AI rivals.')),
       h('span.go', '▶')),
     h('div.row2',
-      h('button.tile', { onclick: () => app.go('solo') }, h('div.tx', h('b', 'Solo'), h('span', 'Six paths of story duels with card rewards.'))),
+      h('button.tile', { onclick: () => app.go('solo') }, h('div.tx', h('b', 'Solo'), h('span', `${Object.keys(SOLO).length} paths of story duels with card rewards.`))),
       h('button.tile', { onclick: () => app.go('missions') }, h('div.tx', h('b', 'Missions'), h('span', 'Daily goals for Crystals.')), doneMissions ? h('span.badge', doneMissions) : null)),
     h('div.row2',
       h('button.tile', { onclick: () => app.go('shop') }, h('div.tx', h('b', 'Packs'), h('span', `${Math.floor(s.crystals / PACK_COST)} affordable now.`))),
@@ -392,7 +392,7 @@ export function editorScreen(app, { id }) {
   const pool = h('div.grid', { style: { '--gcw': '72px' } });
   const filt = { kind: 'all', el: 'all', q: '', own: true };
   const search = h('input.search', { placeholder: 'Search cards', 'aria-label': 'Search cards', oninput: () => { filt.q = search.value.toLowerCase(); drawPool(); } });
-  const kinds = [['all', 'All'], ['unit', 'Units'], ['spell', 'Spells'], ['trap', 'Traps'], ['mono', 'Monoliths']];
+  const kinds = [['all', 'All'], ['unit', 'Units'], ['spell', 'Spells'], ['trap', 'Traps'], ['mono', 'Forge']];
   const filters = h('div.filters');
   const drawFilters = () => {
     clear(filters);
@@ -529,14 +529,48 @@ export function shopScreen(app) {
   const c = frame(app, { title: 'Shop', nav: 'shop' });
   const s = app.save;
   const wrap = h('div.wrap', h('p.muted', { style: { margin: 0, fontSize: '12px' } }, `Each pack holds 8 cards and costs ${PACK_COST} Crystals. The last card is Rare or better. Copies beyond the deck limit turn into Fragments for crafting.`));
-  for (const p of PACKS) {
+  const packRow = (p) => {
     const box = h('div.box', { style: { background: `linear-gradient(160deg, ${p.color[0]}, ${p.color[1]})` } }, img(p.cover));
-    wrap.append(h('div.pack', box,
+    return h('div.pack', box,
       h('div.tx', h('b', p.name), h('span', p.blurb),
         h('div.buy',
           h('button.btn.small', { disabled: s.crystals < PACK_COST, onclick: () => buy(app, p.id, 1) }, `1 pack · ${PACK_COST}`),
-          h('button.btn.small.cyan', { disabled: s.crystals < PACK_COST * 10, onclick: () => buy(app, p.id, 10) }, `10 packs · ${PACK_COST * 10}`)))));
+          h('button.btn.small.cyan', { disabled: s.crystals < PACK_COST * 10, onclick: () => buy(app, p.id, 10) }, `10 packs · ${PACK_COST * 10}`))));
+  };
+  for (const p of PACKS) wrap.append(packRow(p));
+  // Spotlight packs: one per archetype, unlocked by owning a card from it.
+  const open = SPOTLIGHT.filter((p) => spotlightOpen(s, p.spotlight));
+  wrap.append(h('div.sect', `Spotlight packs · ${open.length} of ${SPOTLIGHT.length} unlocked`),
+    h('p.muted', { style: { margin: 0, fontSize: '12px' } }, 'Each Spotlight pack is mostly one archetype. A new one unlocks when you own any card from that archetype.'));
+  for (const p of open) wrap.append(packRow(p));
+  // Deck Kits: a ready-made deck.
+  wrap.append(h('div.sect', 'Deck Kits'),
+    h('p.muted', { style: { margin: 0, fontSize: '12px' } }, `Every card of an archetype's starter deck for ${KIT_COST} Crystals. The first kit of each archetype also adds the ready-made deck to your Decks.`));
+  const kits = h('div.kits');
+  for (const [arch, st] of Object.entries(STARTERS)) {
+    const has = s.decks.some((d) => d.kit === arch);
+    kits.append(h('button.kit', {
+      disabled: s.crystals < KIT_COST,
+      onclick: () => {
+        const close = app.modal(`${st.name} Deck Kit`, h('div.howto',
+          h('p', st.blurb),
+          h('p.muted', `${st.main.length} cards and ${st.forge.length} Forge cards. Copies past the deck limit turn into Fragments.${has ? ' You already have this deck, so only the cards are added.' : ''}`)), [
+          h('button.btn.ghost', { onclick: () => close() }, 'Cancel'),
+          h('button.btn', { onclick: () => {
+            const r = buyKit(s, arch);
+            close();
+            if (!r) { toast('Not enough Crystals.'); return; }
+            app.persist();
+            sfx('rare');
+            const fresh = r.got.filter((g) => g.isNew).length;
+            toast(`${st.name}: ${fresh} new card${fresh === 1 ? '' : 's'}${r.deck ? ', deck added' : ''}.`);
+            app.refreshScreen();
+          } }, `Buy · ${KIT_COST}`),
+        ]);
+      },
+    }, img(st.mascot), h('b', st.name), h('span', ARCHES[arch].name), has ? h('span.pill', 'Owned') : null));
   }
+  wrap.append(kits);
   wrap.append(h('div.sect', 'Earning Crystals'), h('div.howto',
     h('ul', h('li', 'Log in each day (more for a streak).'), h('li', 'Daily missions on the Home screen.'), h('li', 'Win Ranked duels and climb ranks.'), h('li', 'First clears in Solo.'))));
   c.append(wrap);
@@ -550,7 +584,7 @@ function buy(app, packId, n) {
 }
 
 function openingScreen(app, packId, packs) {
-  const pack = PACKS.find((p) => p.id === packId);
+  const pack = packById(packId);
   const ov = h('div.opening');
   $('#app').append(ov);
   let idx = 0;
@@ -625,7 +659,7 @@ export function cardsScreen(app) {
   const search = h('input.search', { placeholder: 'Search', 'aria-label': 'Search cards', oninput: () => { filt.q = search.value.toLowerCase(); draw(); } });
   const drawF = () => {
     clear(filters);
-    for (const [k, l] of [['all', 'All'], ['unit', 'Units'], ['spell', 'Spells'], ['trap', 'Traps'], ['mono', 'Monoliths']]) filters.append(h('button', { class: filt.kind === k ? 'on' : '', onclick: () => { filt.kind = k; drawF(); draw(); } }, l));
+    for (const [k, l] of [['all', 'All'], ['unit', 'Units'], ['spell', 'Spells'], ['trap', 'Traps'], ['mono', 'Forge']]) filters.append(h('button', { class: filt.kind === k ? 'on' : '', onclick: () => { filt.kind = k; drawF(); draw(); } }, l));
     for (const [k, r] of Object.entries(RARITY)) filters.append(h('button', { class: filt.rar === k ? 'on' : '', style: { color: filt.rar === k ? '' : r.color }, onclick: () => { filt.rar = filt.rar === k ? 'all' : k; drawF(); draw(); } }, r.name));
     for (const [k, e] of Object.entries(ELEMENTS)) filters.append(h('button', { class: filt.el === k ? 'on' : '', style: { color: filt.el === k ? '' : e.color }, onclick: () => { filt.el = filt.el === k ? 'all' : k; drawF(); draw(); } }, e.name));
   };
@@ -796,9 +830,19 @@ export function rulesBody() {
     h('h3', 'Spells and Traps'),
     h('ul', h('li', 'Spells are activated in your Main Phase. Quick Spells can also be set and used on either player\'s turn.'), h('li', 'Equip, Lasting and Terrain cards stay on the field. Only one Terrain can be in play; a new one replaces it.'), h('li', 'Traps must be set first and can be used from the next turn on, often when your opponent attacks or summons.'), h('li', 'When a card is activated the other duelist can respond. The last card activated resolves first.')),
     h('h3', 'Monoliths and Stack Summons'),
-    h('p', 'Monoliths wait in your Forge, not your deck. In your Main Phase, send units you control whose Tiers add up exactly to a Monolith\'s Tier to the grave, and the Monolith is summoned. Open the Forge to see which ones are ready.'),
+    h('p', 'Monoliths wait in your Forge, not your deck. In your Main Phase, send units you control whose Tiers add up exactly to a Monolith\'s Tier to the grave, and the Monolith is summoned. Some Monoliths ask for a certain kind of unit among the materials; generic ones take any units. Open the Forge to see which ones are ready.'),
+    h('h3', 'Bond Summons'),
+    h('p', 'Bond units also wait in your Forge. Each lists exact materials, like "1 Rime unit + 1 Beast". In your Main Phase, send units you control that match every listed material to the grave to summon it. Some Spells let you use cards from your hand as materials too.'),
+    h('h3', 'Ascend Summons'),
+    h('p', 'Some units say "Ascend: from a face-up ... unit". Summon one from your hand in place of a matching unit you control, which goes to the grave. It does not use your Normal Summon and needs no offerings, so you can Ascend and still Normal Summon in the same turn.'),
+    h('h3', 'Flash'),
+    h('p', 'Cards with a Flash effect can be used from your hand when your opponent does the named thing, like summoning a unit or declaring an attack. Discard the card to use the effect. You are asked when it is possible.'),
     h('h3', 'Keywords'),
-    h('ul', h('li', h('b', 'Guard: '), 'must be attacked first.'), h('li', h('b', 'Pierce: '), 'deals damage through Defense.'), h('li', h('b', 'Twin: '), 'attacks twice.'), h('li', h('b', 'Swift: '), 'can attack directly.'), h('li', h('b', 'Ward: '), 'your opponent\'s effects cannot target it.'), h('li', h('b', 'Sturdy: '), 'survives one battle each turn.'), h('li', h('b', 'Arrive / Fall / Flip: '), 'happens when the unit is summoned / sent from the field to the grave / turned face-up.')),
+    h('ul', h('li', h('b', 'Guard: '), 'must be attacked first.'), h('li', h('b', 'Pierce: '), 'deals damage through Defense.'), h('li', h('b', 'Twin: '), 'attacks twice.'), h('li', h('b', 'Swift: '), 'can attack directly.'), h('li', h('b', 'Ward: '), 'your opponent\'s effects cannot target it.'), h('li', h('b', 'Sturdy: '), 'survives one battle each turn.'), h('li', h('b', 'Drain: '), 'battle damage it deals is also gained as LP.'), h('li', h('b', 'Veil: '), 'cannot be attacked while its controller has a unit without Veil.'), h('li', h('b', 'Arrive / Fall / Flip: '), 'happens when the unit is summoned / sent from the field to the grave / turned face-up.')),
+    h('h3', 'Freeze, Charge and Banish'),
+    h('ul', h('li', h('b', 'Freeze: '), 'a Frozen unit (❄ on its label) cannot attack or change position until the end of its controller\'s next turn.'), h('li', h('b', 'Charge: '), 'counters on a card (⚡ on its label). Effects add them and spend them; they are lost when the card leaves the field.'), h('li', h('b', 'Banish: '), 'the card leaves play for the banished pile, not the grave, so Fall effects do not happen. Banished cards are listed under the grave.')),
+    h('h3', 'Who goes first'),
+    h('p', 'A coin toss starts each duel. The winner chooses to go first (no draw and no attacks on turn 1) or second.'),
     h('h3', 'Controls'),
     h('ul', h('li', 'Tap a glowing card to see what it can do.'), h('li', 'Long-press any card to read it in full.'), h('li', 'Tap the Grave and Forge counters to look through them.'), h('li', 'In battle, tap your unit, then tap the enemy to attack.'), h('li', 'With a mouse, right-click (or press Escape) to cancel or go back.'), h('li', 'Tap Auto in a duel (or press A) to let the AI play for you; tap it again to take over.')));
 }

@@ -5,8 +5,8 @@ A voxel trading card game for the browser, built to be played on a phone.
 You build a deck, open packs, and duel AI rivals on a voxel board where every unit is a little
 block creature standing on its card. It plays like the big monster-summoning card games: units
 with ATK and DEF, Spells, Traps that answer your opponent's moves, chains, offerings for big
-units, and an extra deck of Monoliths that you Stack Summon. The cards, creatures, names, rules
-text and art are all original and built in code.
+units, and an extra deck (the Forge) of Monoliths and Bond units. The cards, creatures, names,
+rules text and art are all original and built in code.
 
 ## Play
 
@@ -25,22 +25,32 @@ full screen.
 
 ## What is in it
 
-- **110 cards** across six elements, each with its own voxel model or icon:
-  Cinder (Ember dragons and burn), Reef (Tide sea creatures, bounce and draw), Moss (Grove
-  beasts and Sprout tokens), Brick (Stone golems and Monoliths), Halo (Lumen knights and
-  equips) and Hex (Umbra fiends and the grave), plus neutral staples.
+- **339 cards** across nine elements, each with its own voxel model or icon, in fifteen
+  archetypes plus neutral staples:
+  - Ember: Cinder (dragons and burn). Tide: Reef (bounce and draw).
+  - Grove: Moss (beasts and Sprout tokens) and Mothkin (insects that Ascend).
+  - Stone: Brick (golems and Monoliths) and Gearwright (clockwork that Bonds).
+  - Lumen: Halo (knights and equips). Umbra: Hex (the grave) and Vesper (Drain).
+  - Frost: Rime (Freeze) and Shard (crystal walls and Bonds).
+  - Volt: Dynamo (Charge) and Tempest (birds that attack directly).
+  - Aether: Nebula (Banish) and Mirage (Flash from the hand).
+  - 18 generic Monoliths, Tier 2 to 10, that any units can stack into.
 - **Duels** on a 3D voxel field: units drop in with a burst of cubes, lunge to attack, and
   shatter into their voxels when destroyed. Terrain Spells reshape the board (lava, sunken
-  reef, forest, quarry, cathedral, hollow).
+  reef, forest, quarry, cathedral, hollow, ice, storm, cosmos, crimson moon, foundry). A coin
+  toss decides who chooses to go first.
 - **An AI that plays properly.** It plays every option out on a copy of the duel and scores
   the result, judges attacks and trap responses the same way, and does not peek at your
   face-down cards (except on Hard). Three difficulties.
-- **Collecting.** Four packs of 8 cards (the last is Rare or better), four rarities with a
-  foil shimmer on Legendaries, crafting and dismantling with Fragments, and NEW tags.
-- **Six starter decks**, one picked at the start; a deck builder with filters, search and
+- **Collecting.** Nine packs of 8 cards (the last is Rare or better), including a Monolith
+  Vault of Forge cards; a Spotlight pack for each archetype, unlocked once you own a card from
+  it; and Deck Kits that sell an archetype's whole starter deck. Four rarities with a foil
+  shimmer on Legendaries, crafting and dismantling with Fragments, and NEW tags.
+- **Fifteen starter decks**, one picked at the start; a deck builder with filters, search and
   auto-fill; as many decks as you like.
-- **Solo**: six paths of four duels, each ending with a champion. First clears award Crystals
-  and a card from that path, including each path's Legendary. You can borrow the path's deck.
+- **Solo**: fifteen paths of four duels, each ending with a champion. First clears award
+  Crystals and a card from that path, including each path's Legendary. You can borrow the
+  path's deck.
 - **Ranked**: a ladder from Pebble to Obsidian against AI rivals whose decks and skill rise
   with you, with promotion rewards.
 - **Daily missions and a login streak** for Crystals. Free duels against any deck at any
@@ -69,8 +79,20 @@ There is no online play: every opponent is the AI on your device.
 - Traps are set first and can be used from the next turn, usually in response to attacks or
   summons. Activations form a chain that resolves last in, first out.
 - Monoliths live in your Forge. Send units whose Tiers add up exactly to a Monolith's Tier to
-  Stack Summon it.
-- Keywords: Guard, Pierce, Twin, Swift, Ward, Sturdy. Timings: Arrive, Fall, Flip.
+  Stack Summon it. Generic Monoliths take any units; others need a certain kind among them.
+- Bond units also live in the Forge. Send units that match each material they list (for
+  example "1 Rime unit + 1 Beast") to Bond Summon them.
+- Ascend: a unit that says "Ascend: from ..." can be summoned from the hand in place of a
+  matching face-up unit you control. It does not use the Normal Summon.
+- Flash: an effect used from the hand when the opponent does the named thing; the card is
+  discarded to use it.
+- Freeze stops a unit attacking or changing position until the end of its controller's next
+  turn. Charge counters are stored on cards and spent by effects. Banished cards leave play
+  without going to the grave.
+- Keywords: Guard, Pierce, Twin, Swift, Ward, Sturdy, Drain (gain the battle damage as LP),
+  Veil (cannot be attacked while its controller has a unit without Veil). Timings: Arrive,
+  Fall, Flip.
+- A coin toss starts each duel; the winner chooses to go first or second.
 
 ## Controls
 
@@ -93,7 +115,10 @@ js/engine/core.js           duel state, zones, stats, auras, Stack Summon maths
 js/engine/rules.js          the duel as generators: turns, summons, chains, battle, effect context
 js/engine/runner.js         synchronous (AI look-ahead) and asynchronous (UI) drivers
 js/engine/ai.js             the AI: simulate each option, score the board
-js/data/cards.js            every card, its effects and its art description
+js/data/cardkit.js          shorthands for writing cards (effects, targets, constructors)
+js/data/cards.js            the first set, elements and archetypes; combines every set
+js/data/set-*.js            the expansion: frost, volt, aether, wilds (Mothkin, Vesper,
+                            Gearwright) and support (neutral cards and generic Monoliths)
 js/data/decks.js            starter and champion decks
 js/data/meta.js             packs, solo paths, ranks, missions
 js/meta/save.js             collection, crafting, decks, missions, ranks
@@ -110,7 +135,7 @@ tools/gallery.html          every card's art on one page
 ## Development
 
 ```sh
-npm test                                   # rules and collection tests
+npm test                                   # rules, collection and expansion tests, plus a fuzz run
 node tools/sim.mjs 12           # win rates between starter decks (12 duels per pair)
 node tools/sim.mjs 4 normal master   # the champion decks
 ```
@@ -121,7 +146,7 @@ sign-in screen for the last profile when it needs no password on this device.
 
 Card effects are generator functions that drive the duel through a small context
 (`c.draw`, `c.destroy`, `c.summon`, `c.search` and so on), so a new card is usually a few
-lines in `js/data/cards.js` plus an `art` entry naming one of the voxel body plans in
+lines in one of the `js/data/set-*.js` files plus an `art` entry naming one of the voxel body plans in
 `js/gfx/models.js` or icons in `js/gfx/icons.js`.
 
 ## Hosting

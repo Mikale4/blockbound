@@ -3,7 +3,7 @@
 import { CARDS, DECK_MIN, DECK_MAX, FORGE_MAX } from '../engine/core.js';
 import { COLLECTIBLE, RARITY, cardLimit } from '../data/cards.js';
 import { STARTERS } from '../data/decks.js';
-import { MISSIONS, RANKS, STARS_PER_RANK, PACK_COST, openPack } from '../data/meta.js';
+import { MISSIONS, RANKS, STARS_PER_RANK, PACK_COST, KIT_COST, openPack } from '../data/meta.js';
 
 // Where the single save lived before profiles existed; profiles.js moves it into the first profile.
 export const LEGACY_KEY = 'blockbound-save-v1';
@@ -89,6 +89,26 @@ export function buyPacks(save, packId, n, rand = Math.random) {
   save.stats.packs += n;
   bump(save, 'packs', n);
   return packs;
+}
+
+// Spotlight packs unlock once you own any card from their archetype.
+export function spotlightOpen(save, arch) {
+  return COLLECTIBLE.some((id) => CARDS[id].arch === arch && owned(save, id) > 0);
+}
+
+// Deck Kits: every card of an archetype's starter deck, plus the deck itself the first time.
+export function buyKit(save, arch) {
+  const st = STARTERS[arch];
+  if (!st || save.crystals < KIT_COST) return null;
+  save.crystals -= KIT_COST;
+  const got = grant(save, [...st.main, ...st.forge]);
+  for (const g of got) if (g.isNew) save.seen[g.id] = false;
+  let deck = null;
+  if (!save.decks.some((d) => d.kit === arch)) {
+    deck = { id: newDeckId(), name: st.name, main: st.main.slice(), forge: st.forge.slice(), arch, kit: arch };
+    save.decks.push(deck);
+  }
+  return { got, deck };
 }
 
 // ------------------------------------------------------------------ decks
@@ -189,7 +209,7 @@ export function recordDuel(save, s, won) {
   save.stats.damage += st.damage;
   bump(save, 'duels', 1);
   if (won) bump(save, 'wins', 1);
-  for (const k of ['summons', 'destroyed', 'traps', 'spells', 'stacks', 'damage', 'offerings']) bump(save, k, st[k] || 0);
+  for (const k of ['summons', 'destroyed', 'traps', 'spells', 'stacks', 'damage', 'offerings', 'bonds', 'ascends', 'freezes', 'banishes', 'flashes']) bump(save, k, st[k] || 0);
   save.xp += won ? 40 : 15;
 }
 

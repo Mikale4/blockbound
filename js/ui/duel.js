@@ -1,5 +1,5 @@
 // The duel screen: HUD, the human player's controls, and playback of duel events.
-import { CARDS, createDuel, atkOf, defOf, unitsOf, stackValid, LP_START } from '../engine/core.js';
+import { CARDS, createDuel, atkOf, defOf, unitsOf, stackValid, bondValid, isFrozen, LP_START } from '../engine/core.js';
 import { duel as duelLoop } from '../engine/rules.js';
 import { runAsync } from '../engine/runner.js';
 import { makeAI } from '../engine/ai.js';
@@ -35,9 +35,16 @@ export class DuelScreen {
     this.cfg = cfg;
     this.aborted = false;
     this.build();
+    // Auto plays at Normal, which does not look at the opponent's face-down cards.
+    // ?auto in the address starts every duel with it on. Set before the coin toss, so
+    // switching Auto on during the toss carries into the duel.
+    this.autoAI = makeAI('normal');
+    this.auto = /[?&]auto\b/.test(location.search);
+    this.paintAuto();
+    const first = cfg.first ?? (await this.coinToss());
     const s = createDuel({
       seed: cfg.seed ?? (Math.random() * 2 ** 31) | 0,
-      first: cfg.first ?? null,
+      first,
       players: [
         { name: cfg.me.name, main: cfg.me.main, forge: cfg.me.forge },
         { name: cfg.opp.name, main: cfg.opp.main, forge: cfg.opp.forge },
@@ -46,11 +53,6 @@ export class DuelScreen {
     this.s = s;
     this.lpShown = [s.players[0].lp, s.players[1].lp];
     const ai = makeAI(cfg.opp.level || 'normal');
-    // Auto plays at Normal, which does not look at the opponent's face-down cards.
-    // ?auto in the address starts every duel with it on.
-    this.autoAI = makeAI('normal');
-    this.auto = /[?&]auto\b/.test(location.search);
-    this.paintAuto();
     this.board.clear();
     this.board.speed = this.speed;
     this.layout();
@@ -281,6 +283,8 @@ export class DuelScreen {
           const da = c.faceUp ? a : d.atk, dd = c.faceUp ? df : d.def;
           html = `<span class="a ${ac} ${c.pos === 'def' ? 'off' : ''}">${da}</span><span class="d ${dc} ${c.pos === 'atk' ? 'off' : ''}">${dd}</span>`;
         }
+        if (isFrozen(s, uid)) html += '<span class="fz" title="Frozen">❄</span>';
+        if (c.counters) html += `<span class="ch" title="Charge">⚡${c.counters}</span>`;
         if (el._h !== html) { el.innerHTML = html; el._h = html; }
         el.classList.toggle('can', canAtk.has(uid));
       }
@@ -356,6 +360,13 @@ export class DuelScreen {
       case 'toHand': this.refresh(s); if (ev.p === 1) { await this.cutin(s.cards[ev.uid].id, 'Opponent adds to hand'); } else await this.wait(0.3); break;
       case 'offer': b.offerFx(ev.uids); sfx('offer'); await this.wait(0.45); break;
       case 'stack': await b.stackFx(ev.mats.filter((u) => s.cards[u]), ev.p); break;
+      case 'bond': await b.stackFx(ev.mats.filter((u) => s.cards[u] && s.cards[u].zone === 'unit'), ev.p); break;
+      case 'ascend': this.burstAt(ev.base); b.offerFx([ev.base]); sfx('stack'); await this.wait(0.4); break;
+      case 'freeze': this.floatAtCard(ev.uid, 'Frozen', 'frost'); sfx('flip'); { const p = b.cardPos(ev.uid); if (p) b.burst(p, [0xdff4ff, 0x9ff7ff, 0xffffff], 14, 0.7); } await this.wait(0.35); break;
+      case 'counter': this.floatAtCard(ev.uid, `${ev.n > 0 ? '+' : ''}${ev.n} Charge`, 'charge'); if (ev.n > 0) sfx('buff'); await this.wait(0.25); break;
+      case 'banish': if (['unit', 'back', 'terrain'].includes(ev.from)) { const p = b.cardPos(ev.uid); if (p) b.burst(p, [0xff86dd, 0x9ff7ff, 0xffffff], 18, 0.8); b.removeCard(ev.uid); } sfx('offer'); this.refresh(s); await this.wait(0.3); break;
+      case 'mill': this.refresh(s); await this.wait(0.25); break;
+      case 'toDeck': this.refresh(s); await this.wait(0.15); break;
       case 'shielded': this.floatAtCard(ev.uid, 'Safe', 'heal'); await this.wait(0.35); break;
       case 'deckout': toast(`${s.players[ev.p].name} has no cards left to draw!`); await this.wait(1); break;
       case 'note': break;
@@ -364,7 +375,12 @@ export class DuelScreen {
     this.refresh(s);
   }
 
-  vibrate(ms) { if (this.app.save.settings.haptics !== false && navigator.vibrate) try { navigator.vibrate(ms); } catch { /* not allowed */ } }
+  vibrate(ms) {
+    if (this.app.save.settings.haptics === false || !navigator.vibrate) return;
+    // Browsers refuse (and log an error) before the player has touched the page.
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+    try { navigator.vibrate(ms); } catch { /* not allowed */ }
+  }
 
   banner(text, sub, theirs) {
     const el = h('div.banner', { class: theirs ? 'theirs' : '' }, text, sub ? h('small', sub) : null);
@@ -414,6 +430,41 @@ export class DuelScreen {
     return ans;
   }
 
+  // -------------------------------------------------------------- coin toss
+  // Whoever wins the toss chooses to go first or second. Returns the player who goes first.
+  coinToss() {
+    return new Promise((resolve) => {
+      const youWin = Math.random() < 0.5;
+      const face = h('div.face.spin', '?');
+      const title = h('h2', 'Coin toss');
+      const line = h('div.muted', 'Heads, you choose. Tails, they choose.');
+      const row = h('div.row');
+      const box = h('div.coin', h('div.box.panel', title, face, line, row));
+      this.root.append(box);
+      sfx('coin');
+      const done = (first) => { this.tossPick = null; box.remove(); resolve(first); };
+      setTimeout(() => {
+        face.classList.remove('spin');
+        face.textContent = youWin ? 'H' : 'T';
+        if (youWin) {
+          title.textContent = 'You won the toss';
+          line.textContent = 'Going first: no draw and no attacks on turn 1. Going second: you draw and can attack first.';
+          row.append(
+            h('button.btn.ghost', { onclick: () => { sfx('click'); done(1); } }, 'Go second'),
+            h('button.btn', { onclick: () => { sfx('click'); done(0); } }, 'Go first'));
+          // Auto mode (now or switched on while this is showing), or the ?auto switch: pick for the player.
+          this.tossPick = done;
+          if (this.auto || /[?&]auto\b/.test(location.search)) setTimeout(() => done(0), 500);
+        } else {
+          // The AI likes to set up first.
+          title.textContent = `${this.cfg.opp.name} won the toss`;
+          line.textContent = 'They chose to go first.';
+          setTimeout(() => done(1), 1100 / this.speed);
+        }
+      }, 700 / this.speed);
+    });
+  }
+
   // -------------------------------------------------------------- auto mode
   setAuto(on) {
     if (this.auto === on || !this.ui) return;
@@ -421,6 +472,7 @@ export class DuelScreen {
     sfx('click');
     this.paintAuto();
     toast(on ? 'Auto on: the AI plays your side. Tap Auto again to take over.' : 'Auto off: you are in control again.');
+    if (on && this.tossPick) this.tossPick(0);
     // A decision already waiting on the player goes to the AI straight away.
     if (on && this.req && this.resolve) {
       const req = this.req, finish = this.resolve;
@@ -518,10 +570,10 @@ export class DuelScreen {
     this.secondaryAct = { type: 'end' };
     const field = req.actions.filter((a) => a.uid != null && this.s.cards[a.uid] && ['unit', 'back', 'terrain'].includes(this.s.cards[a.uid].zone));
     this.board.highlight(this.zonesOf(field.map((a) => a.uid), 0x6fe08a));
-    const stackable = req.actions.some((a) => a.type === 'stack');
+    const stackable = req.actions.some((a) => a.type === 'stack' || a.type === 'bond');
     this.ui.meForge.el.classList.toggle('glow', stackable);
     const playable = req.actions.some((a) => a.uid != null && s.cards[a.uid] && s.cards[a.uid].zone === 'hand');
-    this.hint(playable ? 'Tap a glowing card to play it' : stackable ? 'Tap Forge to Stack Summon' : '');
+    this.hint(playable ? 'Tap a glowing card to play it' : stackable ? 'Tap Forge to summon from it' : '');
   }
 
   setupBattle(s, req) {
@@ -610,6 +662,8 @@ export class DuelScreen {
       case 'flip': return 'Flip Summon';
       case 'pos': return s.cards[a.uid].pos === 'atk' ? 'To Defense' : 'To Attack';
       case 'stack': return 'Stack Summon';
+      case 'bond': return 'Bond Summon';
+      case 'ascend': return 'Ascend Summon';
       case 'attackPick': return 'Attack';
       default: return a.type;
     }
@@ -621,7 +675,7 @@ export class DuelScreen {
     const d = CARDS[this.s.cards[uid].id];
     const sheet = h('div.sheet', h('div.ttl', d.name));
     for (const a of acts) {
-      const primary = ['summon', 'cast', 'activate', 'attackPick', 'act', 'flip'].includes(a.type);
+      const primary = ['summon', 'cast', 'activate', 'attackPick', 'act', 'flip', 'ascend'].includes(a.type);
       sheet.append(h(`button.btn.small${primary ? '' : '.ghost'}`, { onclick: () => { sfx('click'); this.closeSheet(); if (a.type === 'attackPick') this.pickAttack(uid); else this.resolve(a); } }, this.label(a)));
     }
     sheet.append(h('button.btn.small.ghost', { onclick: () => { this.closeSheet(); this.showDetail(uid); } }, 'Info'));
@@ -661,7 +715,7 @@ export class DuelScreen {
   // Choosing cards: on the field by tapping, anywhere else from a list.
   setupChoose(s, req) {
     const onField = req.options.every((u) => s.cards[u] && (s.cards[u].zone === 'unit' || s.cards[u].zone === 'back'));
-    if (onField && req.kind !== 'stack') return this.chooseOnField(s, req);
+    if (onField && req.kind !== 'stack' && req.kind !== 'bond') return this.chooseOnField(s, req);
     return this.chooseFromList(s, req);
   }
 
@@ -699,19 +753,22 @@ export class DuelScreen {
 
   chooseFromList(s, req) {
     const picked = new Set();
-    const mono = req.kind === 'stack' ? CARDS[s.cards[req.source].id] : null;
+    const mono = req.kind === 'stack' || req.kind === 'bond' ? CARDS[s.cards[req.source].id] : null;
+    const setValid = req.kind === 'bond' ? bondValid : stackValid;
     const grid = h('div.grid', { style: { '--gcw': '80px' } });
     const info = h('div.muted', { style: { marginBottom: '8px', fontSize: '13px' } });
     const confirm = h('button.btn', { onclick: () => { if (valid()) { closeModal(); this.resolve([...picked]); } } }, 'Confirm');
     const valid = () => {
       if (picked.size < req.min || picked.size > req.max) return false;
-      if (mono) return stackValid(s, mono, [...picked]);
+      if (mono) return setValid(s, mono, [...picked]);
       return true;
     };
     const paint = () => {
       for (const el of grid.children) el.classList.toggle('on', picked.has(Number(el.dataset.uid)));
       confirm.disabled = !valid();
-      if (mono) {
+      if (mono && req.kind === 'bond') {
+        info.textContent = `Bond: ${mono.bondText}. Chosen ${picked.size} of ${mono.bond.length}.`;
+      } else if (mono) {
         const sum = [...picked].reduce((n, u) => n + CARDS[s.cards[u].id].tier, 0);
         info.textContent = `Tiers chosen: ${sum} of ${mono.tier}${[...picked].some((u) => CARDS[s.cards[u].id].stackAs) ? ' (Pebble Golem can count as 2)' : ''}`;
       } else info.textContent = req.min === req.max ? `Choose ${req.min}.` : `Choose ${req.min} to ${req.max}.`;
@@ -806,13 +863,14 @@ export class DuelScreen {
     const req = this.req;
     for (const u of list) {
       const el = cardEl(s.cards[u].id, { size: 's' });
-      const can = p === 0 && zone === 'forge' && req && req.decide === 'main' && req.actions.some((a) => a.type === 'stack' && a.uid === u);
+      const act = p === 0 && zone === 'forge' && req && req.decide === 'main' ? req.actions.find((a) => (a.type === 'stack' || a.type === 'bond') && a.uid === u) : null;
+      const can = !!act;
       if (can) el.classList.add('on');
       press(el, {
         tap: () => {
           if (can) {
             const close = this.app.modal(CARDS[s.cards[u].id].name, detailEl(s.cards[u].id), [
-              h('button.btn', { onclick: () => { close(); closeList(); this.resolve({ type: 'stack', uid: u }); } }, 'Stack Summon'),
+              h('button.btn', { onclick: () => { close(); closeList(); this.resolve(act); } }, act.type === 'bond' ? 'Bond Summon' : 'Stack Summon'),
             ], { stack: true });
           } else this.showDetail(u, true);
         },
@@ -821,8 +879,19 @@ export class DuelScreen {
       grid.append(el);
     }
     const title = `${p === 0 ? 'Your' : 'Opponent\'s'} ${zone === 'grave' ? 'Grave' : 'Forge'} (${list.length})`;
-    const hint = p === 0 && zone === 'forge' ? h('p.muted', { style: { margin: '0 0 8px', fontSize: '12px' } }, 'Monoliths are Stack Summoned by sending units you control whose Tiers add up exactly to the Monolith\'s Tier. Glowing ones can be summoned now.') : null;
-    const closeList = this.app.modal(title, h('div', hint, list.length ? grid : h('p.muted', 'Empty.')));
+    const hint = p === 0 && zone === 'forge' ? h('p.muted', { style: { margin: '0 0 8px', fontSize: '12px' } }, 'Monoliths are Stack Summoned with units whose Tiers add up exactly to their Tier. Bond units need the exact materials they list. Glowing ones can be summoned now.') : null;
+    // Banished cards are shown with the grave.
+    let banished = null;
+    if (zone === 'grave' && s.players[p].banished.length) {
+      const bgrid = h('div.grid', { style: { '--gcw': '64px' } });
+      for (const u of s.players[p].banished.slice().reverse()) {
+        const el = cardEl(s.cards[u].id, { size: 's', dim: true });
+        press(el, { tap: () => this.showDetail(u, true), hold: () => this.showDetail(u, true) });
+        bgrid.append(el);
+      }
+      banished = h('div', h('div.sect', `Banished (${s.players[p].banished.length})`), bgrid);
+    }
+    const closeList = this.app.modal(title, h('div', hint, list.length ? grid : h('p.muted', 'Empty.'), banished));
   }
 
   showLog() {

@@ -12,11 +12,23 @@ const KW = {
   swift: ['Swift', 'Can attack directly even if your opponent has units.'],
   ward: ['Ward', 'Cannot be targeted by your opponent\'s effects.'],
   sturdy: ['Sturdy', 'Once per turn, it is not destroyed by battle.'],
+  drain: ['Drain', 'Battle damage this unit deals is also gained as LP by its controller.'],
+  veil: ['Veil', 'Cannot be attacked while its controller has a unit without Veil.'],
 };
+// Mechanics named in card text (not keywords a unit has), explained in the detail view.
+const TERMS = [
+  [/\bFreeze|\bFrozen\b/, 'Freeze', 'A Frozen unit cannot attack or change its position until the end of its controller\'s next turn.'],
+  [/\bCharge\b/, 'Charge', 'Counters on a card. Effects add them and spend them. They are lost when the card leaves the field.'],
+  [/\b[Bb]anish/, 'Banish', 'Removed from play into the banished pile instead of the grave, so Fall effects do not happen.'],
+  [/(^|\n)Flash:/, 'Flash', 'Used from your hand when the opponent does the named thing: discard this card to use the effect.'],
+  [/\bAscend\b/, 'Ascend Summon', 'Summon this from your hand in place of a matching face-up unit you control, which goes to the grave. It needs no Normal Summon and no offerings.'],
+  [/\bBond\b/, 'Bond Summon', 'Bond units wait in your Forge. In your Main Phase, send units you control that match each listed material to the grave to summon it.'],
+];
+
 export const KEYWORDS = KW;
 
 export function typeLine(d) {
-  if (d.kind === 'unit') return `${d.mono ? 'Monolith · ' : ''}${d.kin} · ${ELEMENTS[d.el].name}`;
+  if (d.kind === 'unit') return `${d.bond ? 'Bond · ' : d.mono ? 'Monolith · ' : d.ascend ? 'Ascend · ' : ''}${d.kin} · ${ELEMENTS[d.el].name}`;
   if (d.kind === 'spell') return SUB[d.sub] || 'Spell';
   return d.sub === 'cont' ? 'Lasting Trap' : 'Trap';
 }
@@ -65,14 +77,16 @@ export function textBlock(d) {
 export function detailEl(id, extra = null) {
   const d = CARDS[id];
   const kws = (d.kw || []).map((k) => KW[k]).filter(Boolean);
+  for (const [re, n, t] of TERMS) if (re.test(d.text || '') && !(n === 'Bond Summon' && !d.bond && !/Bond Summon/.test(d.text))) kws.push([n, t]);
   return h('div.detail',
     cardEl(id, { size: 'l', ...(extra || {}) }),
     h('div.d-info',
       h('h3', d.name),
       h('div.d-type', typeLine(d), d.kind === 'unit' ? ` · Tier ${d.tier}` : '', ' · ', h('span', { style: { color: RARITY[d.rarity].color } }, RARITY[d.rarity].name)),
       d.kind === 'unit' ? h('div.d-stats', h('b.atk', `ATK ${extra && extra.atk != null ? extra.atk : d.atk}`), h('b.def', `DEF ${extra && extra.def != null ? extra.def : d.def}`)) : null,
-      d.mono ? h('p.d-note', 'Monolith: kept in your Forge, not your deck. Stack Summon it during your Main Phase by sending units you control whose Tiers add up exactly to its Tier.') : null,
-      d.kind === 'unit' && !d.mono && d.tier >= 5 ? h('p.d-note', `Needs ${d.tier >= 7 ? 2 : 1} offering${d.tier >= 7 ? 's' : ''} to summon or set.`) : null,
+      d.bond ? h('p.d-note', `Bond unit: kept in your Forge, not your deck. Bond Summon it in your Main Phase by sending ${d.bondText} you control to the grave.`) : null,
+      d.mono && !d.bond ? h('p.d-note', 'Monolith: kept in your Forge, not your deck. Stack Summon it during your Main Phase by sending units you control whose Tiers add up exactly to its Tier.') : null,
+      d.kind === 'unit' && !d.mono && d.tier >= 5 ? h('p.d-note', `Needs ${d.tier >= 7 ? 2 : 1} offering${d.tier >= 7 ? 's' : ''} to Normal Summon or set${d.ascend ? ', or Ascend Summon it instead' : ''}.`) : null,
       h('div.d-text', textBlock(d)),
       kws.length ? h('div.d-kws', kws.map(([n, t]) => h('p', h('b', n + ': '), t))) : null,
       d.flavor && d.text ? h('p.flavor', d.flavor) : null,

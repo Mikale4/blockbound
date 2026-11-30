@@ -3,51 +3,20 @@
 // `art` describes the voxel model (units) or icon (spells and traps) drawn for the card.
 import { defineCards, unitsOf, CARDS } from '../engine/core.js';
 import { stackSummon, canStack } from '../engine/rules.js';
-
-// ------------------------------------------------------------------ palettes
-const PAL = {
-  ember: { c: 0xd8432f, c2: 0x8c2a1f, c3: 0xffb259, a: 0xffe066 },
-  tide: { c: 0x2f7fd8, c2: 0x1d4f8c, c3: 0x9fe3ff, a: 0x7ffcff },
-  grove: { c: 0x4f9a3e, c2: 0x2f6a2a, c3: 0xc8e07a, a: 0xffd23c },
-  stone: { c: 0x8f958c, c2: 0x5f645e, c3: 0xc9c3b5, a: 0x7cf0ff },
-  lumen: { c: 0xe9e4d4, c2: 0xd9a03c, c3: 0xfff6e0, a: 0x8ff3ff },
-  umbra: { c: 0x5a3d8f, c2: 0x2e1f4a, c3: 0xb9a7ff, a: 0xff4fd8 },
-};
-const pal = (el, o = {}) => ({ ...PAL[el], ...o });
-
-// ------------------------------------------------------------------ effect shorthands
-const arrive = (run, o = {}) => ({ kind: 'arrive', run, ...o });
-const fall = (run, o = {}) => ({ kind: 'fall', run, ...o });
-const flip = (run, o = {}) => ({ kind: 'flip', run, ...o });
-const hit = (run, o = {}) => ({ kind: 'hit', run, ...o });
-const kill = (run, o = {}) => ({ kind: 'kill', run, ...o });
-const act = (run, o = {}) => ({ kind: 'act', run, ...o });
-const cast = (run, o = {}) => ({ kind: 'cast', run, ...o });
-const aura = (fn) => ({ kind: 'aura', aura: fn });
-const atStart = (run, o = {}) => ({ kind: 'turnStart', run, ...o });
-
-// Aura helpers: is `t` a face-up unit on the field (controlled by src's controller)?
-const unitUp = (t) => t.zone === 'unit' && t.faceUp;
-const mineUp = (src, t) => unitUp(t) && t.side === src.side;
-const isEl = (t, el) => CARDS[t.id].el === el;
-const isArch = (t, a) => CARDS[t.id].arch === a;
-const equipped = (s, t) => Object.values(s.cards).some((c) => c.attach === t.uid && c.zone === 'back' && CARDS[c.id].sub === 'equip');
-
-// Target specs
-const oppUnit = (o = {}) => ({ side: 'opp', zone: 'unit', ...o });
-const myUnit = (o = {}) => ({ side: 'me', zone: 'unit', ...o });
-const anyUnit = (o = {}) => ({ side: 'any', zone: 'unit', ...o });
-const attacker = (c) => (c.event && c.event.t === 'attack' ? c.event.uid : c.event && c.event.base && c.event.base.t === 'attack' ? c.event.base.uid : null);
+import {
+  PAL, pal, arrive, fall, flip, hit, kill, act, cast, aura, atStart, unitUp, mineUp, isEl, isArch, equipped,
+  oppUnit, myUnit, anyUnit, attacker, U, M, S, T,
+} from './cardkit.js';
+import { FROST_SET } from './set-frost.js';
+import { VOLT_SET } from './set-volt.js';
+import { AETHER_SET } from './set-aether.js';
+import { WILDS_SET } from './set-wilds.js';
+import { SUPPORT_SET } from './set-support.js';
 
 // ------------------------------------------------------------------ the cards
-const U = (id, name, el, kin, tier, atk, def, rarity, o = {}) => ({ id, name, kind: 'unit', el, kin, tier, atk, def, rarity, ...o });
-const M = (id, name, el, kin, tier, atk, def, rarity, stack, o = {}) => ({ id, name, kind: 'unit', mono: true, el, kin, tier, atk, def, rarity, stack, ...o });
-const S = (id, name, sub, rarity, o = {}) => ({ id, name, kind: 'spell', sub, rarity, ...o });
-const T = (id, name, sub, rarity, o = {}) => ({ id, name, kind: 'trap', sub, rarity, ...o });
-
 const EMBER = (d) => d.el === 'ember';
 
-export const CARD_LIST = [
+const BASE_SET = [
   // ================================================================ tokens
   U('tok_sprout', 'Sprout', 'grove', 'Plant', 1, 300, 300, 'common', {
     collectible: false, token: true, text: 'A Sprout token.', art: ['sprout', pal('grove')],
@@ -706,6 +675,8 @@ export const CARD_LIST = [
   }),
 ];
 
+// The first set, then the expansions: three new elements and nine new archetypes.
+export const CARD_LIST = [...BASE_SET, ...FROST_SET, ...VOLT_SET, ...AETHER_SET, ...WILDS_SET, ...SUPPORT_SET];
 defineCards(CARD_LIST);
 
 export const COLLECTIBLE = CARD_LIST.filter((c) => c.collectible !== false).map((c) => c.id);
@@ -716,6 +687,15 @@ export const ARCHES = {
   brick: { name: 'Brick', el: 'stone', blurb: 'Walls of DEF that stack into giant Monoliths.' },
   halo: { name: 'Halo', el: 'lumen', blurb: 'Knights who arm up with Equip Spells and strike twice.' },
   hex: { name: 'Hex', el: 'umbra', blurb: 'Fiends that come back from the grave and empty hands.' },
+  rime: { name: 'Rime', el: 'frost', blurb: 'Snow beasts that Freeze your units in place, then hunt them.' },
+  shard: { name: 'Shard', el: 'frost', blurb: 'Crystal guardians that hide behind each other and Bond into titans.' },
+  dynamo: { name: 'Dynamo', el: 'volt', blurb: 'Storm machines that build up Charge and spend it all at once.' },
+  tempest: { name: 'Tempest', el: 'volt', blurb: 'Storm birds that fly over the field and strike you directly.' },
+  nebula: { name: 'Nebula', el: 'aether', blurb: 'Star creatures that banish cards and grow stronger from the void.' },
+  mirage: { name: 'Mirage', el: 'aether', blurb: 'Illusions that strike from the hand with Flash effects.' },
+  mothkin: { name: 'Mothkin', el: 'grove', blurb: 'Insects that Ascend from grub to cocoon to mighty moth.' },
+  vesper: { name: 'Vesper', el: 'umbra', blurb: 'Creatures of the night that Drain life and spend it as power.' },
+  gear: { name: 'Gearwright', el: 'stone', blurb: 'Clockwork machines that Bond together into great engines.' },
 };
 export const ELEMENTS = {
   ember: { name: 'Ember', color: '#ff6a3d', dark: '#8c2a1f' },
@@ -724,6 +704,9 @@ export const ELEMENTS = {
   stone: { name: 'Stone', color: '#b9b4a6', dark: '#5f645e' },
   lumen: { name: 'Lumen', color: '#ffd95a', dark: '#b98a22' },
   umbra: { name: 'Umbra', color: '#b48cff', dark: '#3d2466' },
+  frost: { name: 'Frost', color: '#aef0ff', dark: '#2f6f8f' },
+  volt: { name: 'Volt', color: '#d8ff3a', dark: '#4a5a14' },
+  aether: { name: 'Aether', color: '#ff86dd', dark: '#5a1f6a' },
 };
 export const RARITY = {
   common: { name: 'Common', short: 'C', color: '#c9d3e0', craft: 30, dust: 5 },

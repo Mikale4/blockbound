@@ -18,6 +18,11 @@ const THEMES = {
   quarry: { top: [0x6b6a62, 0x5f5e57], mine: 0x9aa3a8, theirs: 0xa0826a, rim: 0x2b2a26, bg: ['#5a5850', '#141412'], deco: 'rocks', accent: 0x7cf0ff },
   temple: { top: [0xc9c3b5, 0xb9b3a5], mine: 0xd9a03c, theirs: 0x8fb8d8, rim: 0x5f645e, bg: ['#6a7aa8', '#1a1f38'], deco: 'columns', accent: 0xffe066 },
   void: { top: [0x2e1f4a, 0x261a3e], mine: 0x7a55b0, theirs: 0x9b4dff, rim: 0x120c1f, bg: ['#2a1450', '#07040f'], deco: 'graves', accent: 0xff4fd8 },
+  ice: { top: [0xbfdbe8, 0xaecfdf], mine: 0x5fa8cf, theirs: 0x8f7ab0, rim: 0x3a5a6f, bg: ['#5f8fb0', '#0f1f2f'], deco: 'icicles', accent: 0x9ff7ff },
+  storm: { top: [0x3b4252, 0x333a48], mine: 0x9fb82a, theirs: 0x6f7c99, rim: 0x15171f, bg: ['#3a4060', '#07080f'], deco: 'pylons', accent: 0xd8ff3a },
+  cosmos: { top: [0x24183f, 0x1e1436], mine: 0xb05be6, theirs: 0xff7ad9, rim: 0x0a0618, bg: ['#2a1048', '#030108'], deco: 'stars', accent: 0x9ff7ff },
+  crimson: { top: [0x3a1820, 0x30141b], mine: 0x9a2a3a, theirs: 0x5a3d8f, rim: 0x14060a, bg: ['#5a1020', '#0a0204'], deco: 'graves', accent: 0xff4f6a },
+  foundry: { top: [0x5a4a3a, 0x4e4032], mine: 0xd9a03c, theirs: 0x8f958c, rim: 0x2b2018, bg: ['#5a3a20', '#120a04'], deco: 'chimneys', accent: 0xff9838 },
 };
 
 // ------------------------------------------------------------------ tiny tweens
@@ -692,7 +697,7 @@ function shade(hex, k) {
 }
 
 export function elColor(d) {
-  return { ember: 0xff7a2c, tide: 0x5cc6ff, grove: 0x8ee66a, stone: 0xd8d2c2, lumen: 0xffe066, umbra: 0xc49cff }[d && d.el] || 0xffe066;
+  return { ember: 0xff7a2c, tide: 0x5cc6ff, grove: 0x8ee66a, stone: 0xd8d2c2, lumen: 0xffe066, umbra: 0xc49cff, frost: 0xbff4ff, volt: 0xd8ff3a, aether: 0xff86dd }[d && d.el] || 0xffe066;
 }
 
 // Decorations around the platform for each terrain.
@@ -747,6 +752,29 @@ function decoGeometry(T, w, dpt) {
       case 'graves': {
         if (k > 0.5) v.box(x, -4, z, x + 1, -1, z, 0x5f645e).set(x, 0, z, 0x5f645e);
         else v.box(x, -4, z, x, -2, z, 0x3d2466).set(x, -1, z, 0xff4fd8);
+        break;
+      }
+      case 'icicles': {
+        const h = 2 + Math.floor(k * 6);
+        v.box(x, -4, z, x + 1, h - 5, z + 1, k > 0.5 ? 0xdff4ff : 0xaecfdf).set(x, h - 4, z, 0xffffff);
+        break;
+      }
+      case 'pylons': {
+        const h = 4 + Math.floor(k * 5);
+        v.box(x, -4, z, x, h - 4, z, 0x5a6272).box(x - 1, h - 4, z, x + 1, h - 4, z, 0x5a6272);
+        if (k > 0.4) v.set(x, h - 3, z, 0xd8ff3a);
+        break;
+      }
+      case 'stars': {
+        const h = Math.floor(k * 8);
+        v.set(x, h - 2, z, k > 0.6 ? 0xffffff : k > 0.3 ? 0xff9fe8 : 0x9ff7ff);
+        if (k > 0.75) v.set(x + 1, h - 2, z, 0xffffff).set(x, h - 1, z, 0xffffff);
+        break;
+      }
+      case 'chimneys': {
+        const h = 3 + Math.floor(k * 6);
+        v.box(x, -4, z, x + 1, h - 4, z + 1, 0x6e4a28).box(x, h - 3, z, x + 1, h - 3, z + 1, 0x3b2a1e);
+        if (k > 0.5) v.set(x, h - 2, z, 0xff9838);
         break;
       }
       default: {

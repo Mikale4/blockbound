@@ -1,7 +1,7 @@
 // The duel AI. It plays every main-phase option out on a copy of the duel, then scores the
 // result; attacks and responses are judged the same way. It does not peek at face-down cards
 // (except on Hard) and it shuffles both decks in its copies so it cannot read the next draw.
-import { CARDS, defineCards, atkOf, defOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid } from './core.js';
+import { CARDS, defineCards, atkOf, defOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen } from './core.js';
 import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks } from './rules.js';
 import { runSync } from './runner.js';
 
@@ -77,7 +77,7 @@ function simulate(s, me, L, gen) {
 }
 
 // ------------------------------------------------------------------ evaluation
-const KW_VALUE = { guard: 0.35, pierce: 0.35, twin: 0.9, swift: 0.5, ward: 0.35, sturdy: 0.5 };
+const KW_VALUE = { guard: 0.35, pierce: 0.35, twin: 0.9, swift: 0.5, ward: 0.35, sturdy: 0.5, drain: 0.45, veil: 0.3 };
 
 export function unitValue(s, u) {
   const c = s.cards[u];
@@ -88,6 +88,8 @@ export function unitValue(s, u) {
   let v = 1 + Math.pow(Math.max(a, df * 0.8) / 1000, 1.5) * 1.5;
   for (const k in KW_VALUE) if (hasKw(s, u, k)) v += KW_VALUE[k];
   if (c.token) v *= 0.7;
+  if (isFrozen(s, u)) v -= 0.5;
+  v += Math.min(6, c.counters || 0) * 0.18;
   v += d.value || 0;
   return v;
 }
@@ -301,12 +303,13 @@ function cardWorth(s, u, me) {
 
 function aiChoose(s, req, me) {
   const opts = req.options.slice();
-  if (req.kind === 'stack') {
+  if (req.kind === 'stack' || req.kind === 'bond') {
     const sets = req.sets && req.sets.length ? req.sets : [opts];
     let best = null, bestCost = Infinity;
     const mono = CARDS[s.cards[req.source].id];
+    const valid = req.kind === 'bond' ? bondValid : stackValid;
     for (const set of sets) {
-      if (!stackValid(s, mono, set)) continue;
+      if (!valid(s, mono, set)) continue;
       const cost = set.reduce((n, u) => n + (onField(s, u) ? unitValue(s, u) : handValue(def(s, u)) * 1.1), 0);
       if (cost < bestCost) { bestCost = cost; best = set; }
     }

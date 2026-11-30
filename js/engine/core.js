@@ -48,6 +48,7 @@ export function newCard(s, id, owner, zone) {
   s.cards[uid] = {
     uid, id, owner, side: owner, zone, slot: -1, faceUp: false, pos: 'atk',
     mods: [], attacks: 0, turnIn: 0, setTurn: 0, posTurn: 0, used: {}, flags: {}, attach: null, moved: 0, token: false,
+    counters: 0, how: null,
   };
   return uid;
 }
@@ -71,7 +72,7 @@ export function createDuel({ players, seed = (Math.random() * 2 ** 31) | 0, firs
 }
 
 function newStats() {
-  return { summons: 0, spells: 0, traps: 0, destroyed: 0, damage: 0, stacks: 0, offerings: 0, attacks: 0 };
+  return { summons: 0, spells: 0, traps: 0, destroyed: 0, damage: 0, stacks: 0, offerings: 0, attacks: 0, bonds: 0, ascends: 0, freezes: 0, banishes: 0, flashes: 0 };
 }
 
 // ------------------------------------------------------------------ lookups
@@ -124,7 +125,7 @@ export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } 
   removeFrom(s, c);
   c.moved++;
   if (wasField && !isField(zone)) {
-    c.mods = []; c.attacks = 0; c.used = {}; c.flags = {}; c.attach = null; c.pos = 'atk';
+    c.mods = []; c.attacks = 0; c.used = {}; c.flags = {}; c.attach = null; c.pos = 'atk'; c.counters = 0; c.how = null;
     if (c.token) { delete s.cards[uid]; return false; }
   }
   // Monoliths never go to the hand or deck; they return to the forge.
@@ -200,10 +201,17 @@ export function hasKw(s, uid, kw) {
   return false;
 }
 
+// Frozen units cannot attack or change position until the end of their controller's next turn.
+export function isFrozen(s, uid) {
+  const c = s.cards[uid];
+  return !!c && c.zone === 'unit' && (c.flags.frozen || 0) >= s.turn;
+}
+
 export function restricted(s, uid, key) {
   const c = s.cards[uid];
   if (!c || c.zone !== 'unit') return false;
   if (c.flags[key] && (c.flags[key] === true || c.flags[key] === s.turn)) return true;
+  if ((key === 'noAttack' || key === 'noPos') && isFrozen(s, uid)) return true;
   for (const r of auras(s, c)) if (r[key]) return true;
   return false;
 }
@@ -229,8 +237,56 @@ export function match(s, uid, f = {}) {
   if (f.notId && d.id === f.notId) return false;
   if (f.mono != null && !!d.mono !== f.mono) return false;
   if (f.token != null && c.token !== f.token) return false;
+  if (f.frozen != null && isFrozen(s, uid) !== f.frozen) return false;
+  if (f.bond != null && !!d.bond !== f.bond) return false;
+  if (f.minCounters != null && (c.counters || 0) < f.minCounters) return false;
   if (f.fn && !f.fn(s, uid, c, d)) return false;
   return true;
+}
+
+// ------------------------------------------------------------------ bond summons
+// A Bond unit lists one requirement (a filter) per material: `bond: [{ arch: 'rime' }, { kin: 'Beast' }]`.
+// A set of units is valid if each requirement can be met by a different unit in it.
+export function bondValid(s, bondDef, set) {
+  const req = bondDef.bond;
+  if (!req || set.length !== req.length || new Set(set).size !== set.length) return false;
+  if (set.some((u) => !s.cards[u] || CARDS[s.cards[u].id].kind !== 'unit')) return false;
+  // Rules about the materials together, e.g. "with different Elements".
+  if (bondDef.bondCheck && !bondDef.bondCheck(s, set)) return false;
+  const used = new Array(set.length).fill(false);
+  const fit = (i) => {
+    if (i === req.length) return true;
+    for (let j = 0; j < set.length; j++) {
+      if (used[j] || !match(s, set[j], req[i])) continue;
+      used[j] = true;
+      if (fit(i + 1)) return true;
+      used[j] = false;
+    }
+    return false;
+  };
+  return fit(0);
+}
+
+export function bondSets(s, bondDef, pool, limit = 64) {
+  const n = bondDef.bond ? bondDef.bond.length : 0;
+  const out = [];
+  if (!n || pool.length < n) return out;
+  const pick = (start, set) => {
+    if (out.length >= limit) return;
+    if (set.length === n) { if (bondValid(s, bondDef, set)) out.push(set.slice()); return; }
+    for (let i = start; i < pool.length; i++) { set.push(pool[i]); pick(i + 1, set); set.pop(); }
+  };
+  pick(0, []);
+  return out;
+}
+
+// ------------------------------------------------------------------ ascend summons
+// A unit with `ascend: filter` can be summoned from the hand in place of a face-up unit you
+// control that matches the filter. It needs no Normal Summon and no offerings.
+export function ascendBases(s, p, uid) {
+  const d = CARDS[s.cards[uid].id];
+  if (!d.ascend) return [];
+  return unitsOf(s, p).filter((u) => u !== uid && s.cards[u].faceUp && match(s, u, d.ascend));
 }
 
 // Tier a unit contributes to a stack: some units may count as one of several tiers.

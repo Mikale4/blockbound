@@ -11,6 +11,7 @@ const geoCache = new Map();
 export const EL_COLORS = {
   ember: ['#ff8a4d', '#a3261b'], tide: ['#5cc6ff', '#1a4a9a'], grove: ['#8ee66a', '#24683a'],
   stone: ['#d8d2c2', '#5f645e'], lumen: ['#fff1a8', '#c98a1c'], umbra: ['#c49cff', '#2e1a5a'],
+  frost: ['#e4fbff', '#3f8fb0'], volt: ['#e8ff6a', '#4a5a14'], aether: ['#ffb0ea', '#4a1a6a'],
 };
 export const KIND_COLORS = {
   unit: ['#c9a46a', '#6b4a28'], mono: ['#4b5470', '#1c2030'], spell: ['#45c7c0', '#11655f'], trap: ['#e0566b', '#6e1a35'],
@@ -204,7 +205,9 @@ function pump() {
 export function withArt(id, cb, urgent = false) {
   if (artUrls.has(id)) { if (cb) cb(artUrls.get(id)); return artUrls.get(id); }
   if (cb) { if (!waiting.has(id)) waiting.set(id, []); waiting.get(id).push(cb); }
-  if (!queue.includes(id)) { if (urgent) queue.unshift(id); else queue.push(id); }
+  const at = queue.indexOf(id);
+  // Urgent requests jump the queue, even if the card was already waiting further back.
+  if (urgent) { if (at > 0) queue.splice(at, 1); if (at !== 0) queue.unshift(id); } else if (at < 0) queue.push(id);
   pump();
   return null;
 }

@@ -88,12 +88,14 @@ h1, h2, h3 { margin: 0; }
 .c-gem { width: 0.9em; height: 0.9em; flex: none; border: 0.12em solid rgba(0, 0, 0, 0.6); background: #ccc; }
 .el-ember .c-gem { background: #ff8a4d; } .el-tide .c-gem { background: #5cc6ff; } .el-grove .c-gem { background: #8ee66a; }
 .el-stone .c-gem { background: #d8d2c2; } .el-lumen .c-gem { background: #fff1a8; } .el-umbra .c-gem { background: #c49cff; }
+.el-frost .c-gem { background: #bff4ff; } .el-volt .c-gem { background: #d8ff3a; } .el-aether .c-gem { background: #ff86dd; }
 .c-tier { display: flex; justify-content: flex-end; gap: 0.12em; height: 0.75em; padding: 0 0.3em; }
 .c-tier i { width: 0.7em; height: 0.7em; background: #ffd24a; border: 0.1em solid #7a4d10; }
 .c-art { position: relative; flex: 1; min-height: 0; margin: 0 0.15em; border: 0.2em solid #12141c; border-radius: 0.2em; background: linear-gradient(#9fb3c8, #3b4a5e); overflow: hidden; }
 .el-ember .c-art { background: linear-gradient(#ff8a4d, #a3261b); } .el-tide .c-art { background: linear-gradient(#5cc6ff, #1a4a9a); }
 .el-grove .c-art { background: linear-gradient(#8ee66a, #24683a); } .el-stone .c-art { background: linear-gradient(#d8d2c2, #5f645e); }
 .el-lumen .c-art { background: linear-gradient(#fff1a8, #c98a1c); } .el-umbra .c-art { background: linear-gradient(#c49cff, #2e1a5a); }
+.el-frost .c-art { background: linear-gradient(#e4fbff, #3f8fb0); } .el-volt .c-art { background: linear-gradient(#e8ff6a, #4a5a14); } .el-aether .c-art { background: linear-gradient(#ffb0ea, #4a1a6a); }
 .k-spell .c-art { background: radial-gradient(circle at 50% 45%, #2a8a9a, #0e3a48); } .k-trap .c-art { background: radial-gradient(circle at 50% 45%, #8a2a55, #33091f); }
 .c-art img { position: absolute; left: -6%; top: -6%; width: 112%; height: 112%; object-fit: contain; }
 .c-type { font-size: 0.7em; font-weight: 600; text-align: center; color: rgba(255, 246, 224, 0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 0.3em; }
@@ -149,6 +151,8 @@ h1, h2, h3 { margin: 0; }
 .lbl { position: absolute; transform: translate(-50%, 0); font-size: 11px; font-weight: 800; background: rgba(7, 8, 22, 0.88); border: 1.5px solid #070816; border-radius: 5px; padding: 1px 4px; white-space: nowrap; display: flex; gap: 3px; }
 .lbl .a { color: var(--atk); } .lbl .d { color: var(--defc); } .lbl .off { opacity: 0.45; } .lbl .up { color: var(--green); } .lbl .down { color: var(--red); }
 .lbl.can { box-shadow: 0 0 0 2px var(--gold); }
+.lbl .fz { color: #bff4ff; } .lbl .ch { color: #d8ff3a; }
+.float.frost { color: #bff4ff; font-size: 16px; } .float.charge { color: #d8ff3a; font-size: 15px; }
 
 .hand { position: absolute; left: 0; right: 0; bottom: calc(4px + var(--safe-b)); height: var(--hand-h, 128px); display: flex; justify-content: center; align-items: flex-end; padding: 0 8px; }
 .hand .card { --cw: var(--hand-cw, 78px); margin: 0 calc(var(--hand-ov, 0px) * -1); transition: transform 0.18s, margin 0.18s; touch-action: none; cursor: pointer; }
@@ -374,6 +378,18 @@ h1, h2, h3 { margin: 0; }
 .pack .tx { flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .pack .tx b { font-size: 16px; } .pack .tx span { font-size: 12px; color: var(--muted); }
 .pack .buy { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.kits { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.kit { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; box-shadow: 0 3px 0 var(--line); text-align: center; }
+.kit img { width: 64px; height: 64px; object-fit: contain; }
+.kit b { font-size: 13px; } .kit span { font-size: 11px; color: var(--muted); }
+.kit .pill { position: absolute; top: 4px; right: 4px; font-size: 10px; padding: 1px 6px; background: var(--green); color: var(--ink); }
+.coin { position: absolute; inset: 0; z-index: 45; display: grid; place-items: center; background: rgba(5, 6, 16, 0.6); pointer-events: auto; }
+.coin .box { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px; width: min(92vw, 360px); text-align: center; }
+.coin .face { width: 96px; height: 96px; border-radius: 50%; border: 4px solid var(--line); background: radial-gradient(circle at 35% 30%, #fff1a8, #f2c14e 45%, #b98a22); display: grid; place-items: center; font-family: var(--display); font-size: 30px; color: #6b4a10; box-shadow: 0 5px 0 var(--line); }
+.coin .face.spin { animation: coinspin 0.25s linear infinite; }
+@keyframes coinspin { 50% { transform: scaleX(0.08); } }
+.coin h2 { font-family: var(--display); font-size: 18px; color: var(--gold); }
+.coin .row { display: flex; gap: 8px; width: 100%; } .coin .row .btn { flex: 1; }
 .opening { position: absolute; inset: 0; z-index: 45; background: radial-gradient(circle at 50% 40%, #2e3a7a, #070816); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: calc(16px + var(--safe-t)) 10px calc(16px + var(--safe-b)); }
 .opening .fan { display: grid; grid-template-columns: repeat(4, auto); gap: 10px; justify-content: center; }
 .opening .slot { width: var(--pcw, 76px); aspect-ratio: 5 / 7; perspective: 600px; cursor: pointer; }

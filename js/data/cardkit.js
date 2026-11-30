@@ -1,0 +1,79 @@
+// Shorthands for writing cards. Every set file builds its cards with these.
+import { CARDS } from '../engine/core.js';
+
+// ------------------------------------------------------------------ palettes
+export const PAL = {
+  ember: { c: 0xd8432f, c2: 0x8c2a1f, c3: 0xffb259, a: 0xffe066 },
+  tide: { c: 0x2f7fd8, c2: 0x1d4f8c, c3: 0x9fe3ff, a: 0x7ffcff },
+  grove: { c: 0x4f9a3e, c2: 0x2f6a2a, c3: 0xc8e07a, a: 0xffd23c },
+  stone: { c: 0x8f958c, c2: 0x5f645e, c3: 0xc9c3b5, a: 0x7cf0ff },
+  lumen: { c: 0xe9e4d4, c2: 0xd9a03c, c3: 0xfff6e0, a: 0x8ff3ff },
+  umbra: { c: 0x5a3d8f, c2: 0x2e1f4a, c3: 0xb9a7ff, a: 0xff4fd8 },
+  frost: { c: 0xcff4ff, c2: 0x5fa8cf, c3: 0xffffff, a: 0x7fe9ff },
+  volt: { c: 0xd8ff3a, c2: 0x3b4a1a, c3: 0xf6ffc0, a: 0x7cf0ff },
+  aether: { c: 0xff7ad9, c2: 0x3a1f5f, c3: 0xffd6f4, a: 0x9ff7ff },
+};
+export const pal = (el, o = {}) => ({ ...PAL[el], ...o });
+
+// ------------------------------------------------------------------ effects
+export const arrive = (run, o = {}) => ({ kind: 'arrive', run, ...o });
+export const fall = (run, o = {}) => ({ kind: 'fall', run, ...o });
+export const flip = (run, o = {}) => ({ kind: 'flip', run, ...o });
+export const hit = (run, o = {}) => ({ kind: 'hit', run, ...o });
+export const kill = (run, o = {}) => ({ kind: 'kill', run, ...o });
+export const act = (run, o = {}) => ({ kind: 'act', run, ...o });
+export const cast = (run, o = {}) => ({ kind: 'cast', run, ...o });
+export const aura = (fn) => ({ kind: 'aura', aura: fn });
+export const atStart = (run, o = {}) => ({ kind: 'turnStart', run, ...o });
+export const atEnd = (run, o = {}) => ({ kind: 'turnEnd', run, ...o });
+// Watches other cards: on 'summon' or 'fall'.
+export const watch = (on, run, o = {}) => ({ kind: 'when', on, run, ...o });
+// Flash: used from the hand in answer to the opponent (the card is discarded to use it).
+export const flash = (when, run, o = {}) => ({ kind: 'flash', when, run, ...o });
+
+// ------------------------------------------------------------------ aura helpers
+export const unitUp = (t) => t.zone === 'unit' && t.faceUp;
+export const mineUp = (src, t) => unitUp(t) && t.side === src.side;
+export const theirsUp = (src, t) => unitUp(t) && t.side !== src.side;
+export const isEl = (t, el) => CARDS[t.id].el === el;
+export const isArch = (t, a) => CARDS[t.id].arch === a;
+export const isKin = (t, k) => CARDS[t.id].kin === k;
+export const frozenNow = (s, t) => t.zone === 'unit' && (t.flags.frozen || 0) >= s.turn;
+export const equipped = (s, t) => Object.values(s.cards).some((c) => c.attach === t.uid && c.zone === 'back' && CARDS[c.id].sub === 'equip');
+// "this unit" in an aura: fn(s, src, t) runs for every card, so most self-buffs check this first.
+export const self = (src, t) => t.uid === src.uid && unitUp(t);
+// Is the unit attacking right now (optionally: directly / into a Defense Position unit / into a Frozen unit)?
+export const attacking = (s, t, how = null) => {
+  if (!s.dmgStep || s.dmgStep.a !== t.uid) return false;
+  if (how === 'direct') return s.dmgStep.t == null;
+  const d = s.dmgStep.t != null ? s.cards[s.dmgStep.t] : null;
+  if (how === 'def') return !!d && d.pos === 'def';
+  if (how === 'frozen') return !!d && frozenNow(s, d);
+  return true;
+};
+
+// ------------------------------------------------------------------ targets
+export const oppUnit = (o = {}) => ({ side: 'opp', zone: 'unit', ...o });
+export const myUnit = (o = {}) => ({ side: 'me', zone: 'unit', ...o });
+export const anyUnit = (o = {}) => ({ side: 'any', zone: 'unit', ...o });
+export const oppBack = (o = {}) => ({ side: 'opp', zone: 'back', ...o });
+export const oppField = (o = {}) => ({ side: 'opp', zone: 'field', ...o });
+export const myGrave = (filter, o = {}) => ({ side: 'me', zone: 'grave', filter, ai: 'best', ...o });
+export const attacker = (c) => (c.event && c.event.t === 'attack' ? c.event.uid : c.event && c.event.base && c.event.base.t === 'attack' ? c.event.base.uid : null);
+export const summoned = (c) => (c.event && c.event.t === 'summon' ? c.event.uid : null);
+
+// ------------------------------------------------------------------ card constructors
+export const U = (id, name, el, kin, tier, atk, def, rarity, o = {}) => ({ id, name, kind: 'unit', el, kin, tier, atk, def, rarity, ...o });
+export const M = (id, name, el, kin, tier, atk, def, rarity, stack, o = {}) => ({ id, name, kind: 'unit', mono: true, el, kin, tier, atk, def, rarity, stack, ...o });
+// Bond units live in the Forge like Monoliths. `bond` is one filter per material.
+export const B = (id, name, el, kin, tier, atk, def, rarity, bond, bondText, o = {}) => ({ id, name, kind: 'unit', mono: true, el, kin, tier, atk, def, rarity, bond, bondText, ...o });
+export const S = (id, name, sub, rarity, o = {}) => ({ id, name, kind: 'spell', sub, rarity, ...o });
+export const T = (id, name, sub, rarity, o = {}) => ({ id, name, kind: 'trap', sub, rarity, ...o });
+
+// Common effect bodies.
+export const searchFx = (f, rarityText = null) => cast(function* (c) { yield* c.search(f); }, { cond: (c) => c.deck(c.me, f).length > 0 });
+export const terrainFx = (fn) => [cast(function* () {}), aura(fn)];
+export const equipFx = (fn, target = myUnit({ filter: { faceUp: true } })) => [
+  cast(function* (c) { c.attach(c.target); }, { target }),
+  aura((s, src, t) => (src.attach === t.uid ? fn(s, src, t) : null)),
+];
