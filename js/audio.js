@@ -35,15 +35,27 @@ export function unlockAudio() {
 let files = { sfx: {}, music: {} };
 const buffers = new Map(); // sound name -> decoded variations
 
-export async function loadAudioFiles(url = 'audio/manifest.json') {
-  try {
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return;
-    const m = await res.json();
-    files = { sfx: m.sfx || {}, music: m.music || {} };
-    if (ctx) decodeAll();
-  } catch { /* no manifest: synthesised sound only */ }
+// audio/local/ holds files for this computer only (see audio/README.md), so it is only looked
+// for when the game is served from this computer. Its files win over audio/'s.
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export async function loadAudioFiles(urls = ['audio/manifest.json', ...(LOCAL_HOSTS.has(location.hostname) ? ['audio/local/manifest.json'] : [])]) {
+  const got = { sfx: {}, music: {} };
+  for (const url of [].concat(urls)) {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) continue;
+      const m = await res.json();
+      Object.assign(got.sfx, m.sfx);
+      Object.assign(got.music, m.music);
+    } catch { /* no manifest there */ }
+  }
+  files = got;
+  if (ctx) decodeAll();
+  // Music that started on the synth before the files were known switches over.
+  if (lastMusic && track && track.startsWith('synth:')) { track = null; playMusic(lastMusic); }
 }
+let lastMusic = null;
 
 function decodeAll() {
   for (const [name, list] of Object.entries(files.sfx)) {
@@ -184,6 +196,7 @@ const TRACKS = {
 // name: menu, deck, duel, advantage, disadvantage, win, lose, or null for silence.
 export function playMusic(name) {
   if (!ctx) return;
+  lastMusic = name;
   const cat = name && musicFiles(name);
   // The synth only knows two tunes; the rest map onto them.
   const synth = !name ? null : name === 'win' || name === 'lose' ? 'jingle' : name === 'menu' || name === 'deck' ? 'menu' : 'duel';

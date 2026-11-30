@@ -69,7 +69,7 @@ There is no online play: every opponent is the AI on your device.
 
 ## Rules in short
 
-- 6000 LP each. Reduce your opponent to 0, or make them draw from an empty deck.
+- 8000 LP each. Reduce your opponent to 0, or make them draw from an empty deck.
 - Turn: Draw, Main, Battle, Main 2, End. The first player skips the first draw and cannot
   attack on the first turn.
 - One Normal Summon or Set per turn. Tier 5 to 6 needs one offering, Tier 7 and above two.

@@ -4,3 +4,6 @@ node_modules/
 
 # Local sound packs that are not part of the game (large, and their own git repositories)
 sound/
+
+# Sound files for this computer only; never published (see audio/README.md)
+audio/local/

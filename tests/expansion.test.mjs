@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/data/cards.js';
-import { createDuel, place, atkOf, CARDS, newCard, bondValid, stackValid, isFrozen } from '../js/engine/core.js';
+import { createDuel, LP_START, place, atkOf, CARDS, newCard, bondValid, stackValid, isFrozen } from '../js/engine/core.js';
 import { duel, attack, doAction, mainActions, activateCard, attackOptions, canAttack } from '../js/engine/rules.js';
 import { runSync } from '../js/engine/runner.js';
 import { makeAI } from '../js/engine/ai.js';
@@ -54,8 +54,8 @@ test('Drain gains the battle damage as LP', () => {
   const s = setup();
   const bat = give(s, 0, 'vs_courtier', 'unit'); // 1600, Drain
   run(s, attack(s, 0, bat, null));
-  assert.equal(s.players[1].lp, 6000 - 1600);
-  assert.equal(s.players[0].lp, 6000 + 1600);
+  assert.equal(s.players[1].lp, LP_START - 1600);
+  assert.equal(s.players[0].lp, LP_START + 1600);
 });
 
 test('Veil units cannot be attacked while their controller has a unit without Veil', () => {
@@ -74,7 +74,7 @@ test('Flash: a card in the hand negates an attack and is discarded', () => {
   const a = give(s, 0, 'n_wyrmling', 'unit');
   const weaver = give(s, 1, 'mg_veilweaver', 'hand');
   run(s, attack(s, 0, a, null), [{ decide: 'respond', value: (req) => req.options.find((o) => o.uid === weaver) }]);
-  assert.equal(s.players[1].lp, 6000);
+  assert.equal(s.players[1].lp, LP_START);
   assert.equal(s.cards[weaver].zone, 'grave');
 });
 
@@ -155,7 +155,7 @@ test('Charge: Coilbot stores 2 and spends them for 700 damage', () => {
   assert.ok(act);
   run(s, doAction(s, 0, act));
   assert.equal(s.cards[coil].counters, 0);
-  assert.equal(s.players[1].lp, 6000 - 700);
+  assert.equal(s.players[1].lp, LP_START - 700);
   assert.ok(!mainActions(s, 0).some((a) => a.type === 'act' && a.uid === coil), 'no Charge left');
 });
 

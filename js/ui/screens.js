@@ -820,7 +820,7 @@ function deleteProfileModal(app) {
 export function rulesBody() {
   return h('div.howto',
     h('h3', 'Goal'),
-    h('p', 'Both duelists start with 6000 LP. Bring your opponent to 0 LP to win. A duelist who has to draw from an empty deck loses.'),
+    h('p', 'Both duelists start with 8000 LP. Bring your opponent to 0 LP to win. A duelist who has to draw from an empty deck loses.'),
     h('h3', 'A turn'),
     h('ul', h('li', 'Draw a card. (The first player skips this, and cannot attack on the first turn.)'), h('li', 'Main Phase: summon, set cards, activate Spells and effects.'), h('li', 'Battle Phase: each unit in Attack Position may attack once.'), h('li', 'Main Phase 2, then End. Hands over 7 cards are discarded down to 7.')),
     h('h3', 'Units'),

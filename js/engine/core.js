@@ -2,7 +2,7 @@
 // Everything in a duel state is plain JSON-like data so the AI can structuredClone it.
 
 export const CARDS = {};
-export const LP_START = 6000;
+export const LP_START = 8000;
 export const HAND_START = 5;
 export const SLOTS = 5;
 export const HAND_LIMIT = 7;

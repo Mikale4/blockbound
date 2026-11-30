@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/data/cards.js';
-import { createDuel, place, atkOf, defOf, CARDS, stackValid, newCard } from '../js/engine/core.js';
+import { createDuel, LP_START, place, atkOf, defOf, CARDS, stackValid, newCard } from '../js/engine/core.js';
 import { duel, attack, doAction, mainActions, activateCard, attackOptions } from '../js/engine/rules.js';
 import { runSync } from '../js/engine/runner.js';
 import { makeAI } from '../js/engine/ai.js';
@@ -46,7 +46,7 @@ test('attack position battles destroy the weaker unit and deal the difference', 
   run(s, attack(s, 0, a, b));
   assert.equal(s.cards[b].zone, 'grave');
   assert.equal(s.cards[a].zone, 'unit');
-  assert.equal(s.players[1].lp, 6000 - 200);
+  assert.equal(s.players[1].lp, LP_START - 200);
 });
 
 test('attacking a stronger defender hurts the attacker; pierce goes through defence', () => {
@@ -54,13 +54,13 @@ test('attacking a stronger defender hurts the attacker; pierce goes through defe
   const a = give(s, 0, 'n_squire', 'unit'); // 1700
   const d = give(s, 1, 'n_sentinel', 'unit', { pos: 'def' }); // DEF 1900
   run(s, attack(s, 0, a, d));
-  assert.equal(s.players[0].lp, 6000 - 200);
+  assert.equal(s.players[0].lp, LP_START - 200);
   assert.equal(s.cards[d].zone, 'unit');
   const p = give(s, 0, 'e_drake', 'unit'); // 1800 pierce
   const w = give(s, 1, 's_pebble', 'unit', { pos: 'def' }); // DEF 1000
   run(s, attack(s, 0, p, w));
   assert.equal(s.cards[w].zone, 'grave');
-  assert.equal(s.players[1].lp, 6000 - 800);
+  assert.equal(s.players[1].lp, LP_START - 800);
 });
 
 test('guard units must be attacked first; swift attacks directly', () => {
@@ -113,7 +113,7 @@ test('a set trap answers an attack through the chain', () => {
   const a = give(s, 0, 'n_wyrmling', 'unit');
   give(s, 1, 'n_stonewall', 'back', { faceUp: false, setTurn: 2 });
   run(s, attack(s, 0, a, null), [{ decide: 'respond', value: (req) => req.options[0] }]);
-  assert.equal(s.players[1].lp, 6000);
+  assert.equal(s.players[1].lp, LP_START);
   assert.equal(s.endBattle, s.turn);
 });
 
@@ -124,7 +124,7 @@ test('traps cannot be used the turn they are set', () => {
   let asked = false;
   runSync(attack(s, 0, a, null), s, (st, req) => { if (req.decide === 'respond') asked = true; return null; });
   assert.equal(asked, false);
-  assert.equal(s.players[1].lp, 6000 - 1900);
+  assert.equal(s.players[1].lp, LP_START - 1900);
 });
 
 test('Null Cube negates a spell', () => {

@@ -54,6 +54,18 @@ Put any number of tracks in each folder; one is picked at random and the next st
 | `disadvantage` | duels where you trail by 2000 LP or more | `duel` |
 | `win`, `lose` | the result screen, once | the `win` / `lose` sound |
 
+## For this computer only: `audio/local/`
+
+`audio/local/` takes the same `sfx/` and `music/<kind>/` layout, for sounds you may play yourself
+but may not hand out, such as music from other games. It is never published:
+
+- it is git-ignored, so it is never committed or pushed;
+- the game only looks for it when it is opened at `localhost` (`play.cmd`, `npm start`);
+- the local server only gives it to this computer, not to other devices on the network.
+
+Its files win over files of the same name in `audio/`, and it gets its own
+`audio/local/manifest.json` each time the server starts.
+
 ## Only use sounds you may use
 
 The game is published as a public website, so every file in here is handed to everyone who

@@ -8,6 +8,8 @@ import { exec } from 'node:child_process';
 import { buildAudioManifest } from './audio-manifest.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const localAudio = join(root, 'audio', 'local').toLowerCase();
+const LOOPBACK = /^(127\.|::1$|::ffff:127\.)/;
 const firstPort = Number(process.env.PORT || 8080);
 const open = process.argv.includes('--open');
 const types = {
@@ -38,6 +40,8 @@ function listen(port, triesLeft = 10) {
       if (path.endsWith('/')) path += 'index.html';
       const file = join(root, normalize(path).replace(/^([/\\])+/, ''));
       if (!file.startsWith(root)) throw new Error('outside root');
+      // audio/local/ is for this computer only: other devices on the network get a 404.
+      if (file.toLowerCase().startsWith(localAudio) && !LOOPBACK.test(req.socket.remoteAddress || '')) throw new Error('local only');
       const body = await readFile(file);
       res.writeHead(200, { 'content-type': types[extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
       res.end(body);
