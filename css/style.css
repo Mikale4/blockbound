@@ -146,6 +146,12 @@ h1, h2, h3 { margin: 0; }
 .phases i { font-style: normal; font-family: var(--display); font-size: 10px; width: 30px; text-align: center; padding: 4px 0; border-radius: 4px; background: rgba(13, 15, 36, 0.8); color: #5a6390; border: 2px solid transparent; }
 .phases i.on { color: var(--ink); background: var(--gold); border-color: var(--line); }
 .phases.theirs i.on { background: var(--red); color: var(--text); }
+/* The Terrain in play, above the phase strip. */
+.terrainchip { position: absolute; left: calc(8px + var(--safe-l)); bottom: calc(var(--hand-h, 128px) + 92px + var(--safe-b)); display: flex; align-items: center; gap: 6px; max-width: 58vw; padding: 4px 9px 4px 6px; font-size: 11px; color: var(--text); background: rgba(13, 15, 36, 0.86); border: 2px solid var(--line); border-radius: 6px; box-shadow: 0 2px 0 var(--line); z-index: 3; }
+.terrainchip i { width: 10px; height: 10px; flex: none; border-radius: 2px; background: var(--cyan, #5ce1ff); box-shadow: 0 0 0 2px var(--line); }
+.terrainchip.theirs i { background: var(--red); }
+.terrainchip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.terrainchip.glow { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 2px 0 var(--line); }
 
 .labels { position: absolute; inset: 0; pointer-events: none; }
 .lbl { position: absolute; transform: translate(-50%, 0); font-size: 11px; font-weight: 800; background: rgba(7, 8, 22, 0.88); border: 1.5px solid #070816; border-radius: 5px; padding: 1px 4px; white-space: nowrap; display: flex; gap: 3px; }
@@ -460,6 +466,7 @@ h1, h2, h3 { margin: 0; }
 #duel.land .opp-hand { top: calc(8px + var(--safe-t)); left: auto; right: calc(12px + var(--safe-r)); transform: none; }
 #duel.land .topbtns { top: calc(40px + var(--safe-t)); }
 #duel.land .phases { left: auto; right: calc(8px + var(--safe-r)); bottom: auto; top: calc(84px + var(--safe-t)); }
+#duel.land .terrainchip { left: auto; right: calc(8px + var(--safe-r)); bottom: auto; top: calc(116px + var(--safe-t)); max-width: 220px; }
 #duel.land .actbar { bottom: calc(var(--hand-h, 128px) + 8px + var(--safe-b)); }
 #duel.land .ask { left: auto; right: calc(8px + var(--safe-r)); transform: none; width: min(44vw, 400px); }
 #duel.land .ask.top { top: calc(8px + var(--safe-t)); }

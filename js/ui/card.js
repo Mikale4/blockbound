@@ -23,6 +23,15 @@ const TERMS = [
   [/(^|\n)Flash:/, 'Flash', 'Used from your hand when the opponent does the named thing: discard this card to use the effect.'],
   [/\bAscend\b/, 'Ascend Summon', 'Summon this from your hand in place of a matching face-up unit you control, which goes to the grave. It needs no Normal Summon and no offerings.'],
   [/\bBond\b/, 'Bond Summon', 'Bond units wait in your Forge. In your Main Phase, send units you control that match each listed material to the grave to summon it.'],
+  [/(^|\n)Echo:/, 'Echo', 'An effect used from your grave during your Main Phase. Open your Grave to use it.'],
+  [/(^|\n)Beyond:/, 'Beyond', 'An effect used while this card is banished, during your Main Phase. Open your Grave (banished cards are listed there) to use it.'],
+  [/(^|\n)Ambush:/, 'Ambush', 'Used from your hand when the opponent does the named thing. Unlike Flash, the card is not discarded: it usually summons itself.'],
+  [/(^|\n)Hand Act:/, 'Hand Act', 'An effect used from your hand during your Main Phase. It does not use your Normal Summon.'],
+  [/\bPhase out\b/i, 'Phase out', 'The unit is banished, then returns to its controller\'s field at the end of the turn (its Arrive effects happen again).'],
+  [/\bby name\b/, 'Once per turn by name', 'Counts every copy of the card you have: only one of them can use that effect each turn.'],
+  [/\bOnce per duel\b/i, 'Once per duel', 'Only one use of that effect in the whole duel, for all copies of the card.'],
+  [/\beffects are negated\b/, 'Negated', 'While it stays on the field, the unit\'s effects do nothing (Fall effects still happen once it leaves).'],
+  [/\bsummoned from the (deck|grave|banished zone|hand)|came from the hand/, 'Summoned from', 'Units remember where they were summoned from (a Normal Summon comes from the hand) until they leave the field.'],
 ];
 
 export const KEYWORDS = KW;

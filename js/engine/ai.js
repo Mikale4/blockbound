@@ -133,6 +133,18 @@ function sideValue(s, p) {
   if (s.terrain != null && s.cards[s.terrain].side === p) v += 1.0;
   if (P.deck.length < 5) v -= (5 - P.deck.length) * 1.2;
   v += P.grave.length * 0.03;
+  // Units phased out until the end of the turn are as good as on the field.
+  for (const r of s.returns || []) {
+    const c = s.cards[r.uid];
+    if (r.side !== p || !c || c.zone !== 'banished' || c.moved !== r.moved) continue;
+    const d = CARDS[c.id];
+    v += 0.9 * (1 + Math.pow(Math.max(d.atk, d.def * 0.8) / 1000, 1.5) * 1.5 + (d.value || 0));
+  }
+  // Cards that still work from the grave (Echo) or while banished (Beyond).
+  let later = 0;
+  for (const u of P.grave) if (CARDS[s.cards[u].id].fx.some((e) => e.kind === 'echo')) later++;
+  for (const u of P.banished) if (CARDS[s.cards[u].id].fx.some((e) => e.kind === 'beyond')) later++;
+  v += Math.min(4, later) * 0.35;
   return v;
 }
 

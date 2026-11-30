@@ -39,7 +39,7 @@ function emptyPlayer(name, extra = {}) {
   return {
     name, lp: LP_START, deck: [], hand: [], grave: [], banished: [], forge: [],
     units: Array(SLOTS).fill(null), back: Array(SLOTS).fill(null),
-    normalUsed: false, ...extra,
+    normalUsed: false, duelUsed: {}, ...extra,
   };
 }
 
@@ -57,7 +57,7 @@ export function newCard(s, id, owner, zone) {
 export function createDuel({ players, seed = (Math.random() * 2 ** 31) | 0, first = null }) {
   const s = {
     seed: seed | 0, turn: 1, active: 0, phase: 'start', players: [], cards: {}, nextUid: 1,
-    chain: [], battle: null, terrain: null, winner: null, log: [], stats: [newStats(), newStats()],
+    chain: [], battle: null, terrain: null, winner: null, log: [], returns: [], stats: [newStats(), newStats()],
   };
   players.forEach((p, i) => {
     const { main = [], forge = [], name = `Player ${i + 1}`, ...extra } = p;
@@ -72,7 +72,7 @@ export function createDuel({ players, seed = (Math.random() * 2 ** 31) | 0, firs
 }
 
 function newStats() {
-  return { summons: 0, spells: 0, traps: 0, destroyed: 0, damage: 0, stacks: 0, offerings: 0, attacks: 0, bonds: 0, ascends: 0, freezes: 0, banishes: 0, flashes: 0 };
+  return { summons: 0, spells: 0, traps: 0, destroyed: 0, damage: 0, stacks: 0, offerings: 0, attacks: 0, bonds: 0, ascends: 0, freezes: 0, banishes: 0, flashes: 0, fromDeck: 0, fromGrave: 0, fromBanished: 0, fromHand: 0 };
 }
 
 // ------------------------------------------------------------------ lookups
@@ -162,7 +162,7 @@ function auras(s, target) {
   const out = [];
   for (const u of fieldCards(s)) {
     const src = s.cards[u];
-    if (!src.faceUp) continue;
+    if (!src.faceUp || src.flags.mute) continue;
     const d = CARDS[src.id];
     for (const e of d.fx) {
       if (e.kind !== 'aura') continue;
@@ -216,6 +216,22 @@ export function restricted(s, uid, key) {
   return false;
 }
 
+// Rules that face-up field cards impose on the whole duel, written as properties of the card:
+//   lock(s, src, { p, uid, from })  true stops player p summoning (uid may be null for tokens)
+//   graveSeal                       cards in graves cannot be banished, summoned or used (Echo)
+//   exile                           units leaving the field for the grave are banished instead
+export function ruleActive(s, key, ...args) {
+  for (const u of fieldCards(s)) {
+    const src = s.cards[u];
+    if (!src || !src.faceUp || src.flags.mute) continue;
+    const r = CARDS[src.id][key];
+    if (!r) continue;
+    if (typeof r !== 'function' || r(s, src, ...args)) return true;
+  }
+  return false;
+}
+export const summonLocked = (s, p, uid, from, id = uid != null && s.cards[uid] ? s.cards[uid].id : null) => ruleActive(s, 'lock', { p, uid, from, id });
+
 // Filters used by card scripts: { kind, el, kin, arch, maxTier, minTier, faceUp, pos, not, mono, token, fn }
 export function match(s, uid, f = {}) {
   const c = s.cards[uid];
@@ -240,6 +256,8 @@ export function match(s, uid, f = {}) {
   if (f.frozen != null && isFrozen(s, uid) !== f.frozen) return false;
   if (f.bond != null && !!d.bond !== f.bond) return false;
   if (f.minCounters != null && (c.counters || 0) < f.minCounters) return false;
+  if (f.from && c.flags.from !== f.from) return false;
+  if (f.maxDef != null && (d.kind !== 'unit' || defOf(s, uid) > f.maxDef)) return false;
   if (f.fn && !f.fn(s, uid, c, d)) return false;
   return true;
 }

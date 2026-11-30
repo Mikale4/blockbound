@@ -23,6 +23,9 @@ const THEMES = {
   cosmos: { top: [0x24183f, 0x1e1436], mine: 0xb05be6, theirs: 0xff7ad9, rim: 0x0a0618, bg: ['#2a1048', '#030108'], deco: 'stars', accent: 0x9ff7ff },
   crimson: { top: [0x3a1820, 0x30141b], mine: 0x9a2a3a, theirs: 0x5a3d8f, rim: 0x14060a, bg: ['#5a1020', '#0a0204'], deco: 'graves', accent: 0xff4f6a },
   foundry: { top: [0x5a4a3a, 0x4e4032], mine: 0xd9a03c, theirs: 0x8f958c, rim: 0x2b2018, bg: ['#5a3a20', '#120a04'], deco: 'chimneys', accent: 0xff9838 },
+  harbor: { top: [0x7a5a3a, 0x6a4e32], mine: 0x2f7fd8, theirs: 0xd8432f, rim: 0x2b2018, bg: ['#1d4f8c', '#06101f'], deco: 'masts', accent: 0x9fe3ff },
+  arena: { top: [0xc9a46a, 0xb8955e], mine: 0x2f5fa8, theirs: 0xa83f4f, rim: 0x6e4a28, bg: ['#8a6a45', '#1a1208'], deco: 'flags', accent: 0xffe066 },
+  library: { top: [0x4a2f5a, 0x40284e], mine: 0x6a3f9a, theirs: 0x2f5fa8, rim: 0x1a1020, bg: ['#3a2050', '#08040c'], deco: 'shelves', accent: 0xffe066 },
 };
 
 // ------------------------------------------------------------------ tiny tweens
@@ -775,6 +778,27 @@ function decoGeometry(T, w, dpt) {
         const h = 3 + Math.floor(k * 6);
         v.box(x, -4, z, x + 1, h - 4, z + 1, 0x6e4a28).box(x, h - 3, z, x + 1, h - 3, z + 1, 0x3b2a1e);
         if (k > 0.5) v.set(x, h - 2, z, 0xff9838);
+        break;
+      }
+      case 'masts': {
+        // Dock posts, and now and then a mast with a furled sail.
+        const h = k > 0.75 ? 9 + Math.floor(k * 4) : 1 + Math.floor(k * 3);
+        v.box(x, -4, z, x, h - 4, z, 0x6e4a28);
+        if (h > 6) v.box(x - 2, h - 7, z, x + 2, h - 7, z, 0x8a5a34).box(x - 1, h - 9, z, x + 1, h - 8, z, 0xf2e6c8);
+        else v.set(x, h - 3, z, 0x9aa3b5);
+        break;
+      }
+      case 'flags': {
+        const h = 3 + Math.floor(k * 5);
+        v.box(x, -4, z, x + 1, h - 4, z + 1, 0xc9a46a).box(x, h - 3, z, x + 1, h - 3, z + 1, 0xe8dcc0);
+        if (k > 0.4) v.box(x, h - 2, z, x, h + 1, z, 0x6e4a28).box(x + 1, h, z, x + 2, h + 1, z, k > 0.7 ? 0xd8432f : 0x2f7fd8);
+        break;
+      }
+      case 'shelves': {
+        const h = 3 + Math.floor(k * 5);
+        v.box(x, -4, z, x + 1, h - 4, z + 1, 0x3b2a1e);
+        for (let y = -3; y < h - 4; y += 2) v.set(x, y, z, [0xd8432f, 0x2f7fd8, 0x5fa03e, 0xffe066][(y + 8) % 4]);
+        if (k > 0.8) v.set(x, h - 3, z, 0xffe066);
         break;
       }
       default: {

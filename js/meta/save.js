@@ -209,7 +209,7 @@ export function recordDuel(save, s, won) {
   save.stats.damage += st.damage;
   bump(save, 'duels', 1);
   if (won) bump(save, 'wins', 1);
-  for (const k of ['summons', 'destroyed', 'traps', 'spells', 'stacks', 'damage', 'offerings', 'bonds', 'ascends', 'freezes', 'banishes', 'flashes']) bump(save, k, st[k] || 0);
+  for (const k of ['summons', 'destroyed', 'traps', 'spells', 'stacks', 'damage', 'offerings', 'bonds', 'ascends', 'freezes', 'banishes', 'flashes', 'fromDeck', 'fromGrave', 'fromBanished', 'fromHand']) bump(save, k, st[k] || 0);
   save.xp += won ? 40 : 15;
 }
 

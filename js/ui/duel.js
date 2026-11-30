@@ -108,7 +108,11 @@ export class DuelScreen {
     U.thinking = h('div.thinking', 'Opponent is thinking');
     U.thinking.hidden = true;
     U.layer = h('div');
-    r.append(U.labels, U.phases, U.oppBar, U.oppHand, U.meBar, U.hand, U.actbar, U.topbtns, U.hint, U.thinking, U.layer);
+    // The Terrain in play: tap to read it or use its effects.
+    U.terrainName = h('span', '');
+    U.terrain = h('button.terrainchip', { onclick: () => this.showTerrain(), 'aria-label': 'Terrain in play' }, h('i'), U.terrainName);
+    U.terrain.hidden = true;
+    r.append(U.labels, U.phases, U.terrain, U.oppBar, U.oppHand, U.meBar, U.hand, U.actbar, U.topbtns, U.hint, U.thinking, U.layer);
     U.oppWho.nm.textContent = this.cfg.opp.name;
     U.meWho.nm.textContent = this.cfg.me.name;
     const setAva = (w, id) => { if (!id) return; withArt(id, (url) => { $('img', w.ava).src = url; }, true); };
@@ -183,7 +187,24 @@ export class DuelScreen {
     this.updateMood(s);
     for (const i of U.phases.children) i.classList.toggle('on', i.dataset.p === s.phase);
     U.phases.classList.toggle('theirs', s.active === 1);
+    const t = s.terrain != null ? s.cards[s.terrain] : null;
+    U.terrain.hidden = !t;
+    if (t) {
+      U.terrainName.textContent = `${CARDS[t.id].name}${t.counters ? ` ⚡${t.counters}` : ''}`;
+      U.terrain.classList.toggle('theirs', t.side === 1);
+    }
     this.renderHand(s);
+  }
+
+  showTerrain() {
+    const s = this.s;
+    if (s.terrain == null) return;
+    const uid = s.terrain;
+    const req = this.req;
+    const acts = req && req.decide === 'main' ? req.actions.filter((a) => a.type === 'act' && a.uid === uid) : [];
+    const owner = s.cards[uid].side === 0 ? 'Your Terrain' : 'Opponent\'s Terrain';
+    const close = this.app.modal(CARDS[s.cards[uid].id].name, h('div', h('p.muted', { style: { margin: '0 0 8px' } }, owner), detailEl(s.cards[uid].id)),
+      acts.map((a) => h('button.btn', { onclick: () => { close(); this.resolve(a); } }, 'Use effect')));
   }
 
   // Music follows the duel: "advantage" when you lead by 2000 LP or more, "disadvantage" when
@@ -536,6 +557,8 @@ export class DuelScreen {
     this.board.highlight([]);
     if (!this.ui) return;
     this.ui.meForge.el.classList.remove('glow');
+    this.ui.meGrave.el.classList.remove('glow');
+    this.ui.terrain.classList.remove('glow');
     for (const el of [...this.ui.layer.querySelectorAll('.sheet, .ask')]) el.remove();
     this.ui.actbar.hidden = true;
     this.ui.hint.hidden = true;
@@ -572,8 +595,12 @@ export class DuelScreen {
     this.board.highlight(this.zonesOf(field.map((a) => a.uid), 0x6fe08a));
     const stackable = req.actions.some((a) => a.type === 'stack' || a.type === 'bond');
     this.ui.meForge.el.classList.toggle('glow', stackable);
+    // Echo (from the grave) and Beyond (while banished) effects are used from the Grave viewer.
+    const fromPile = req.actions.some((a) => a.type === 'act' && s.cards[a.uid] && (s.cards[a.uid].zone === 'grave' || s.cards[a.uid].zone === 'banished'));
+    this.ui.meGrave.el.classList.toggle('glow', fromPile);
+    this.ui.terrain.classList.toggle('glow', req.actions.some((a) => a.type === 'act' && a.uid === s.terrain));
     const playable = req.actions.some((a) => a.uid != null && s.cards[a.uid] && s.cards[a.uid].zone === 'hand');
-    this.hint(playable ? 'Tap a glowing card to play it' : stackable ? 'Tap Forge to summon from it' : '');
+    this.hint(playable ? 'Tap a glowing card to play it' : stackable ? 'Tap Forge to summon from it' : fromPile ? 'Tap Grave to use an Echo or Beyond effect' : '');
   }
 
   setupBattle(s, req) {
@@ -861,14 +888,23 @@ export class DuelScreen {
     const list = s.players[p][zone].slice().reverse();
     const grid = h('div.grid', { style: { '--gcw': '76px' } });
     const req = this.req;
+    // Echo and Beyond effects you can use right now.
+    const pileActs = p === 0 && zone === 'grave' && req && req.decide === 'main' ? req.actions.filter((a) => a.type === 'act' && s.cards[a.uid] && ['grave', 'banished'].includes(s.cards[a.uid].zone)) : [];
+    const useEffect = (u, act, label) => {
+      const close = this.app.modal(CARDS[s.cards[u].id].name, detailEl(s.cards[u].id), [
+        h('button.btn', { onclick: () => { close(); closeList(); this.resolve(act); } }, label),
+      ], { stack: true });
+    };
     for (const u of list) {
       const el = cardEl(s.cards[u].id, { size: 's' });
       const act = p === 0 && zone === 'forge' && req && req.decide === 'main' ? req.actions.find((a) => (a.type === 'stack' || a.type === 'bond') && a.uid === u) : null;
+      const echoAct = pileActs.find((a) => a.uid === u);
       const can = !!act;
-      if (can) el.classList.add('on');
+      if (can || echoAct) el.classList.add('on');
       press(el, {
         tap: () => {
-          if (can) {
+          if (echoAct) useEffect(u, echoAct, 'Use Echo');
+          else if (can) {
             const close = this.app.modal(CARDS[s.cards[u].id].name, detailEl(s.cards[u].id), [
               h('button.btn', { onclick: () => { close(); closeList(); this.resolve(act); } }, act.type === 'bond' ? 'Bond Summon' : 'Stack Summon'),
             ], { stack: true });
@@ -879,14 +915,17 @@ export class DuelScreen {
       grid.append(el);
     }
     const title = `${p === 0 ? 'Your' : 'Opponent\'s'} ${zone === 'grave' ? 'Grave' : 'Forge'} (${list.length})`;
-    const hint = p === 0 && zone === 'forge' ? h('p.muted', { style: { margin: '0 0 8px', fontSize: '12px' } }, 'Monoliths are Stack Summoned with units whose Tiers add up exactly to their Tier. Bond units need the exact materials they list. Glowing ones can be summoned now.') : null;
+    const hint = p === 0 && zone === 'forge' ? h('p.muted', { style: { margin: '0 0 8px', fontSize: '12px' } }, 'Monoliths are Stack Summoned with units whose Tiers add up exactly to their Tier. Bond units need the exact materials they list. Glowing ones can be summoned now.')
+      : p === 0 && zone === 'grave' && pileActs.length ? h('p.muted', { style: { margin: '0 0 8px', fontSize: '12px' } }, 'Glowing cards have an Echo or Beyond effect you can use now. Tap one to use it.') : null;
     // Banished cards are shown with the grave.
     let banished = null;
     if (zone === 'grave' && s.players[p].banished.length) {
       const bgrid = h('div.grid', { style: { '--gcw': '64px' } });
       for (const u of s.players[p].banished.slice().reverse()) {
-        const el = cardEl(s.cards[u].id, { size: 's', dim: true });
-        press(el, { tap: () => this.showDetail(u, true), hold: () => this.showDetail(u, true) });
+        const act = pileActs.find((a) => a.uid === u);
+        const el = cardEl(s.cards[u].id, { size: 's', dim: !act });
+        if (act) el.classList.add('on');
+        press(el, { tap: () => (act ? useEffect(u, act, 'Use Beyond') : this.showDetail(u, true)), hold: () => this.showDetail(u, true) });
         bgrid.append(el);
       }
       banished = h('div', h('div.sect', `Banished (${s.players[p].banished.length})`), bgrid);

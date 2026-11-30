@@ -12,6 +12,9 @@ import { VOLT_SET } from './set-volt.js';
 import { AETHER_SET } from './set-aether.js';
 import { WILDS_SET } from './set-wilds.js';
 import { SUPPORT_SET } from './set-support.js';
+import { RALLY_SET } from './set-rally.js';
+import { RELIC_SET } from './set-relic.js';
+import { FIELDS_SET } from './set-fields.js';
 
 // ------------------------------------------------------------------ the cards
 const EMBER = (d) => d.el === 'ember';
@@ -676,7 +679,7 @@ const BASE_SET = [
 ];
 
 // The first set, then the expansions: three new elements and nine new archetypes.
-export const CARD_LIST = [...BASE_SET, ...FROST_SET, ...VOLT_SET, ...AETHER_SET, ...WILDS_SET, ...SUPPORT_SET];
+export const CARD_LIST = [...BASE_SET, ...FROST_SET, ...VOLT_SET, ...AETHER_SET, ...WILDS_SET, ...SUPPORT_SET, ...RALLY_SET, ...RELIC_SET, ...FIELDS_SET];
 defineCards(CARD_LIST);
 
 export const COLLECTIBLE = CARD_LIST.filter((c) => c.collectible !== false).map((c) => c.id);
@@ -696,6 +699,10 @@ export const ARCHES = {
   mothkin: { name: 'Mothkin', el: 'grove', blurb: 'Insects that Ascend from grub to cocoon to mighty moth.' },
   vesper: { name: 'Vesper', el: 'umbra', blurb: 'Creatures of the night that Drain life and spend it as power.' },
   gear: { name: 'Gearwright', el: 'stone', blurb: 'Clockwork machines that Bond together into great engines.' },
+  warband: { name: 'Warband', el: 'ember', blurb: 'A goblin war party that calls its members straight out of the deck.' },
+  corsair: { name: 'Corsair', el: 'tide', blurb: 'A pirate crew that boards from the hand: mid-attack, on summons and when discarded.' },
+  relic: { name: 'Reliquary', el: 'lumen', blurb: 'Saints and relic-keepers who rise from the grave again and again.' },
+  blink: { name: 'Blink', el: 'volt', blurb: 'Teleporting machines that vanish, phase out and come back.' },
 };
 export const ELEMENTS = {
   ember: { name: 'Ember', color: '#ff6a3d', dark: '#8c2a1f' },

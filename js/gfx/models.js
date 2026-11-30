@@ -139,6 +139,7 @@ function beast(o) {
   if (o.shadow) v.set(-hw + 1, hy + 2, hz + 5, a).set(hw - 2, hy + 2, hz + 5, a);
   if (o.ears === 'point') v.boxS(hw - 2, hy + 4, hz + 1, hw - 1, hy + 5, hz + 2, c).setS(hw - 1, hy + 6, hz + 1, c2);
   if (o.ears === 'round') v.boxS(hw - 1, hy + 4, hz + 1, hw - 1, hy + 4, hz + 2, c2);
+  if (o.ears === 'long') v.boxS(hw - 2, hy + 4, hz + 1, hw - 2, hy + 9, hz + 2, c).boxS(hw - 2, hy + 5, hz + 2, hw - 2, hy + 8, hz + 2, o.a || c2);
   if (o.tusks) v.setS(2, hy, hz + 6, BONE).setS(2, hy + 1, hz + 6, BONE).setS(2, hy + 2, hz + 6, BONE);
   if (o.horns) v.boxS(hw - 1, hy + 3, hz + 1, hw, hy + 3, hz + 1, BONE).setS(hw + 1, hy + 4, hz + 1, BONE).setS(hw + 1, hy + 5, hz, BONE);
   if (o.moss) {
@@ -158,6 +159,7 @@ function beast(o) {
   const tail = new Vox();
   if (o.tail === 'bushy') { line(tail, 0, 0, 0, 0, 2, -4, c, 1.3); tail.blob(0, 3, -5, 1.4, 1.4, 1.4, c3); }
   else if (o.tail === 'thin') { line(tail, 0, 0, 0, 0, 1, -4, c2, 0.5); tail.set(0, 2, -5, c2); }
+  else if (o.tail === 'puff') tail.blob(0, 1, -1, 1.5, 1.5, 1.5, o.c3 || WHITE);
   else tail.box(-1, 0, -1, 0, 1, 0, c);
   const parts = [{ vox: v, at: [0, 0, 0] }, { vox: tail, at: [0, Math.round(by + 1), -Math.round(bl)], anim: 'tail' }];
   if (o.wings) {
@@ -204,6 +206,9 @@ function knight(o) {
     head.box(-2, hy + 2, 3, -2, hy + 3, 3, INK).box(1, hy + 2, 3, 1, hy + 3, 3, INK);
     if (o.hair) { head.box(-3, hy + 5, -3, 2, hy + 6, 2, o.hair).box(-3, hy + 1, -3, 2, hy + 5, -3, o.hair).boxS(3, hy + 3, -3, 3, hy + 5, 0, o.hair); }
     if (o.head === 'mask') head.box(-3, hy + 2, 3, 2, hy + 3, 3, a).set(-2, hy + 2, 3, INK).set(1, hy + 2, 3, INK).box(-3, hy + 4, 3, 2, hy + 4, 3, o.c2);
+    // Goblin ears and a pirate's eye patch.
+    if (o.ears) head.boxS(3, hy + 2, -1, 4, hy + 3, 0, skin).setS(5, hy + 4, -1, skin);
+    if (o.patch) head.box(-3, hy + 2, 3, -2, hy + 3, 3, INK).box(-3, hy + 4, -3, 2, hy + 4, 3, INK);
   }
   const helm = o.helm || 'none';
   if (helm === 'visor' || helm === 'plume' || helm === 'horns' || helm === 'crown') {
@@ -224,6 +229,12 @@ function knight(o) {
       const t = (i / 12) * Math.PI * 2;
       head.set(Math.round(Math.cos(t) * 6) - 1, hy + 5 + Math.round(Math.sin(t) * 6), -4, i % 2 ? GOLD : a);
     }
+  }
+  if (helm === 'bandana') { head.box(-3, hy + 5, -3, 2, hy + 6, 2, o.cape || a).box(-1, hy + 4, -4, 0, hy + 5, -5, o.cape || a); }
+  if (helm === 'tricorn') {
+    head.box(-5, hy + 6, -4, 4, hy + 6, 3, INK).box(-3, hy + 7, -3, 2, hy + 9, 2, INK).box(-3, hy + 7, -3, 2, hy + 7, 2, a);
+    head.box(-6, hy + 7, -1, -5, hy + 7, 1, INK).box(4, hy + 7, -1, 5, hy + 7, 1, INK).box(-1, hy + 7, 4, 0, hy + 7, 4, INK);
+    head.set(-1, hy + 9, 3, WHITE).set(0, hy + 8, 3, WHITE);
   }
   if (helm === 'hood') { head.box(-4, hy + 2, -4, 3, hy + 6, 2, o.c2).box(-4, hy + 6, -4, 3, hy + 6, 3, o.c2); head.box(-4, hy, -4, -4, hy + 5, 1, o.c2).box(3, hy, -4, 3, hy + 5, 1, o.c2); }
   if (helm === 'halo') {
@@ -251,6 +262,12 @@ function knight(o) {
     armR.box(-2, -11, 2, -2, -1, 2, WHITE);
   }
   if (o.shield) { armL.box(2, -8, -2, 2, -2, 3, c2).box(2, -7, -1, 2, -3, 2, c).set(2, -5, 0, a).set(2, -5, 1, a); }
+  // A war drum on the belly, and a banner on a pole held in the left hand.
+  if (o.drum) { body.blob(-0.5, 6.5, 3.5, 2.6, 2, 1.6, 0xc9a46a); body.box(-3, 8, 3, 2, 8, 4, 0x8c2a1f).box(-3, 5, 3, 2, 5, 4, 0x8c2a1f); }
+  if (o.banner) {
+    armL.box(1, -6, -1, 1, 12, -1, 0x6e4a28);
+    armL.box(2, 6, -1, 2, 11, 4, o.banner).box(2, 6, 4, 2, 9, 5, o.banner).set(2, 9, 1, a).set(2, 8, 2, a);
+  }
   const parts = [
     { vox: body, at: [0, 0, 0] },
     { vox: head, at: [0, 11, 0], anim: 'head' },
@@ -294,6 +311,9 @@ function mage(o) {
     head.set(-1, 6, 3, c2).set(0, 6, 3, c2);
   } else if (hat === 'top') {
     head.box(-4, 5, -4, 3, 5, 3, c2).box(-3, 6, -3, 2, 10, 2, c2).box(-3, 7, -3, 2, 7, 2, a);
+  } else if (hat === 'mitre') {
+    head.box(-3, 5, -3, 2, 8, 2, c3 === WHITE ? c : WHITE).box(-2, 9, -2, 1, 10, 1, c3 === WHITE ? c : WHITE).box(-1, 11, -1, 0, 11, 0, GOLD);
+    head.box(-1, 5, 3, 0, 9, 3, GOLD).box(-2, 7, 3, 1, 7, 3, GOLD);
   } else if (hat === 'crown') {
     head.box(-3, 5, -3, 2, 5, 2, GOLD);
     for (const [x, z] of [[-3, -3], [2, -3], [-3, 2], [2, 2], [-1, 2], [0, 2]]) head.set(x, 6, z, GOLD);

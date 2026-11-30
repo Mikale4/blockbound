@@ -20,9 +20,13 @@
   import { CARD_LIST } from '../js/data/cards.js';
   import { withArt, drawCardFace } from '../js/gfx/art.js';
   const g = document.getElementById('g');
-  const faces = new URLSearchParams(location.search).has('faces');
-  let left = CARD_LIST.length;
-  for (const c of CARD_LIST) {
+  const q = new URLSearchParams(location.search);
+  const faces = q.has('faces');
+  // ?only=wb_,cs_ shows just the cards whose ids start with those prefixes.
+  const only = q.get('only') ? q.get('only').split(',') : null;
+  const list = only ? CARD_LIST.filter((c) => only.some((p) => c.id.startsWith(p))) : CARD_LIST;
+  let left = list.length;
+  for (const c of list) {
     const f = document.createElement('figure');
     if (faces) {
       const cv = document.createElement('canvas'); cv.width = 256; cv.height = 358; cv.className = 'face';

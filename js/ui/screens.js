@@ -837,6 +837,18 @@ export function rulesBody() {
     h('p', 'Some units say "Ascend: from a face-up ... unit". Summon one from your hand in place of a matching unit you control, which goes to the grave. It does not use your Normal Summon and needs no offerings, so you can Ascend and still Normal Summon in the same turn.'),
     h('h3', 'Flash'),
     h('p', 'Cards with a Flash effect can be used from your hand when your opponent does the named thing, like summoning a unit or declaring an attack. Discard the card to use the effect. You are asked when it is possible.'),
+    h('h3', 'Summoning from anywhere'),
+    h('p', 'Besides the Normal Summon, effects can Summon units straight from your deck, hand, grave or banished pile. These do not use your Normal Summon, and a unit remembers where it came from while it stays on the field (some cards care).'),
+    h('ul',
+      h('li', h('b', 'Ambush: '), 'like Flash, used from your hand when the opponent does the named thing, but the card is not discarded: it usually summons itself.'),
+      h('li', h('b', 'Hand Act: '), 'used from your hand in your Main Phase, often to summon the card itself when a condition is met.'),
+      h('li', h('b', 'Echo: '), 'used from your grave in your Main Phase. Open your Grave and tap a glowing card.'),
+      h('li', h('b', 'Beyond: '), 'used while the card is banished, in your Main Phase. Banished cards are listed in the Grave viewer.'),
+      h('li', h('b', 'Phase out: '), 'the unit is banished until the end of the turn, then returns to its controller\'s field (its Arrive effects happen again).'),
+      h('li', h('b', 'Once per turn by name: '), 'only one copy of that card can use the effect each turn. Once per duel: only once in the whole duel.'),
+      h('li', h('b', 'Negated: '), 'some summons come with their effects negated; they do nothing while the unit stays on the field.')),
+    h('h3', 'Terrains'),
+    h('p', 'One Terrain is in play at a time, shared by both duelists; its name is shown above the phase strip. Tap it to read it or use its effects. Many Terrains change the rules for both players: who can summon, who takes damage, what happens to the grave. Some let either player use them on their own turn.'),
     h('h3', 'Keywords'),
     h('ul', h('li', h('b', 'Guard: '), 'must be attacked first.'), h('li', h('b', 'Pierce: '), 'deals damage through Defense.'), h('li', h('b', 'Twin: '), 'attacks twice.'), h('li', h('b', 'Swift: '), 'can attack directly.'), h('li', h('b', 'Ward: '), 'your opponent\'s effects cannot target it.'), h('li', h('b', 'Sturdy: '), 'survives one battle each turn.'), h('li', h('b', 'Drain: '), 'battle damage it deals is also gained as LP.'), h('li', h('b', 'Veil: '), 'cannot be attacked while its controller has a unit without Veil.'), h('li', h('b', 'Arrive / Fall / Flip: '), 'happens when the unit is summoned / sent from the field to the grave / turned face-up.')),
     h('h3', 'Freeze, Charge and Banish'),
@@ -844,5 +856,5 @@ export function rulesBody() {
     h('h3', 'Who goes first'),
     h('p', 'A coin toss starts each duel. The winner chooses to go first (no draw and no attacks on turn 1) or second.'),
     h('h3', 'Controls'),
-    h('ul', h('li', 'Tap a glowing card to see what it can do.'), h('li', 'Long-press any card to read it in full.'), h('li', 'Tap the Grave and Forge counters to look through them.'), h('li', 'In battle, tap your unit, then tap the enemy to attack.'), h('li', 'With a mouse, right-click (or press Escape) to cancel or go back.'), h('li', 'Tap Auto in a duel (or press A) to let the AI play for you; tap it again to take over.')));
+    h('ul', h('li', 'Tap a glowing card to see what it can do.'), h('li', 'Long-press any card to read it in full.'), h('li', 'Tap the Grave and Forge counters to look through them. A glowing Grave has an Echo or Beyond effect ready.'), h('li', 'Tap the Terrain name to read the Terrain or use it.'), h('li', 'In battle, tap your unit, then tap the enemy to attack.'), h('li', 'With a mouse, right-click (or press Escape) to cancel or go back.'), h('li', 'Tap Auto in a duel (or press A) to let the AI play for you; tap it again to take over.')));
 }

@@ -25,30 +25,37 @@ full screen.
 
 ## What is in it
 
-- **339 cards** across nine elements, each with its own voxel model or icon, in fifteen
+- **439 cards** across nine elements, each with its own voxel model or icon, in nineteen
   archetypes plus neutral staples:
-  - Ember: Cinder (dragons and burn). Tide: Reef (bounce and draw).
+  - Ember: Cinder (dragons and burn) and Warband (goblins that summon each other from the deck).
+  - Tide: Reef (bounce and draw) and Corsair (pirates that board from the hand).
   - Grove: Moss (beasts and Sprout tokens) and Mothkin (insects that Ascend).
   - Stone: Brick (golems and Monoliths) and Gearwright (clockwork that Bonds).
-  - Lumen: Halo (knights and equips). Umbra: Hex (the grave) and Vesper (Drain).
+  - Lumen: Halo (knights and equips) and Reliquary (saints that rise from the grave).
+  - Umbra: Hex (the grave) and Vesper (Drain).
   - Frost: Rime (Freeze) and Shard (crystal walls and Bonds).
-  - Volt: Dynamo (Charge) and Tempest (birds that attack directly).
+  - Volt: Dynamo (Charge), Tempest (birds that attack directly) and Blink (machines that
+    vanish and come back).
   - Aether: Nebula (Banish) and Mirage (Flash from the hand).
   - 18 generic Monoliths, Tier 2 to 10, that any units can stack into.
+  - Neutral cards that summon from every zone, and Terrains that change the rules for both
+    players (no damage for whoever is behind, sealed graves, a cap on summons, units banished
+    instead of destroyed, swapped ATK and DEF, and more).
 - **Duels** on a 3D voxel field: units drop in with a burst of cubes, lunge to attack, and
   shatter into their voxels when destroyed. Terrain Spells reshape the board (lava, sunken
-  reef, forest, quarry, cathedral, hollow, ice, storm, cosmos, crimson moon, foundry). A coin
+  reef, forest, quarry, cathedral, hollow, ice, storm, cosmos, crimson moon, foundry, harbor,
+  arena, library). A coin
   toss decides who chooses to go first.
 - **An AI that plays properly.** It plays every option out on a copy of the duel and scores
   the result, judges attacks and trap responses the same way, and does not peek at your
   face-down cards (except on Hard). Three difficulties.
-- **Collecting.** Nine packs of 8 cards (the last is Rare or better), including a Monolith
-  Vault of Forge cards; a Spotlight pack for each archetype, unlocked once you own a card from
+- **Collecting.** Twelve packs of 8 cards (the last is Rare or better), including a Monolith
+  Vault of Forge cards and World Shapers of Terrains; a Spotlight pack for each archetype, unlocked once you own a card from
   it; and Deck Kits that sell an archetype's whole starter deck. Four rarities with a foil
   shimmer on Legendaries, crafting and dismantling with Fragments, and NEW tags.
-- **Fifteen starter decks**, one picked at the start; a deck builder with filters, search and
+- **Nineteen starter decks**, one picked at the start; a deck builder with filters, search and
   auto-fill; as many decks as you like.
-- **Solo**: fifteen paths of four duels, each ending with a champion. First clears award
+- **Solo**: nineteen paths of four duels, each ending with a champion. First clears award
   Crystals and a card from that path, including each path's Legendary. You can borrow the
   path's deck.
 - **Ranked**: a ladder from Pebble to Obsidian against AI rivals whose decks and skill rise
@@ -86,6 +93,13 @@ There is no online play: every opponent is the AI on your device.
   matching face-up unit you control. It does not use the Normal Summon.
 - Flash: an effect used from the hand when the opponent does the named thing; the card is
   discarded to use it.
+- Effects can Summon units from the deck, hand, grave or banished pile without using the
+  Normal Summon. Ambush works like Flash but the card stays (it usually summons itself); Hand
+  Act is used from the hand in your Main Phase; Echo from the grave; Beyond while banished.
+  Phase out banishes a unit until the end of the turn. "Once per turn by name" counts every
+  copy of a card.
+- One Terrain is in play at a time, shared by both players. Tap its name above the phase strip
+  to read it or use it; some Terrains can be used by either player on their own turn.
 - Freeze stops a unit attacking or changing position until the end of its controller's next
   turn. Charge counters are stored on cards and spent by effects. Banished cards leave play
   without going to the grave.
@@ -117,7 +131,9 @@ js/engine/runner.js         synchronous (AI look-ahead) and asynchronous (UI) dr
 js/engine/ai.js             the AI: simulate each option, score the board
 js/data/cardkit.js          shorthands for writing cards (effects, targets, constructors)
 js/data/cards.js            the first set, elements and archetypes; combines every set
-js/data/set-*.js            the expansion: frost, volt, aether, wilds (Mothkin, Vesper,
+js/data/set-*.js            the expansions: rally (Warband, Corsair), relic (Reliquary, Blink),
+                            fields (neutral summons and rule-changing Terrains), frost, volt,
+                            aether, wilds (Mothkin, Vesper,
                             Gearwright) and support (neutral cards and generic Monoliths)
 js/data/decks.js            starter and champion decks
 js/data/meta.js             packs, solo paths, ranks, missions
@@ -138,7 +154,10 @@ tools/gallery.html          every card's art on one page
 npm test                                   # rules, collection and expansion tests, plus a fuzz run
 node tools/sim.mjs 12           # win rates between starter decks (12 duels per pair)
 node tools/sim.mjs 4 normal master   # the champion decks
+node tools/sim.mjs 6 normal starter only=warband,blink   # just those decks against all others
 ```
+
+`tools/gallery.html?only=wb_,cs_` shows the art for cards whose ids start with those prefixes.
 
 Add `?auto` to the page address to start every duel with Auto on, and `?home` to skip the
 sign-in screen for the last profile when it needs no password on this device.

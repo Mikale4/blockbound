@@ -156,6 +156,46 @@ export const STARTERS = {
     ]),
     forge: expand([['gw_cogknight', 2], ['gw_steamjack', 1], ['n_construct', 1], ['n_waystone', 1]]),
   },
+  warband: {
+    name: 'Goblin Warband', arch: 'warband', mascot: 'wb_banner',
+    blurb: 'Every goblin that falls calls more out of the deck.',
+    main: expand([
+      ['wb_drummer', 3], ['wb_outrider', 3], ['wb_slinger', 2], ['wb_shaman', 2], ['wb_boar', 3], ['wb_raider', 3], ['wb_banner', 1], ['wb_captain', 2], ['wb_ogre', 1],
+      ['wb_call', 3], ['wb_horn', 2], ['wb_camp', 1], ['n_shatter', 1],
+      ['wb_warpath', 2], ['wb_pact', 1], ['n_sinkhole', 1],
+    ]),
+    forge: expand([['wb_siege', 2], ['n_construct', 1], ['n_waystone', 1]]),
+  },
+  corsair: {
+    name: 'Saltwater Raiders', arch: 'corsair', mascot: 'cs_firstmate',
+    blurb: 'Pirates who leap out of your hand mid-attack, even when discarded.',
+    main: expand([
+      ['cs_deckhand', 3], ['cs_parrot', 3], ['cs_gunner', 3], ['cs_bosun', 3], ['cs_monkey', 2], ['cs_stowaway', 2], ['cs_firstmate', 2], ['cs_quartermaster', 1], ['cs_kraken', 1],
+      ['cs_shanty', 2], ['cs_plunder', 3], ['cs_broadside', 2], ['cs_cove', 1],
+      ['cs_boarding', 2], ['n_sinkhole', 1],
+    ]),
+    forge: expand([['cs_maelstrom', 2], ['n_construct', 1], ['n_waystone', 1]]),
+  },
+  relic: {
+    name: 'Undying Choir', arch: 'relic', mascot: 'rl_paladin',
+    blurb: 'Fill the grave on purpose, then raise the saints back up.',
+    main: expand([
+      ['rl_acolyte', 3], ['rl_squire', 3], ['rl_censer', 3], ['rl_martyr', 3], ['rl_paladin', 3], ['rl_saint', 2], ['rl_phoenix', 2], ['rl_keeper', 1],
+      ['rl_restore', 2], ['rl_vigil', 3], ['rl_rites', 1], ['rl_ossuary', 1],
+      ['rl_rite', 2], ['rl_flame', 1], ['n_stonewall', 1],
+    ]),
+    forge: expand([['rl_requiem', 2], ['n_construct', 1], ['n_waystone', 1]]),
+  },
+  blink: {
+    name: 'Flicker Squad', arch: 'blink', mascot: 'bl_engineer',
+    blurb: 'Machines that blink out of danger and teleport your blockers away.',
+    main: expand([
+      ['bl_courier', 2], ['bl_bot', 3], ['bl_porter', 3], ['bl_drone', 3], ['bl_anchor', 2], ['bl_jumper', 3], ['bl_engineer', 2], ['bl_sentinel', 1], ['bl_overseer', 1],
+      ['bl_pad', 3], ['bl_reassemble', 2], ['bl_swap', 1], ['bl_lab', 1],
+      ['bl_warp', 2], ['n_sinkhole', 1], ['n_stonewall', 1],
+    ]),
+    forge: expand([['bl_paradox', 2], ['n_construct', 1], ['n_waystone', 1]]),
+  },
 };
 
 // Stronger lists for champions and high ranks.
@@ -294,5 +334,41 @@ export const MASTER = {
       ['gw_jam', 2], ['gw_overhaul', 1],
     ]),
     forge: expand([['gw_cogknight', 2], ['gw_steamjack', 2], ['gw_dreadnought', 1], ['n_prismforge', 1]]),
+  },
+  warband: {
+    name: 'Warhost of Cinders', arch: 'warband',
+    main: expand([
+      ['wb_drummer', 3], ['wb_outrider', 3], ['wb_slinger', 1], ['wb_shaman', 2], ['wb_boar', 2], ['wb_raider', 3], ['wb_banner', 2], ['wb_captain', 2], ['wb_ogre', 2], ['wb_warchief', 1],
+      ['wb_call', 2], ['wb_horn', 2], ['wb_camp', 1], ['n_rekindle', 1], ['n_shatter', 1],
+      ['wb_warpath', 2], ['wb_pact', 1], ['n_gravecall', 1],
+    ]),
+    forge: expand([['wb_siege', 2], ['n_prismforge', 1], ['n_titan', 1]]),
+  },
+  corsair: {
+    name: 'Dread Armada', arch: 'corsair',
+    main: expand([
+      ['cs_deckhand', 2], ['cs_parrot', 3], ['cs_gunner', 3], ['cs_bosun', 3], ['cs_monkey', 3], ['cs_stowaway', 2], ['cs_firstmate', 2], ['cs_quartermaster', 2], ['cs_kraken', 1], ['cs_captain', 1],
+      ['cs_shanty', 2], ['cs_plunder', 2], ['cs_broadside', 2], ['cs_cove', 1],
+      ['cs_boarding', 2], ['n_reinforce', 1],
+    ]),
+    forge: expand([['cs_maelstrom', 2], ['n_prismforge', 1], ['n_titan', 1]]),
+  },
+  relic: {
+    name: 'Eternal Reliquary', arch: 'relic',
+    main: expand([
+      ['rl_acolyte', 3], ['rl_squire', 3], ['rl_censer', 3], ['rl_martyr', 2], ['rl_paladin', 3], ['rl_saint', 2], ['rl_phoenix', 2], ['rl_keeper', 2], ['rl_seraphel', 1],
+      ['rl_restore', 2], ['rl_vigil', 3], ['rl_rites', 1], ['rl_ossuary', 1], ['n_bonetoss', 1],
+      ['rl_rite', 2], ['rl_flame', 1],
+    ]),
+    forge: expand([['rl_requiem', 2], ['n_prismforge', 1], ['n_titan', 1]]),
+  },
+  blink: {
+    name: 'Paradox Protocol', arch: 'blink',
+    main: expand([
+      ['bl_courier', 2], ['bl_bot', 3], ['bl_porter', 3], ['bl_drone', 3], ['bl_anchor', 2], ['bl_jumper', 2], ['bl_engineer', 2], ['bl_sentinel', 2], ['bl_overseer', 2], ['bl_prime', 1],
+      ['bl_pad', 2], ['bl_reassemble', 2], ['bl_swap', 1], ['bl_lab', 1], ['n_wish', 1],
+      ['bl_warp', 2], ['n_sinkhole', 1],
+    ]),
+    forge: expand([['bl_paradox', 2], ['n_prismforge', 1], ['n_titan', 1]]),
   },
 };

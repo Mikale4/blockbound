@@ -14,6 +14,9 @@ export const PACKS = [
   { id: 'storm', name: 'Stormfront', blurb: 'Mostly Dynamo machines and Tempest birds.', arches: ['dynamo', 'tempest'], cover: 'tp_thunderbird', color: ['#9fb82a', '#1a1f30'] },
   { id: 'aether', name: 'Starlit Illusions', blurb: 'Mostly Nebula star creatures and Mirage tricksters.', arches: ['nebula', 'mirage'], cover: 'nb_wyrm', color: ['#b05be6', '#1a0f2f'] },
   { id: 'wilds', name: 'Silk, Steam & Night', blurb: 'Mostly Mothkin insects, Gearwright machines and Vesper night creatures.', arches: ['mothkin', 'gear', 'vesper'], cover: 'mk_atlas', color: ['#d9a03c', '#2e1f1f'] },
+  { id: 'raiders', name: 'Raiders & Recruits', blurb: 'Mostly Warband goblins, who summon from the deck, and Corsair pirates, who summon from the hand.', arches: ['warband', 'corsair'], cover: 'wb_warchief', color: ['#d8432f', '#13305a'] },
+  { id: 'relics', name: 'Relics & Rifts', blurb: 'Mostly Reliquary saints, who rise from the grave, and Blink machines, who come back from banishment.', arches: ['relic', 'blink'], cover: 'rl_seraphel', color: ['#d9a03c', '#20232b'] },
+  { id: 'shapers', name: 'World Shapers', blurb: 'Mostly rule-bending Terrains, and neutral cards that summon from every zone.', pick: (d) => d.sub === 'terrain' || d.set === 'fields', cover: 'n_colossus', color: ['#6a3f9a', '#1a1020'] },
   { id: 'vault', name: 'Monolith Vault', blurb: 'Mostly Forge cards: Monoliths and Bond units, including the generic Monoliths any deck can stack.', mono: true, arches: null, cover: 'n_omnicube', color: ['#6f7c99', '#15171f'] },
 ];
 
@@ -22,6 +25,7 @@ const SPOT_COVER = {
   cinder: 'e_sovereign', reef: 't_leviathan', moss: 'g_titan', brick: 's_first', halo: 'l_solaris', hex: 'u_nocthex',
   rime: 'r_hiemal', shard: 'sh_crystara', dynamo: 'dy_voltaros', tempest: 'tp_zephyra', nebula: 'nb_astraeon', mirage: 'mg_oneira',
   mothkin: 'mk_atlas', vesper: 'vs_vesperine', gear: 'gw_artificer',
+  warband: 'wb_warchief', corsair: 'cs_captain', relic: 'rl_seraphel', blink: 'bl_prime',
 };
 export const SPOTLIGHT = Object.keys(ARCHES).map((arch) => ({
   id: `spot-${arch}`, name: `${ARCHES[arch].name} Spotlight`, spotlight: arch, arches: [arch], focus: 0.85,
@@ -52,6 +56,10 @@ export function openPack(packId, rand = Math.random) {
     let pool = COLLECTIBLE.filter((id) => CARDS[id].rarity === rar);
     if (pack.arches && rand() < (pack.focus || 0.7)) {
       const focus = pool.filter((id) => pack.arches.includes(CARDS[id].arch));
+      if (focus.length) pool = focus;
+    }
+    if (pack.pick && rand() < (pack.focus || 0.75)) {
+      const focus = pool.filter((id) => pack.pick(CARDS[id]));
       if (focus.length) pool = focus;
     }
     if (pack.mono && rand() < 0.75) {
@@ -201,6 +209,42 @@ export const SOLO = {
       L('gear', 'The Grand Artificer', 'Master of the Foundry', 'master', 'hard', 400, ['gw_artificer'], 'Every machine in the foundry was once a drawing on his desk.'),
     ],
   },
+  warband: {
+    name: 'The Ember War Camp', mascot: 'wb_warchief',
+    stages: [
+      L('warband', 'Snig', 'Camp Drummer', 'starter', 'easy', 120, ['wb_drummer'], 'Snig beats the drum until the whole camp comes running.'),
+      L('warband', 'Grok', 'Banner-Bearer', 'starter', 'normal', 160, ['wb_banner'], 'Where Grok plants the banner, the war party follows.'),
+      L('warband', 'Captain Rusk', 'Raid Leader', 'master', 'normal', 220, ['wb_ogre'], 'Rusk never fights alone. He never fights fair, either.'),
+      L('warband', 'Gorrak', 'Warchief of Cinders', 'master', 'hard', 400, ['wb_warchief'], 'A hundred goblins answer when Gorrak blows the horn.'),
+    ],
+  },
+  corsair: {
+    name: 'The Saltjaw Fleet', mascot: 'cs_captain',
+    stages: [
+      L('corsair', 'Pip', 'Cabin Hand', 'starter', 'easy', 120, ['cs_monkey'], 'Pip hides in barrels and jumps out at the worst moments.'),
+      L('corsair', 'Brine', 'First Mate', 'starter', 'normal', 160, ['cs_firstmate'], 'Brine keeps the crew in line and the cannons loaded.'),
+      L('corsair', 'Silt', 'Quartermaster', 'master', 'normal', 220, ['cs_kraken'], 'Silt counts every coin, every cannonball and every grudge.'),
+      L('corsair', 'Captain Saltjaw', 'Terror of the Grid Sea', 'master', 'hard', 400, ['cs_captain'], 'Nobody sees Saltjaw\'s ship until it is already alongside.'),
+    ],
+  },
+  relic: {
+    name: 'The Hallowed Ossuary', mascot: 'rl_seraphel',
+    stages: [
+      L('relic', 'Brother Ash', 'Acolyte', 'starter', 'easy', 120, ['rl_acolyte'], 'Brother Ash tends the candles and dusts the bones.'),
+      L('relic', 'Dame Ivory', 'Reliquary Paladin', 'starter', 'normal', 160, ['rl_paladin'], 'She has fallen in battle four times. She is still on duty.'),
+      L('relic', 'The Reliquarian', 'Keeper of Bones', 'master', 'normal', 220, ['rl_keeper'], 'He remembers the name of everyone buried here, and calls them back.'),
+      L('relic', 'Seraphel', 'Archsaint', 'master', 'hard', 400, ['rl_seraphel'], 'The more of her faithful who fall, the brighter she burns.'),
+    ],
+  },
+  blink: {
+    name: 'The Phase Laboratory', mascot: 'bl_prime',
+    stages: [
+      L('blink', 'Unit 07', 'Test Courier', 'starter', 'easy', 120, ['bl_courier'], 'Unit 07 has been teleported 4,000 times. Mostly in one piece.'),
+      L('blink', 'Dr. Vanta', 'Warp Engineer', 'starter', 'normal', 160, ['bl_engineer'], 'Vanta can send anything elsewhere. Bringing it back is optional.'),
+      L('blink', 'Overseer K', 'Lab Director', 'master', 'normal', 220, ['bl_overseer'], 'K watches every experiment from just outside reality.'),
+      L('blink', 'Blinkstorm Prime', 'The Last Experiment', 'master', 'hard', 400, ['bl_prime'], 'It was switched on once. Nobody has been able to find it since.'),
+    ],
+  },
 };
 
 // ------------------------------------------------------------------ ranked
@@ -233,5 +277,9 @@ export const MISSIONS = [
   { id: 'ascend2', text: 'Ascend Summon 2 units', stat: 'ascends', goal: 2, reward: 90 },
   { id: 'freeze5', text: 'Freeze 5 units', stat: 'freezes', goal: 5, reward: 70 },
   { id: 'banish5', text: 'Banish 5 cards', stat: 'banishes', goal: 5, reward: 70 },
-  { id: 'flash2', text: 'Use 2 Flash effects from your hand', stat: 'flashes', goal: 2, reward: 80 },
+  { id: 'flash2', text: 'Use 2 Flash or Ambush effects from your hand', stat: 'flashes', goal: 2, reward: 80 },
+  { id: 'deck3', text: 'Summon 3 units from your deck', stat: 'fromDeck', goal: 3, reward: 80 },
+  { id: 'grave3', text: 'Summon 3 units from your grave', stat: 'fromGrave', goal: 3, reward: 80 },
+  { id: 'banished2', text: 'Summon 2 units from the banished pile', stat: 'fromBanished', goal: 2, reward: 90 },
+  { id: 'hand2', text: 'Summon 2 units from your hand with effects', stat: 'fromHand', goal: 2, reward: 80 },
 ];

@@ -30,6 +30,20 @@ export const atEnd = (run, o = {}) => ({ kind: 'turnEnd', run, ...o });
 export const watch = (on, run, o = {}) => ({ kind: 'when', on, run, ...o });
 // Flash: used from the hand in answer to the opponent (the card is discarded to use it).
 export const flash = (when, run, o = {}) => ({ kind: 'flash', when, run, ...o });
+// Ambush: used from the hand in answer to the opponent; the card stays in the hand (it usually summons itself).
+export const ambush = (when, run, o = {}) => ({ kind: 'ambush', when, run, ...o });
+// Main-phase effects used from the hand, from the grave (Echo) and while banished (Beyond).
+export const handAct = (run, o = {}) => ({ kind: 'handAct', run, ...o });
+export const echo = (run, o = {}) => ({ kind: 'echo', run, ...o });
+export const beyond = (run, o = {}) => ({ kind: 'beyond', run, ...o });
+// When this card is banished (from anywhere) / sent to the grave from the hand or deck.
+export const vanish = (run, o = {}) => ({ kind: 'vanish', run, ...o });
+export const buried = (run, o = {}) => ({ kind: 'buried', run, ...o });
+// When this Spell or Trap leaves the field for the grave (c.extra.attach is what it was attached to).
+export const leave = (run, o = {}) => ({ kind: 'leave', run, ...o });
+// "Summon this card" as an effect body, with the matching condition.
+export const summonSelf = (o = {}) => function* (c) { yield* c.summon(c.uid, o); };
+export const canSelf = (c) => c.free(c.me) > 0 && c.canSummon(c.uid);
 
 // ------------------------------------------------------------------ aura helpers
 export const unitUp = (t) => t.zone === 'unit' && t.faceUp;
@@ -59,6 +73,8 @@ export const anyUnit = (o = {}) => ({ side: 'any', zone: 'unit', ...o });
 export const oppBack = (o = {}) => ({ side: 'opp', zone: 'back', ...o });
 export const oppField = (o = {}) => ({ side: 'opp', zone: 'field', ...o });
 export const myGrave = (filter, o = {}) => ({ side: 'me', zone: 'grave', filter, ai: 'best', ...o });
+export const anyGrave = (filter, o = {}) => ({ side: 'any', zone: 'grave', filter, ai: 'best', ...o });
+export const myBanished = (filter, o = {}) => ({ side: 'me', zone: 'banished', filter, ai: 'best', ...o });
 export const attacker = (c) => (c.event && c.event.t === 'attack' ? c.event.uid : c.event && c.event.base && c.event.base.t === 'attack' ? c.event.base.uid : null);
 export const summoned = (c) => (c.event && c.event.t === 'summon' ? c.event.uid : null);
 
