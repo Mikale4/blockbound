@@ -148,13 +148,21 @@ function backValue(s, u) {
   const c = s.cards[u], d = CARDS[c.id];
   if (!c.faceUp) {
     if (d.setValue != null) return d.setValue;
-    if (d.kind === 'trap') return 3.1;
+    // A set Trap that answers something (an attack, a summon...) is a threat worth keeping hidden.
+    // One with no trigger only does anything once activated, so it is worth less set than used:
+    // a Lasting Trap like Blood Pact should be flipped face-up, not left waiting.
+    if (d.kind === 'trap') return reactiveTrap(d) ? 3.1 : d.sub === 'cont' ? 1.0 : 1.2;
     if (d.sub === 'quick') return 2.9;
     // A normal Spell set face-down does nothing until it is activated: no better than holding it.
     return 0.5;
   }
   if (d.sub === 'equip') return 1.1;
   return 1.4 + (d.value || 0);
+}
+
+function reactiveTrap(d) {
+  const e = d.fx.find((x) => x.kind === 'cast');
+  return !!(e && e.when && e.when !== 'any' && e.when !== 'main');
 }
 
 function lpValue(lp) {

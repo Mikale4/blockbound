@@ -307,3 +307,14 @@ test('Draw Phase: no redraw when any card in a full hand can be played', () => {
   assert.equal(s3.players[0].hand.length, 5);
   assert.ok(!s3.log.some((l) => /no card they can play/.test(l.text)));
 });
+
+test('the AI activates a set Lasting Trap with no trigger, like Blood Pact', () => {
+  for (const level of ['normal', 'auto']) {
+    const s = setup(51);
+    const pact = give(s, 0, 'wb_pact', 'back', { faceUp: false, setTurn: 1 });
+    const ai = makeAI(level);
+    const a = ai(s, { decide: 'main', player: 0, phase: 'main1', actions: mainActions(s, 0) });
+    assert.equal(a.uid, pact, `${level}: activates Blood Pact`);
+    assert.equal(a.type, 'activate');
+  }
+});
