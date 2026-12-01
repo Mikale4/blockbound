@@ -40,53 +40,52 @@ const run = (s, gen, answers) => runSync(gen, s, scripted(answers));
 
 test('units trade blows on each other\'s HP; the weaker side takes the ATK difference', () => {
   const s = setup();
-  const a = give(s, 0, 'n_wyrmling', 'unit'); // 1900 ATK / 6000 HP
-  const b = give(s, 1, 'n_squire', 'unit'); // 1700 ATK / 10000 HP
-  assert.equal(hpOf(s, b), 10000);
+  const a = give(s, 0, 'n_squire', 'unit'); // 1700 ATK / 2500 HP
+  const b = give(s, 1, 's_pebble', 'unit'); // 200 ATK / 2500 HP
+  assert.equal(hpOf(s, b), 2500);
   run(s, attack(s, 0, a, b));
-  assert.equal(hpOf(s, b), 8100);
-  assert.equal(hpOf(s, a), 4300);
+  assert.equal(hpOf(s, b), 800);
+  assert.equal(hpOf(s, a), 2300);
   assert.equal(s.cards[b].zone, 'unit');
   assert.equal(s.cards[a].zone, 'unit');
-  assert.equal(s.players[1].lp, LP_START - 200);
+  assert.equal(s.players[1].lp, LP_START - 1500);
   assert.equal(s.players[0].lp, LP_START);
 });
 
 test('damage stays until the unit leaves the field; a unit at 0 HP is destroyed by battle', () => {
   const s = setup();
-  const a = give(s, 0, 'n_wyrmling', 'unit'); // 1900 / 6000
-  const b = give(s, 1, 'n_squire', 'unit'); // 1700 / 10000
+  const a = give(s, 0, 'n_squire', 'unit'); // 1700 / 2500
+  const b = give(s, 1, 'n_sentinel', 'unit'); // 800 / 4750
   for (let i = 0; i < 2; i++) { s.cards[a].attacks = 0; run(s, attack(s, 0, a, b)); }
-  assert.equal(hpOf(s, a), 6000 - 3400);
-  assert.equal(hpOf(s, b), 10000 - 3800);
+  assert.equal(hpOf(s, a), 2500 - 1600);
+  assert.equal(hpOf(s, b), 4750 - 3400);
   s.cards[a].attacks = 0;
-  run(s, attack(s, 0, a, b)); // the Wyrmling has 2600 HP left and takes 1700
-  assert.equal(hpOf(s, a), 900);
-  s.cards[a].attacks = 0;
-  run(s, attack(s, 0, a, b));
-  assert.equal(s.cards[a].zone, 'grave', 'out of HP: destroyed by battle');
-  assert.equal(hpOf(s, b), 10000 - 7600);
-  assert.equal(s.players[1].lp, LP_START - 800);
+  run(s, attack(s, 0, a, b)); // the Sentinel has 1350 HP left and takes 1700
+  assert.equal(s.cards[b].zone, 'grave', 'out of HP: destroyed by battle');
+  assert.equal(hpOf(s, a), 100);
+  assert.equal(s.players[1].lp, LP_START - 2700);
   // Back on the field it is unhurt.
+  place(s, a, 'hand');
   place(s, a, 'unit', { side: 0 });
-  assert.equal(hpOf(s, a), 6000);
+  assert.equal(hpOf(s, a), 2500);
 });
 
 test('attacking a stronger unit costs the attacker LP; Pierce doubles damage to HP; Sturdy holds on with 1 HP', () => {
   const s = setup();
-  const a = give(s, 0, 'n_sentinel', 'unit'); // 800 / 19000
-  const d = give(s, 1, 'n_squire', 'unit'); // 1700 / 10000
+  const a = give(s, 0, 'n_sentinel', 'unit'); // 800 / 4750
+  const d = give(s, 1, 'n_squire', 'unit'); // 1700 / 2500
   run(s, attack(s, 0, a, d));
   assert.equal(s.players[0].lp, LP_START - 900);
-  assert.equal(hpOf(s, d), 9200);
-  assert.equal(hpOf(s, a), 17300);
-  const p = give(s, 0, 'e_drake', 'unit'); // 1800 / 11000, Pierce
-  const w = give(s, 1, 's_pebble', 'unit'); // 200 / 10000
+  assert.equal(hpOf(s, d), 1700);
+  assert.equal(hpOf(s, a), 3050);
+  const p = give(s, 0, 'e_drake', 'unit'); // 1800 / 2750, Pierce
+  const w = give(s, 1, 's_pebble', 'unit'); // 200 / 2500
   run(s, attack(s, 0, p, w));
-  assert.equal(hpOf(s, w), 10000 - 3600);
+  assert.equal(s.cards[w].zone, 'grave', '3600 damage: more than its 2500 HP');
+  assert.equal(hpOf(s, p), 2550);
   assert.equal(s.players[1].lp, LP_START - 1600);
-  const g = give(s, 1, 's_granite', 'unit'); // 2200 / 26000, Sturdy
-  s.cards[g].dmg = 25000;
+  const g = give(s, 1, 's_granite', 'unit'); // 2200 / 6500, Sturdy
+  s.cards[g].dmg = 6000;
   s.cards[p].attacks = 0;
   run(s, attack(s, 0, p, g));
   assert.equal(s.cards[g].zone, 'unit', 'Sturdy: not destroyed by battle once per turn');
@@ -192,8 +191,8 @@ test('terrain changes stats for an element', () => {
   run(s, activateCard(s, 1, g));
   assert.equal(s.terrain, g);
   assert.equal(atkOf(s, t), 700);
-  assert.equal(maxHpOf(s, t), 21000);
-  assert.equal(hpOf(s, t), 21000);
+  assert.equal(maxHpOf(s, t), 5250);
+  assert.equal(hpOf(s, t), 5250);
 });
 
 test('drawing from an empty deck loses the duel', () => {

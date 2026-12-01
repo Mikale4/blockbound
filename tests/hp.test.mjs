@@ -1,4 +1,4 @@
-// HP battles: units have ATK and HP (ten times the old DEF), no positions. Damage to HP stays until
+// HP battles: units have ATK and HP (2.5 times the old DEF), no positions. Damage to HP stays until
 // a unit leaves the field; at 0 HP it is destroyed. Cards reworked for these rules.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,47 +31,47 @@ const run = (s, gen, decide = ender) => runSync(gen, s, decide);
 // Respond with the first option that is the given card.
 const respondWith = (uid) => (s, req) => (req.decide === 'respond' ? req.options.find((o) => o.uid === uid) || null : ender(s, req));
 
-test('every unit has HP equal to ten times its old DEF, and none starts at 0', () => {
+test('every unit has HP (2.5 times its old DEF), and none starts at 0', () => {
   for (const d of Object.values(CARDS)) {
     if (d.kind !== 'unit' || d.id.startsWith('__')) continue;
     assert.ok(d.hp > 0, `${d.id} has HP`);
-    assert.equal(d.hp % 10, 0, `${d.id}: a multiple of ten`);
+    assert.ok(Number.isInteger(d.hp), `${d.id}: a whole number`);
     assert.equal(d.def, undefined, `${d.id}: no DEF left`);
   }
-  assert.equal(CARDS.l_templar.hp, 13000);
+  assert.equal(CARDS.l_templar.hp, 3250);
   assert.equal(CARDS.l_templar.atk, 1700);
 });
 
 test('effect damage and healing: c.hurt destroys at 0 HP, c.mend restores up to the maximum', () => {
   const s = setup();
-  const sq = give(s, 1, 'n_squire', 'unit'); // 10000 HP
+  const sq = give(s, 1, 'n_squire', 'unit'); // 2500 HP
   const ctx = makeCtx(s, 0, sq);
-  run(s, ctx.hurt(sq, 4000));
-  assert.equal(hpOf(s, sq), 6000);
-  run(s, ctx.mend(sq, 1500));
-  assert.equal(hpOf(s, sq), 7500);
+  run(s, ctx.hurt(sq, 1000));
+  assert.equal(hpOf(s, sq), 1500);
+  run(s, ctx.mend(sq, 400));
+  assert.equal(hpOf(s, sq), 1900);
   run(s, ctx.mend(sq));
-  assert.equal(hpOf(s, sq), 10000, 'never above the maximum');
-  run(s, ctx.hurt(sq, 10000));
+  assert.equal(hpOf(s, sq), 2500, 'never above the maximum');
+  run(s, ctx.hurt(sq, 2500));
   assert.equal(s.cards[sq].zone, 'grave');
 });
 
-test('Fortify: the unit recovers all its HP and gains 10000 HP for the turn; losing the boost does not destroy it', () => {
+test('Fortify: the unit recovers all its HP and gains 2500 HP for the turn; losing the boost does not destroy it', () => {
   const s = setup();
   s.active = 1;
-  const sq = give(s, 0, 'n_squire', 'unit'); // 1700 / 10000
-  s.cards[sq].dmg = 6000;
+  const sq = give(s, 0, 'n_squire', 'unit'); // 1700 / 2500
+  s.cards[sq].dmg = 1500;
   const fort = give(s, 0, 's_fortify', 'back', { faceUp: false, setTurn: 1 });
   const ogre = give(s, 1, 'wb_ogre', 'unit'); // 2400 ATK
   run(s, attack(s, 1, ogre, sq), respondWith(fort));
-  assert.equal(maxHpOf(s, sq), 20000);
-  assert.equal(hpOf(s, sq), 20000 - 2400, 'healed, boosted, then hit');
-  // The end of the turn: the 10000 boost goes and takes the 2400 damage with it.
+  assert.equal(maxHpOf(s, sq), 5000);
+  assert.equal(hpOf(s, sq), 5000 - 2400, 'healed, boosted, then hit');
+  // The end of the turn: the 2500 boost goes and takes the 2400 damage with it.
   for (const c of Object.values(s.cards)) {
     for (const m of c.mods) if (m.turn && m.hp > 0) c.dmg = Math.max(0, c.dmg - m.hp);
     c.mods = c.mods.filter((m) => !m.turn);
   }
-  assert.equal(hpOf(s, sq), 10000);
+  assert.equal(hpOf(s, sq), 2500);
 });
 
 test('Radiant Aegis: the equipped unit cannot be destroyed by battle and holds on with 1 HP', () => {
@@ -79,24 +79,24 @@ test('Radiant Aegis: the equipped unit cannot be destroyed by battle and holds o
   const sq = give(s, 1, 'n_squire', 'unit');
   const aegis = give(s, 1, 'l_aegis', 'back');
   s.cards[aegis].attach = sq;
-  assert.equal(maxHpOf(s, sq), 14000);
-  s.cards[sq].dmg = 13000;
+  assert.equal(maxHpOf(s, sq), 3500);
+  s.cards[sq].dmg = 3000;
   const ogre = give(s, 0, 'wb_ogre', 'unit');
   run(s, attack(s, 0, ogre, sq));
   assert.equal(s.cards[sq].zone, 'unit');
   assert.equal(hpOf(s, sq), 1);
 });
 
-test('Hiemal: the opponent\'s Frozen units lose 1000 ATK and 5000 HP, which can destroy them', () => {
+test('Hiemal: the opponent\'s Frozen units lose 1000 ATK and 1250 HP, which can destroy them', () => {
   const s = setup();
-  const sq = give(s, 1, 'n_squire', 'unit'); // 1700 / 10000
+  const sq = give(s, 1, 'n_squire', 'unit'); // 1700 / 2500
   const hurt = give(s, 1, 'n_squire', 'unit');
-  s.cards[hurt].dmg = 6000;
+  s.cards[hurt].dmg = 1500;
   give(s, 0, 'r_hiemal', 'unit');
   s.cards[sq].flags.frozen = s.turn + 1;
   s.cards[hurt].flags.frozen = s.turn + 1;
   assert.equal(atkOf(s, sq), 700);
-  assert.equal(hpOf(s, sq), 5000);
+  assert.equal(hpOf(s, sq), 1250);
   // Anything that checks HP (the end of an action, a chain) destroys the unit left at 0.
   const spell = give(s, 0, 'n_secondwind', 'hand');
   run(s, activateCard(s, 0, spell));
@@ -117,7 +117,7 @@ test('Avalanche springs only when a Stone unit you control is attacked', () => {
   s.cards[ogre].attacks = 0;
   run(s, attack(s, 1, ogre, peb), respondWith(av));
   assert.equal(s.cards[ogre].zone, 'grave');
-  assert.equal(hpOf(s, peb), 10000, 'the attack never landed');
+  assert.equal(hpOf(s, peb), 2500, 'the attack never landed');
 });
 
 test('Holy Glare negates the attack and ends the Battle Phase', () => {
@@ -127,19 +127,19 @@ test('Holy Glare negates the attack and ends the Battle Phase', () => {
   const glare = give(s, 0, 'l_glare', 'back', { faceUp: false, setTurn: 1 });
   const ogre = give(s, 1, 'wb_ogre', 'unit');
   run(s, attack(s, 1, ogre, sq), respondWith(glare));
-  assert.equal(hpOf(s, sq), 10000);
+  assert.equal(hpOf(s, sq), 2500);
   assert.equal(s.endBattle, s.turn);
 });
 
 test('a unit returned to the hand comes back unhurt', () => {
   const s = setup();
   const sq = give(s, 1, 'n_squire', 'unit');
-  s.cards[sq].dmg = 5000;
+  s.cards[sq].dmg = 1000;
   const eel = give(s, 0, 't_eel', 'hand');
   run(s, doAction(s, 0, { type: 'summon', uid: eel }));
   assert.equal(s.cards[sq].zone, 'hand');
   place(s, sq, 'unit', { side: 1 });
-  assert.equal(hpOf(s, sq), 10000);
+  assert.equal(hpOf(s, sq), 2500);
 });
 
 test('the AI attacks where it wins the trade, and not into a unit with more ATK', () => {

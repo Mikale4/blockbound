@@ -66,7 +66,7 @@ test('Rallying Horn units fall at the end of the turn; Warband Outrider recruits
   const s2 = setup();
   s2.active = 1;
   const out2 = give(s2, 0, 'wb_outrider', 'unit');
-  s2.cards[out2].dmg = 7000; // 8000 HP: one more hit finishes it
+  // 1300 ATK / 2000 HP: the 2400 ATK Ogre destroys it in one hit.
   const sham2 = give(s2, 0, 'wb_shaman', 'deck');
   const big = give(s2, 1, 'wb_ogre', 'unit');
   run(s2, attack(s2, 1, big, out2), [{ decide: 'choose', value: [sham2] }]);
@@ -168,13 +168,13 @@ test('Phase out: Warp Engineer banishes a unit until the end of the turn', () =>
   const s = setup();
   const eng = give(s, 0, 'bl_engineer', 'unit');
   const foe = give(s, 1, 'n_squire', 'unit');
-  s.cards[foe].dmg = 3000;
+  s.cards[foe].dmg = 1000;
   run(s, doAction(s, 0, actOf(s, 0, eng)), [{ decide: 'choose', value: [foe] }]);
   assert.equal(s.cards[foe].zone, 'banished');
   run(s, endOfTurnFates(s));
   assert.equal(s.cards[foe].zone, 'unit');
   assert.equal(s.cards[foe].side, 1);
-  assert.equal(hpOf(s, foe), 10000, 'back unhurt');
+  assert.equal(hpOf(s, foe), 2500, 'back unhurt');
 });
 
 test('Blinkbot draws when banished and comes back with Beyond; Rift Jumper returns by itself', () => {
@@ -275,9 +275,9 @@ test('Hall of Ancestors works on both players\' turns; Topsy-Turvy Grove swaps A
   assert.equal(s.cards[g].zone, 'unit');
   const s2 = setup();
   give(s2, 0, 'tr_topsy', 'terrain');
-  const anchor = give(s2, 0, 'bl_anchor', 'unit'); // 500 ATK / 16000 HP
+  const anchor = give(s2, 0, 'bl_anchor', 'unit'); // 500 ATK / 4000 HP
   assert.equal(atkOf(s2, anchor), 1600);
-  assert.equal(maxHpOf(s2, anchor), 5000);
+  assert.equal(maxHpOf(s2, anchor), 1250);
 });
 
 test('Burrow Rabbit summons two copies that are destroyed at the end of the turn', () => {

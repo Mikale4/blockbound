@@ -76,7 +76,7 @@ test('Normal Summons are unlimited and face-up; there are no positions and units
   run(s, doAction(s, 0, { type: 'summon', uid: b }));
   assert.ok(mainActions(s, 0).some((x) => x.type === 'summon' && x.uid === c), 'still more summons');
   assert.ok(s.cards[a].faceUp && s.cards[b].faceUp);
-  assert.equal(hpOf(s, a), 12000, 'HP is ten times the old DEF');
+  assert.equal(hpOf(s, a), 3000, 'HP is 2.5 times the old DEF');
   s.turn = 5;
   assert.ok(!mainActions(s, 0).some((x) => x.type === 'flip' || x.type === 'pos'), 'no position changes');
 });
@@ -197,13 +197,13 @@ test('in Main Phase 2 against an empty field, the AI summons units to stand in t
   for (const level of ['normal', 'auto']) {
     const s = setup(23);
     s.phase = 'main2';
-    const squire = give(s, 0, 'n_wyrmling', 'hand'); // 1900 ATK / 6000 HP, no effects
+    const squire = give(s, 0, 'n_wyrmling', 'hand'); // 1900 ATK / 1500 HP, no effects
     const ai = makeAI(level);
     const a = ai(s, { decide: 'main', player: 0, phase: 'main2', actions: mainActions(s, 0) });
     assert.equal(a.uid, squire, `${level}: summons the attacker`);
     const s2 = setup(24);
     s2.phase = 'main2';
-    const crab = give(s2, 0, 't_crab', 'hand'); // 500 ATK / 17000 HP
+    const crab = give(s2, 0, 't_crab', 'hand'); // 500 ATK / 4250 HP
     const b = makeAI(level)(s2, { decide: 'main', player: 0, phase: 'main2', actions: mainActions(s2, 0) });
     assert.equal(b.uid, crab, `${level}: summons the wall`);
   }
@@ -239,8 +239,8 @@ test('replay: Warpath Ambush puts a unit on the field, so a direct attack must p
     if (req.decide === 'replay') return r2;
     return ender(st, req);
   });
-  assert.equal(hpOf(s2, r2), 12000 - 2400, 'the new target was attacked');
-  assert.equal(hpOf(s2, big), 18000 - 1700, 'and hit back');
+  assert.equal(hpOf(s2, r2), 3000 - 2400, 'the new target was attacked');
+  assert.equal(hpOf(s2, big), 4500 - 1700, 'and hit back');
   assert.equal(s2.players[0].lp, LP_START - (2400 - 1700), 'the defender takes the ATK difference');
 });
 
@@ -310,7 +310,7 @@ test('the AI activates a set Lasting Trap with no trigger, like Blood Pact', () 
 test('the AI summons Templar of Dawn and equips it', () => {
   for (const level of ['normal', 'auto']) {
     const s = setup(61);
-    const tem = give(s, 0, 'l_templar', 'hand'); // 1700 / 13000
+    const tem = give(s, 0, 'l_templar', 'hand'); // 1700 / 3250
     give(s, 0, 'l_blade', 'grave'); // Prism Blade: +700 ATK, fetched by Templar's Arrive
     const ai = makeAI(level);
     const a = ai(s, { decide: 'main', player: 0, phase: 'main1', actions: mainActions(s, 0) });

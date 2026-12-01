@@ -1361,7 +1361,7 @@ export function makeCtx(s, me, uid, extra = {}) {
       const pool = [...unitsOf(s, me), ...(hand ? Pl.hand.filter((u) => u !== uid && CARDS[s.cards[u].id].kind === 'unit') : [])];
       const ready = Pl.forge.filter((u) => canBond(s, me, u, pool));
       if (!ready.length) return false;
-      const [m] = yield* ctx.choose(ready, { kind: 'pick', prompt: 'Choose a Bond unit to summon', ai: (st, u) => CARDS[st.cards[u].id].atk + CARDS[st.cards[u].id].hp / 20 });
+      const [m] = yield* ctx.choose(ready, { kind: 'pick', prompt: 'Choose a Bond unit to summon', ai: (st, u) => CARDS[st.cards[u].id].atk + CARDS[st.cards[u].id].hp / 5 });
       return yield* bondSummon(s, me, m, pool.filter((u) => s.cards[u] && (s.cards[u].zone === 'hand' || s.cards[u].zone === 'unit')), { cancel });
     },
     canBondFromForge(hand = true) {

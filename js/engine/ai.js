@@ -6,7 +6,7 @@ import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pus
 import { runSync } from './runner.js';
 
 defineCards([
-  { id: '__hidden_unit', name: 'Face-down unit', kind: 'unit', tier: 4, atk: 0, hp: 13000, collectible: false },
+  { id: '__hidden_unit', name: 'Face-down unit', kind: 'unit', tier: 4, atk: 0, hp: 3250, collectible: false },
   { id: '__hidden_back', name: 'Face-down card', kind: 'trap', sub: 'normal', collectible: false },
 ]);
 
@@ -118,8 +118,8 @@ const KW_VALUE = { guard: 0.35, pierce: 0.5, twin: 0.9, swift: 0.5, ward: 0.35, 
 // ATK wins battles (the weaker side loses the difference in LP) and deals damage; HP is how long a
 // unit lasts. A badly hurt unit is close to being destroyed, so its ATK counts for less.
 function statValue(a, hp) {
-  const alive = Math.sqrt(Math.min(1, Math.max(0, hp) / 5000));
-  return 1 + Math.pow(a / 1000, 1.5) * 1.3 * alive + Math.pow(Math.min(Math.max(0, hp), 40000) / 10000, 0.8) * 0.8;
+  const alive = Math.sqrt(Math.min(1, Math.max(0, hp) / 1250));
+  return 1 + Math.pow(a / 1000, 1.5) * 1.3 * alive + Math.pow(Math.min(Math.max(0, hp), 10000) / 2500, 0.8) * 0.8;
 }
 
 // ATK and HP once this turn's boosts and cuts have worn off. A boost "until the end of this turn"
@@ -287,7 +287,7 @@ export function battleTrade(s, a, t) {
 // Attackers the opponent might summon on their next turn, each judged on its own with a weight
 // (together they count half as much as a real attacker, since they are a guess).
 const PHANTOMS = [{ a: 2000, w: 0.15 }, { a: 1700, w: 0.2 }, { a: 1400, w: 0.15 }];
-const PHANTOM_HP = 12000;
+const PHANTOM_HP = 3000;
 
 // How much `me` stands to lose to the opponent's attacks: next turn if it is my turn, or from units
 // that have not attacked yet if it is theirs. Each attack goes where it gains the attacker most
