@@ -170,3 +170,23 @@ test('the AI does not spend an "until the end of this turn" ATK boost when its u
     assert.ok(!(a.uid === vow && a.type === 'cast'), `${level}: keeps Knight's Vow`);
   }
 });
+
+test('Cold Snap: a unit Frozen after declaring its attack can no longer attack, so the attack stops', () => {
+  const s = setup();
+  s.active = 1; s.phase = 'battle';
+  const sq = give(s, 0, 'n_squire', 'unit');
+  const snap = give(s, 0, 'n_coldsnap', 'back', { faceUp: false, setTurn: 1 });
+  const ogre = give(s, 1, 'wb_ogre', 'unit');
+  run(s, attack(s, 1, ogre, sq), respondWith(snap));
+  assert.equal(hpOf(s, sq), 2500, 'no damage to the defender');
+  assert.equal(s.players[0].lp, LP_START, 'no battle damage');
+  // A direct attack stops too, and the AI answers an attack with Cold Snap.
+  const s2 = setup(2);
+  s2.active = 1; s2.phase = 'battle';
+  const snap2 = give(s2, 0, 'n_coldsnap', 'back', { faceUp: false, setTurn: 1 });
+  const ogre2 = give(s2, 1, 'wb_ogre', 'unit');
+  const ai = makeAI('normal');
+  run(s2, attack(s2, 1, ogre2, null), (st, req) => (req.decide === 'respond' && req.player === 0 ? ai(st, req) : ender(st, req)));
+  assert.equal(s2.cards[snap2].zone, 'grave', 'the AI used Cold Snap');
+  assert.equal(s2.players[0].lp, LP_START, 'the direct attack did not land');
+});

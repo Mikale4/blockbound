@@ -766,8 +766,9 @@ export function* attack(s, p, a, t, replays = 0) {
   yield* finishAttack(s, p, a, t, B, defenders, replays);
 }
 
-// After the attack's response window: stop if it was negated; replay if the number of units on
-// the defending side changed (a unit was summoned, or one left); otherwise on to damage.
+// After the attack's response window: stop if it was negated or the attacker can no longer attack
+// (Frozen, or barred by an effect); replay if the number of units on the defending side changed (a
+// unit was summoned, or one left); otherwise on to damage.
 export function* finishAttack(s, p, a, t, B, defenders, replays = 0) {
   if (B.negated) {
     if (B.endBattle) s.endBattle = s.turn;
@@ -775,6 +776,11 @@ export function* finishAttack(s, p, a, t, B, defenders, replays = 0) {
     return;
   }
   if (!onField(s, a) || !s.cards[a].faceUp || s.cards[a].pos !== 'atk' || s.cards[a].side !== p) return;
+  if (restricted(s, a, 'noAttack')) {
+    log(s, `${nameOf(s, a)} can no longer attack: the attack stops.`);
+    yield ev({ t: 'attackStopped', a, endBattle: false });
+    return;
+  }
   if (unitsOf(s, 1 - p).length !== defenders && replays < 3) {
     // Replay: the attacker chooses a new target (directly only if allowed now) or calls the attack
     // off, in which case the unit may still attack later this Battle Phase.
