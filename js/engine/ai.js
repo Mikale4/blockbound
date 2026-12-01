@@ -247,8 +247,12 @@ function sideValue(s, p) {
   return v;
 }
 
-// Typical attackers an opponent can summon on their next turn (see exposure).
-const PHANTOMS = [{ u: null, a: 1800, n: 1, w: 0.45 }, { u: null, a: 1500, n: 1, w: 0.45 }];
+// Attackers the opponent might summon on their next turn, each judged on its own with a weight
+// (together they count half as much as a real attacker, since they are a guess). A spread of
+// strengths, not one fixed number: a 1700 ATK unit beats most of them in Attack Position, while
+// in Defense (1300) it beats only the weakest, so it is summoned in Attack; a 500 / 1700 wall
+// still goes in Defense.
+const PHANTOMS = [{ a: 2000, w: 0.15 }, { a: 1700, w: 0.2 }, { a: 1400, w: 0.15 }];
 
 // How much `me` stands to lose to the opponent's attacks: next turn if it is my turn, or
 // from units that have not attacked yet if it is theirs.
@@ -264,12 +268,7 @@ function exposure(s, me) {
       return true;
     })
     .map((u) => ({ u, a: atkOf(s, u), n: theirTurn ? maxAttacks(s, u) - s.cards[u].attacks : maxAttacks(s, u), w: 1 }));
-  // On my turn, the opponent will also refill to 5 cards and can summon as many units as they
-  // like before attacking, so an empty or weak field is no promise of safety. Count two typical
-  // attackers they could bring, at reduced weight since they are a guess (their hand is not read).
-  if (!theirTurn && unitsOf(s, o).length < 5) attackers.push(...PHANTOMS.slice(0, 5 - unitsOf(s, o).length));
   attackers.sort((x, y) => y.a - x.a);
-  if (!attackers.length) return 0;
   const mine = unitsOf(s, me).map((u) => {
     const c = s.cards[u];
     const val = c.faceUp ? (c.pos === 'atk' ? atkOf(s, u) : defOf(s, u)) : CARDS[c.id].def;
@@ -289,6 +288,18 @@ function exposure(s, me) {
       }
       if (bestM) { loss += at.w * best; mine.splice(mine.indexOf(bestM), 1); }
       else if (!guards.length && at.u != null && hasKw(s, at.u, 'swift')) loss += at.w * at.a / 400;
+    }
+  }
+  // On my turn, the opponent will also refill to 5 cards and can summon as many units as they like
+  // before attacking, so an empty or weak field is no promise of safety (their hand is not read).
+  if (!theirTurn && unitsOf(s, o).length < 5) {
+    for (const ph of PHANTOMS) {
+      const guards = mine.filter((m) => m.guard);
+      const pool = guards.length ? guards : mine;
+      if (!pool.length) { loss += ph.w * ph.a / 400; continue; }
+      let best = 0;
+      for (const m of pool) if (ph.a > m.val) best = Math.max(best, (m.sturdy ? 0 : m.worth) + (m.atk ? (ph.a - m.val) / 400 : 0));
+      loss += ph.w * best;
     }
   }
   return loss;

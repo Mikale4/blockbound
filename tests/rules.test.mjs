@@ -318,3 +318,18 @@ test('the AI activates a set Lasting Trap with no trigger, like Blood Pact', () 
     assert.equal(a.type, 'activate');
   }
 });
+
+test('the AI summons Templar of Dawn in Attack Position when it will equip it, and equips it', () => {
+  for (const level of ['normal', 'auto']) {
+    const s = setup(61);
+    const tem = give(s, 0, 'l_templar', 'hand'); // 1700 / 1300
+    give(s, 0, 'l_blade', 'grave'); // Prism Blade: +700 ATK, fetched by Templar's Arrive
+    const ai = makeAI(level);
+    const a = ai(s, { decide: 'main', player: 0, phase: 'main1', actions: mainActions(s, 0) });
+    assert.equal(a.uid, tem, `${level}: summons Templar`);
+    assert.equal(a.pos, 'atk', `${level}: in Attack Position`);
+    runSync(doAction(s, 0, a), s, ai);
+    const b = ai(s, { decide: 'main', player: 0, phase: 'main1', actions: mainActions(s, 0) });
+    assert.equal(CARDS[s.cards[b.uid].id].id, 'l_blade', `${level}: then equips Prism Blade`);
+  }
+});
