@@ -241,8 +241,9 @@ test('replay: Warpath Ambush puts a unit on the field, so a direct attack must p
     if (req.decide === 'replay') return r2;
     return ender(st, req);
   });
-  assert.equal(s2.cards[r2].zone, 'grave', 'the new target was attacked and destroyed (it was in Defense Position)');
-  assert.equal(s2.players[0].lp, LP_START);
+  assert.equal(s2.cards[r2].pos, 'atk', 'Warpath Ambush summons in Attack Position');
+  assert.equal(s2.cards[r2].zone, 'grave', 'the new target was attacked and destroyed');
+  assert.equal(s2.players[0].lp, LP_START - (2400 - 1700), 'in Attack Position, the defender takes the difference');
 });
 
 test('a unit that attacked this turn cannot change its position', () => {

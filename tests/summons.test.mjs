@@ -49,7 +49,7 @@ test('Warband Drummer summons from the deck, once per turn by name', () => {
   const sl = give(s, 0, 'wb_slinger', 'deck');
   run(s, doAction(s, 0, { type: 'summon', uid: d1 }), [{ decide: 'choose', value: [d2] }]);
   assert.equal(s.cards[d2].zone, 'unit');
-  assert.equal(s.cards[d2].pos, 'def');
+  assert.equal(s.cards[d2].pos, 'atk');
   assert.equal(s.cards[d2].flags.from, 'deck');
   assert.equal(s.cards[sl].zone, 'deck', 'the second Drummer did not trigger');
   assert.equal(s.stats[0].fromDeck, 1);

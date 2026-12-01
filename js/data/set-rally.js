@@ -18,8 +18,8 @@ export const RALLY_SET = [
   // ================================================================ ember: Warband
   U('wb_drummer', 'Warband Drummer', 'ember', 'Warrior', 2, 800, 600, 'common', {
     arch: 'warband', value: 0.5,
-    text: 'Arrive: Summon 1 Tier 2 or lower Warband unit from your deck in Defense Position. Once per turn by name.',
-    fx: [arrive(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 2 }), { pos: 'def' }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 2 })) })],
+    text: 'Arrive: Summon 1 Tier 2 or lower Warband unit from your deck. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 2 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 2 })) })],
     art: ['knight', { c: 0x8c2a1f, c2: 0x4a2a24, c3: GOBLIN, a: 0xffb259, ears: true, drum: true, helm: 'bandana' }],
   }),
   U('wb_outrider', 'Warband Outrider', 'ember', 'Warrior', 3, 1300, 800, 'common', {
@@ -48,8 +48,8 @@ export const RALLY_SET = [
   }),
   U('wb_raider', 'Warband Raider', 'ember', 'Warrior', 4, 1700, 1200, 'common', {
     arch: 'warband',
-    text: 'When this destroys a unit by battle: Summon 1 Tier 3 or lower Warband unit from your deck in Defense Position. Once per turn by name.',
-    fx: [kill(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 3 }), { pos: 'def' }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 3 })) })],
+    text: 'When this destroys a unit by battle: Summon 1 Tier 3 or lower Warband unit from your deck. Once per turn by name.',
+    fx: [kill(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 3 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 3 })) })],
     art: ['knight', { c: 0x8c2a1f, c2: 0x3a201c, c3: GOBLIN, a: 0xffb259, ears: true, weapon: 'axe', shield: true, helm: 'horns' }],
   }),
   U('wb_banner', 'Banner-Bearer Grok', 'ember', 'Warrior', 4, 1500, 1200, 'rare', {
@@ -67,14 +67,14 @@ export const RALLY_SET = [
   }),
   U('wb_captain', 'Warband Captain Rusk', 'ember', 'Warrior', 5, 2100, 1500, 'rare', {
     arch: 'warband',
-    text: 'Arrive: If this was summoned from the deck, Summon 1 Tier 2 or lower Warband unit from your deck in Defense Position. Its effects are negated.',
-    fx: [arrive(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 2 }), { pos: 'def', mute: true }); }, { cond: (c) => c.from(c.uid) === 'deck' && c.canSummonFrom('deck', wb({ maxTier: 2 })) })],
+    text: 'Arrive: If this was summoned from the deck, Summon 1 Tier 2 or lower Warband unit from your deck.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 2 })); }, { cond: (c) => c.from(c.uid) === 'deck' && c.canSummonFrom('deck', wb({ maxTier: 2 })) })],
     art: ['knight', { c: 0x8c2a1f, c2: 0x2e1f1a, c3: GOBLIN, a: 0xffb259, ears: true, weapon: 'sword', shield: true, helm: 'plume', cape: 0xd8432f, size: 1.1 }],
   }),
   U('wb_ogre', 'Ember Ogre Brute', 'ember', 'Fiend', 6, 2400, 1800, 'rare', {
     arch: 'warband', value: 0.4,
-    text: 'Fall: Summon up to 2 Tier 2 or lower Warband units from your deck in Defense Position.',
-    fx: [fall(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 2 }), { count: 2, min: 1, pos: 'def' }); }, { cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 2 })) })],
+    text: 'Fall: Summon up to 2 Tier 2 or lower Warband units from your deck.',
+    fx: [fall(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 2 }), { count: 2, min: 1 }); }, { cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 2 })) })],
     art: ['golem', { c: 0x8a5a34, c2: 0x5a3b36, c3: GOBLIN, a: 0xff7a2c, horns: true, size: 1.3 }],
   }),
   U('wb_warchief', 'Gorrak, Warchief of Cinders', 'ember', 'Warrior', 8, 2900, 2300, 'legendary', {
@@ -91,14 +91,14 @@ export const RALLY_SET = [
   }),
   S('wb_call', 'Call to Arms', 'normal', 'common', {
     arch: 'warband',
-    text: 'Summon 1 Tier 3 or lower Warband unit from your deck in Defense Position. Once per turn by name.',
-    fx: [cast(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 3 }), { pos: 'def' }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 3 })) })],
+    text: 'Summon 1 Tier 3 or lower Warband unit from your deck. Once per turn by name.',
+    fx: [cast(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 3 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 3 })) })],
     art: ['icon', { i: 'horn', c: 0xc9a46a, c2: 0x8c2a1f, a: 0xffe066 }],
   }),
   S('wb_horn', 'Rallying Horn', 'quick', 'rare', {
     arch: 'warband',
-    text: 'Summon 1 Tier 3 or lower Warband unit from your deck in Defense Position. It is destroyed at the end of this turn.',
-    fx: [cast(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 3 }), { pos: 'def', until: 'destroy' }); }, { cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 3 })) })],
+    text: 'Summon 1 Tier 3 or lower Warband unit from your deck. It is destroyed at the end of this turn.',
+    fx: [cast(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 3 }), { until: 'destroy' }); }, { cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 3 })) })],
     art: ['icon', { i: 'horn', c: 0xffe066, c2: 0xd8432f, a: 0xffffff, burst: true }],
   }),
   S('wb_camp', 'Warcamp Bonfire', 'terrain', 'rare', {
@@ -117,8 +117,8 @@ export const RALLY_SET = [
   }),
   T('wb_warpath', 'Warpath Ambush', 'normal', 'rare', {
     arch: 'warband',
-    text: 'When an opponent\'s unit declares an attack: Summon 1 Tier 4 or lower Warband unit from your deck in Defense Position.',
-    fx: [cast(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 4 }), { pos: 'def' }); }, { when: 'attack', cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 4 })) })],
+    text: 'When an opponent\'s unit declares an attack: Summon 1 Tier 4 or lower Warband unit from your deck in Attack Position.',
+    fx: [cast(function* (c) { yield* c.summonFrom('deck', wb({ maxTier: 4 })); }, { when: 'attack', cond: (c) => c.canSummonFrom('deck', wb({ maxTier: 4 })) })],
     art: ['icon', { i: 'banner', c: 0xd8432f, c2: 0x4a2a24, a: 0xffe066 }],
   }),
   T('wb_pact', 'Blood Pact', 'cont', 'rare', {
