@@ -2,7 +2,7 @@
 // result; attacks and responses are judged the same way. It does not peek at face-down cards
 // (except on Hard) and it shuffles both decks in its copies so it cannot read the next draw.
 import { CARDS, defineCards, atkOf, defOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen, HAND_LIMIT, HAND_START } from './core.js';
-import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks, canNormal } from './rules.js';
+import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks, canNormal, mainActions, targetOptions, makeCtx, finishAttack } from './rules.js';
 import { runSync } from './runner.js';
 
 defineCards([
@@ -10,28 +10,63 @@ defineCards([
   { id: '__hidden_back', name: 'Face-down card', kind: 'trap', sub: 'normal', collectible: false },
 ]);
 
+// noise: randomness added to scores. skipRespond: chance of not even considering a response.
+// plan: settle positions (Forge and Ascend summons) and effect targets by playing each one out.
+// depth 2: also look at the best follow-up to each of the most promising moves.
+// battleSearch: choose attacks by playing each one (and the rest of the battle) out.
 const LEVELS = {
-  easy: { noise: 1.6, skipRespond: 0.45, lookBattle: false, peek: false, exposure: 0.3, margin: 0.2 },
-  normal: { noise: 0.15, skipRespond: 0.08, lookBattle: true, peek: false, exposure: 0.6, margin: 0.25 },
-  hard: { noise: 0, skipRespond: 0, lookBattle: true, peek: true, exposure: 0.7, margin: 0.15 },
+  easy: { noise: 1.6, skipRespond: 0.45, lookBattle: false, peek: false, exposure: 0.3, margin: 0.2, plan: false, depth: 1, battleSearch: false },
+  normal: { noise: 0.15, skipRespond: 0.08, lookBattle: true, peek: false, exposure: 0.6, margin: 0.25, plan: true, depth: 1, battleSearch: true },
+  hard: { noise: 0, skipRespond: 0, lookBattle: true, peek: true, exposure: 0.7, margin: 0.15, plan: true, depth: 2, battleSearch: true },
+  // The player's Auto: the strongest play it can find, without looking at hidden cards.
+  auto: { noise: 0, skipRespond: 0, lookBattle: true, peek: false, exposure: 0.7, margin: 0.15, plan: true, depth: 2, battleSearch: true },
 };
+const FOLLOW_UPS = 4; // depth 2: how many first moves get a follow-up search
+// A follow-up is worth a little less than the same gain now: the opponent may answer it, and a
+// move that gets there directly should win over one that only sets it up.
+const FOLLOW_DISCOUNT = 0.3;
 
 export function makeAI(level = 'normal') {
-  const L = LEVELS[level] || LEVELS.normal;
-  return (s, req) => decide(s, req, L);
+  // A level name, or settings on top of Normal (for testing).
+  const L = typeof level === 'object' ? { ...LEVELS.normal, ...level } : LEVELS[level] || LEVELS.normal;
+  // What this AI decided in advance for the action it is carrying out (a target, a position).
+  const mem = { plan: null };
+  return (s, req) => decide(s, req, L, mem);
 }
 
-function decide(s, req, L) {
+function decide(s, req, L, mem) {
   const me = req.player;
   switch (req.decide) {
-    case 'main': return aiMain(s, req, me, L);
+    case 'main': return aiMain(s, req, me, L, mem);
     case 'battle': return aiBattle(s, req, me, L);
-    case 'choose': return aiChoose(s, req, me);
+    case 'choose': return planned(mem, req) || aiChoose(s, req, me);
     case 'respond': return aiRespond(s, req, me, L);
     case 'yesno': return req.ai !== false;
-    case 'pos': return aiPos(s, req.uid, me);
+    case 'pos': return planned(mem, req) || aiPos(s, req.uid, me);
+    case 'replay': return aiReplay(s, req, me, L);
     default: return null;
   }
+}
+
+// A replay (the defending side changed after an attack was declared): pick the new target the
+// same way as an attack, or call the attack off.
+function aiReplay(s, req, me, L, quick = false) {
+  const opts = [{ uid: req.uid, targets: req.targets, direct: req.direct }];
+  const pick = L.battleSearch && !quick ? searchAttack(s, me, opts, L) : chooseAttack(s, me, opts, L, true);
+  return pick ? (pick.target == null ? 'direct' : pick.target) : null;
+}
+
+// Answer a target or position request from the plan made when the action was chosen.
+function planned(plan, req) {
+  const p = plan && plan.plan;
+  if (!p) return null;
+  if (req.decide === 'pos' && p.pos && req.uid === p.uid) { plan.plan = null; return p.pos; }
+  // Only single targets are planned (effects with several targets use the usual choice).
+  if (req.decide === 'choose' && req.kind === 'target' && p.target != null && req.source === p.uid && req.max <= 1 && req.options.includes(p.target)) {
+    plan.plan = null;
+    return [p.target];
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ copies
@@ -53,13 +88,17 @@ function copy(s, me, L) {
   return c;
 }
 
-function simDecider(me, L) {
+// Decisions inside a played-out line. `plan` (a target or position) answers the first matching
+// request, as it will in the real duel.
+function simDecider(me, L, plan = null) {
+  const mem = { plan };
   return (s, req) => {
     switch (req.decide) {
-      case 'choose': return aiChoose(s, req, req.player);
+      case 'choose': return planned(mem, req) || aiChoose(s, req, req.player);
       case 'respond': return null;
       case 'yesno': return req.ai !== false;
-      case 'pos': return aiPos(s, req.uid, req.player);
+      case 'pos': return planned(mem, req) || aiPos(s, req.uid, req.player);
+      case 'replay': return aiReplay(s, req, req.player, L, true);
       case 'main': return { type: 'end' };
       case 'battle': return { type: 'end' };
       default: return null;
@@ -67,9 +106,9 @@ function simDecider(me, L) {
   };
 }
 
-function simulate(s, me, L, gen) {
+function simulate(s, me, L, gen, plan = null) {
   try {
-    runSync(gen, s, simDecider(me, L), { maxSteps: 4000 });
+    runSync(gen, s, simDecider(me, L, plan), { maxSteps: 4000 });
     return true;
   } catch (e) {
     return false;
@@ -200,6 +239,9 @@ function sideValue(s, p) {
   return v;
 }
 
+// Typical attackers an opponent can summon on their next turn (see exposure).
+const PHANTOMS = [{ u: null, a: 1800, n: 1, w: 0.45 }, { u: null, a: 1500, n: 1, w: 0.45 }];
+
 // How much `me` stands to lose to the opponent's attacks: next turn if it is my turn, or
 // from units that have not attacked yet if it is theirs.
 function exposure(s, me) {
@@ -213,8 +255,12 @@ function exposure(s, me) {
       if (theirTurn) return canAttack(s, u);
       return true;
     })
-    .map((u) => ({ u, a: atkOf(s, u), n: theirTurn ? maxAttacks(s, u) - s.cards[u].attacks : maxAttacks(s, u) }))
-    .sort((x, y) => y.a - x.a);
+    .map((u) => ({ u, a: atkOf(s, u), n: theirTurn ? maxAttacks(s, u) - s.cards[u].attacks : maxAttacks(s, u), w: 1 }));
+  // On my turn, the opponent will also refill to 5 cards and can summon as many units as they
+  // like before attacking, so an empty or weak field is no promise of safety. Count two typical
+  // attackers they could bring, at reduced weight since they are a guess (their hand is not read).
+  if (!theirTurn && unitsOf(s, o).length < 5) attackers.push(...PHANTOMS.slice(0, 5 - unitsOf(s, o).length));
+  attackers.sort((x, y) => y.a - x.a);
   if (!attackers.length) return 0;
   const mine = unitsOf(s, me).map((u) => {
     const c = s.cards[u];
@@ -226,15 +272,15 @@ function exposure(s, me) {
     for (let k = 0; k < at.n; k++) {
       const guards = mine.filter((m) => m.guard);
       const pool = guards.length ? guards : mine;
-      if (!pool.length) { loss += at.a / 400; continue; }
+      if (!pool.length) { loss += at.w * at.a / 400; continue; }
       let best = 0, bestM = null;
       for (const m of pool) {
         let g = 0;
         if (at.a > m.val) g = (m.sturdy ? 0 : m.worth) + (m.atk ? (at.a - m.val) / 400 : 0);
         if (g > best) { best = g; bestM = m; }
       }
-      if (bestM) { loss += best; mine.splice(mine.indexOf(bestM), 1); }
-      else if (!guards.length && hasKw(s, at.u, 'swift')) loss += at.a / 400;
+      if (bestM) { loss += at.w * best; mine.splice(mine.indexOf(bestM), 1); }
+      else if (!guards.length && at.u != null && hasKw(s, at.u, 'swift')) loss += at.w * at.a / 400;
     }
   }
   return loss;
@@ -276,25 +322,81 @@ function isDig(s, a) {
   return digs[id];
 }
 
-function aiMain(s, req, me, L) {
+// The main-phase moves to try, with what can be settled in advance and played out separately:
+// the position of a Stack, Bond or Ascend Summon, and the target of a single-target effect.
+function candidates(s, me, acts, L) {
+  const out = [];
+  for (const a of acts) {
+    if (a.type === 'battle' || a.type === 'end') continue;
+    const ts = L.plan ? targetChoices(s, me, a) : null;
+    const poses = L.plan && (a.type === 'stack' || a.type === 'bond' || a.type === 'ascend') && !a.pos ? ['atk', 'def'] : [null];
+    for (const pos of poses) {
+      const act = pos ? { ...a, pos } : a;
+      if (ts) for (const t of ts) out.push({ a: act, plan: { uid: a.uid, target: t } });
+      else out.push({ a: act, plan: null });
+    }
+  }
+  return out;
+}
+
+// The targets worth trying for an action whose effect takes one target (up to 6, best first):
+// an activated effect, a Spell or Trap, or the Arrive effect of the unit being summoned.
+const SUMMONS = new Set(['summon', 'stack', 'bond', 'ascend']);
+function targetChoices(s, me, a) {
+  if (a.uid == null || !s.cards[a.uid]) return null;
+  const d = CARDS[s.cards[a.uid].id];
+  const e = a.type === 'act' ? d.fx[a.eff] : (a.type === 'cast' || a.type === 'activate') ? d.fx.find((x) => x.kind === 'cast')
+    : SUMMONS.has(a.type) ? d.fx.find((x) => x.kind === 'arrive' && x.target) : null;
+  if (!e || !e.target || (e.target.count || 1) > 1) return null;
+  let opts;
+  try { opts = targetOptions(s, me, a.uid, e.target, makeCtx(s, me, a.uid, {})); } catch { return null; }
+  if (opts.length < 2) return null;
+  const key = (u) => { const c = s.cards[u]; const w = cardWorth(s, u, me); return c && c.side !== me && c.zone !== 'grave' ? w + 10 : w; };
+  return opts.sort((x, y) => key(y) - key(x)).slice(0, 6);
+}
+
+// Play each move out and score where it leaves us; with depth 2, the most promising moves also
+// get their best follow-up move, so two-step plays (summon then use its effect, search then
+// summon what was found) are seen.
+function aiMain(s, req, me, L, mem = { plan: null }) {
   const acts = req.actions;
   const fallback = acts.find((a) => a.type === 'battle') || acts.find((a) => a.type === 'end') || { type: 'end' };
   const base = scoreAfter(copy(s, me, L), me, req.phase, L);
-  let best = fallback;
-  let bestScore = base + L.margin;
-  let dig = null, digScore = -Infinity;
-  for (const a of acts) {
-    if (a.type === 'battle' || a.type === 'end') continue;
+  const scored = [];
+  for (const cand of candidates(s, me, acts, L)) {
     const c = copy(s, me, L);
-    if (!simulate(c, me, L, doAction(c, me, a))) continue;
+    if (!simulate(c, me, L, doAction(c, me, cand.a), cand.plan)) continue;
     let sc = scoreAfter(c, me, req.phase, L);
     if (L.noise) sc += (rnd(s) * 2 - 1) * L.noise;
-    if (sc > bestScore) { best = a; bestScore = sc; }
-    if (isDig(s, a) && sc > digScore) { dig = a; digScore = sc; }
+    scored.push({ ...cand, sc, total: sc });
+  }
+  if (L.depth > 1 && scored.length) {
+    const top = scored.slice().sort((x, y) => y.sc - x.sc).slice(0, FOLLOW_UPS);
+    for (const x of top) {
+      if (x.sc >= 1e4 || x.sc <= -1e4) continue;
+      const c = copy(s, me, L);
+      if (!simulate(c, me, L, doAction(c, me, x.a), x.plan) || c.winner != null) continue;
+      let best2 = scoreAfter(copy(c, me, { ...L, peek: true }), me, req.phase, L);
+      const acts2 = mainActions(c, me);
+      for (const cand2 of candidates(c, me, acts2, { ...L, plan: true })) {
+        const c2 = copy(c, me, { ...L, peek: true });
+        if (!simulate(c2, me, L, doAction(c2, me, cand2.a), cand2.plan)) continue;
+        best2 = Math.max(best2, scoreAfter(c2, me, req.phase, L));
+      }
+      // A move is as good as the best position it leads to (doing nothing more is allowed).
+      x.total = Math.max(x.sc, best2 - FOLLOW_DISCOUNT);
+    }
+  }
+  let best = null, bestScore = base + L.margin;
+  let dig = null, digScore = -Infinity;
+  for (const x of scored) {
+    if (x.total > bestScore) { best = x; bestScore = x.total; }
+    if (isDig(s, x.a) && x.sc > digScore) { dig = x; digScore = x.sc; }
   }
   // Draw and search before anything else, as long as it costs nothing in the scoring.
-  if (dig && dig !== best && digScore >= base - 0.05) return dig;
-  return best;
+  if (dig && dig !== best && digScore >= base - 0.05) best = dig;
+  mem.plan = best ? best.plan : null;
+  return best ? best.a : fallback;
 }
 
 // ------------------------------------------------------------------ battle
@@ -366,9 +468,35 @@ function aiBattle(s, req, me, L) {
       if (bestScore > evaluate(c0, me, L) + 0.6) return best;
     }
   }
-  const pick = chooseAttack(s, me, req.attacks, L);
+  const pick = L.battleSearch ? searchAttack(s, me, req.attacks, L) : chooseAttack(s, me, req.attacks, L);
   if (pick) return { type: 'attack', uid: pick.uid, target: pick.target };
   return { type: 'main2' };
+}
+
+// Try each attack, followed by the rest of the battle played the usual way, and keep the one that
+// leaves us best off, or none if stopping now is better.
+function searchAttack(s, me, attacks, L) {
+  const opts = [];
+  for (const x of attacks) {
+    if (x.direct) opts.push({ uid: x.uid, target: null });
+    for (const t of x.targets) opts.push({ uid: x.uid, target: t });
+  }
+  if (!opts.length) return null;
+  // Lethal from direct attacks alone: take it.
+  const directs = attacks.filter((x) => x.direct);
+  if (directs.length && directs.reduce((n, x) => n + atkOf(s, x.uid), 0) >= s.players[1 - me].lp) return { uid: directs[0].uid, target: null };
+  const quick = chooseAttack(s, me, attacks, L, true);
+  let best = null, bestScore = evaluate(copy(s, me, L), me, L) + 0.1;
+  for (const o of opts.slice(0, 30)) {
+    const c = copy(s, me, L);
+    const line = (function* () { yield* attack(c, me, o.uid, o.target); yield* battleSim(c, me); })();
+    if (!simulate(c, me, L, line)) continue;
+    let sc = evaluate(c, me, L);
+    // Ties go to the usual choice, which already prefers sensible trades.
+    if (quick && o.uid === quick.uid && o.target === quick.target) sc += 0.05;
+    if (sc > bestScore) { best = o; bestScore = sc; }
+  }
+  return best;
 }
 
 // ------------------------------------------------------------------ choices
@@ -435,14 +563,12 @@ function* continueWindow(s, me, event, option) {
   if (s.winner != null) return;
   const w = s.window;
   if (s.battle) {
+    // The attack goes on as in the duel: negated, replayed (the defending side changed), or to damage.
     const B = s.battle;
     s.battle = null;
     const p = s.cards[B.a] ? s.cards[B.a].side : s.active;
-    if (!B.negated && onField(s, B.a) && s.cards[B.a].faceUp && s.cards[B.a].pos === 'atk' &&
-      (B.t == null || (onField(s, B.t) && s.cards[B.t].zone === 'unit' && s.cards[B.t].side !== p))) {
-      yield* damageStep(s, p, B.a, B.t);
-    }
-  } else if (w && w.t === 'summon' && !w.flip && s.cards[w.uid] && s.cards[w.uid].zone === 'unit' && s.cards[w.uid].faceUp) {
+    yield* finishAttack(s, p, B.a, B.t, B, B.defenders ?? unitsOf(s, 1 - p).length);
+  } else if (w && w.t === 'summon' && !w.flip && !w.special && s.cards[w.uid] && s.cards[w.uid].zone === 'unit' && s.cards[w.uid].faceUp) {
     yield* trigger(s, w.uid, 'arrive');
   }
 }

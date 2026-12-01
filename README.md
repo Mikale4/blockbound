@@ -80,15 +80,19 @@ There is no online play: every opponent is the AI on your device.
 - 8000 LP and 5 cards each; decks hold 40 to 60 cards, plus a Forge of up to 20. Reduce your opponent to 0, or make
   them draw from an empty deck. At turn 60 the duelist with more LP wins.
 - Turn: Draw, Main, Battle, Main 2, End. Draw until you hold 5 cards (none if you already
-  do). The first player cannot attack on the first turn. At the end of your turn, discard down
+  do; if you hold 5 or more and none can be played, the hand is shuffled into the deck and you
+  draw 5). The first player cannot attack on the first turn. At the end of your turn, discard down
   to 5.
 - Normal Summon as many units as you like, face-up in Attack or Defense Position (units are
   never set). Tier 5 to 6 needs one offering, Tier 7 and above two.
 - ATK against ATK: the weaker unit is destroyed and its controller takes the difference.
   ATK against DEF: the defender is destroyed if ATK is higher (no damage unless Pierce); if
-  lower, the attacker's controller takes the difference.
+  lower, the attacker's controller takes the difference. If the number of units on the
+  defending side changes after an attack is declared, the attack is replayed: the attacker
+  picks a new target or calls it off. A unit that attacked cannot change position that turn.
 - Traps are set first and can be used from the next turn, usually in response to attacks or
-  summons. Activations form a chain that resolves last in, first out.
+  summons (including summons made by effects, once they finish). Activations form a chain that
+  resolves last in, first out.
 - Monoliths live in your Forge. Send units whose Tiers add up exactly to a Monolith's Tier to
   Stack Summon it. Generic Monoliths take any units; others need a certain kind among them.
 - Bond units also live in the Forge. Send units that match each material they list (for

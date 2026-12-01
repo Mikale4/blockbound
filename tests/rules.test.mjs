@@ -4,9 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/data/cards.js';
-import { createDuel, place, newCard, CARDS, HAND_LIMIT, HAND_START, DECK_MIN, TURN_LIMIT, FORGE_MAX } from '../js/engine/core.js';
+import { createDuel, place, newCard, CARDS, HAND_LIMIT, HAND_START, DECK_MIN, TURN_LIMIT, FORGE_MAX, LP_START } from '../js/engine/core.js';
 import { COLLECTIBLE } from '../js/data/cards.js';
-import { duel, doAction, mainActions, canStack } from '../js/engine/rules.js';
+import { duel, doAction, mainActions, canStack, attack, activateCard, drawPhase } from '../js/engine/rules.js';
 import { runSync } from '../js/engine/runner.js';
 import { makeAI } from '../js/engine/ai.js';
 import { upgradeSave, deckProblems, freshSave, grant, canAdd } from '../js/meta/save.js';
@@ -173,4 +173,136 @@ test('the Forge holds up to 20 cards', () => {
   assert.ok(!deckProblems(s, deck).some((p) => /Forge/.test(p)));
   deck.forge.push(monos[0]);
   assert.ok(deckProblems(s, deck).some((p) => /Forge can hold at most 20/.test(p)));
+});
+
+test('the AI Stack Summons in Attack Position when the summon removes the stronger enemy', () => {
+  const s = setup(21);
+  // Opponent: one unit stronger than Sunken Ziggurat (2500 ATK). Ziggurat's Arrive returns it to the hand.
+  const big = COLLECTIBLE.find((id) => CARDS[id].kind === 'unit' && !CARDS[id].mono && CARDS[id].atk >= 2800 && !CARDS[id].fx.length && !CARDS[id].kw.length)
+    || COLLECTIBLE.find((id) => CARDS[id].kind === 'unit' && !CARDS[id].mono && CARDS[id].atk >= 2800);
+  give(s, 1, big, 'unit');
+  give(s, 0, 'n_squire', 'unit'); // Tier 4
+  give(s, 0, 'cs_bosun', 'unit'); // Tier 3
+  const zig = give(s, 0, 'n_ziggurat', 'forge');
+  for (const level of ['normal', 'auto']) {
+    const ai = makeAI(level);
+    const a = ai(s, { decide: 'main', player: 0, phase: 'main1', actions: mainActions(s, 0) });
+    assert.equal(a.type, 'stack', `${level}: Stack Summons`);
+    assert.equal(a.uid, zig);
+    assert.equal(a.pos, 'atk', `${level}: in Attack Position`);
+  }
+});
+
+test('in Main Phase 2 against an empty field, the AI summons attackers in Attack and walls in Defense', () => {
+  for (const level of ['normal', 'auto']) {
+    const s = setup(23);
+    s.phase = 'main2';
+    const squire = give(s, 0, 'n_wyrmling', 'hand'); // 1900 ATK / 600 DEF, no effects
+    const ai = makeAI(level);
+    const a = ai(s, { decide: 'main', player: 0, phase: 'main2', actions: mainActions(s, 0) });
+    assert.equal(a.uid, squire, `${level}: summons it`);
+    assert.equal(a.pos, 'atk', `${level}: 1900 / 600 goes in Attack Position`);
+    const s2 = setup(24);
+    s2.phase = 'main2';
+    const crab = give(s2, 0, 't_crab', 'hand'); // 500 ATK / 1700 DEF
+    const b = makeAI(level)(s2, { decide: 'main', player: 0, phase: 'main2', actions: mainActions(s2, 0) });
+    assert.equal(b.uid, crab, `${level}: summons the wall`);
+    assert.equal(b.pos, 'def', `${level}: 500 / 1700 goes in Defense Position`);
+  }
+});
+
+test('replay: Warpath Ambush puts a unit on the field, so a direct attack must pick a new target or stop', () => {
+  const s = setup(31);
+  s.active = 1; s.phase = 'battle';
+  const raider = give(s, 0, 'wb_raider', 'deck');
+  give(s, 0, 'wb_warpath', 'back', { faceUp: false, setTurn: 1 });
+  const foe = give(s, 1, 'n_squire', 'unit');
+  let asked = null;
+  run(s, attack(s, 1, foe, null), (st, req) => {
+    if (req.decide === 'respond') return req.options.find((o) => st.cards[o.uid].id === 'wb_warpath') || null;
+    if (req.decide === 'choose') return [raider];
+    if (req.decide === 'replay') { asked = req; return null; }
+    return ender(st, req);
+  });
+  assert.ok(asked, 'a replay was offered');
+  assert.equal(asked.direct, false, 'no more direct attack: there is a unit now');
+  assert.ok(asked.targets.includes(raider));
+  assert.equal(s.players[0].lp, LP_START, 'the direct attack did not go through');
+  assert.equal(s.cards[foe].attacks, 0, 'calling it off leaves the attack unused');
+  // Choosing the new target instead: the attack goes on against it.
+  const s2 = setup(32);
+  s2.active = 1; s2.phase = 'battle';
+  const r2 = give(s2, 0, 'wb_raider', 'deck');
+  give(s2, 0, 'wb_warpath', 'back', { faceUp: false, setTurn: 1 });
+  const big = give(s2, 1, 'wb_ogre', 'unit'); // 2400 ATK
+  run(s2, attack(s2, 1, big, null), (st, req) => {
+    if (req.decide === 'respond') return req.options.find((o) => st.cards[o.uid].id === 'wb_warpath') || null;
+    if (req.decide === 'choose') return [r2];
+    if (req.decide === 'replay') return r2;
+    return ender(st, req);
+  });
+  assert.equal(s2.cards[r2].zone, 'grave', 'the new target was attacked and destroyed (it was in Defense Position)');
+  assert.equal(s2.players[0].lp, LP_START);
+});
+
+test('a unit that attacked this turn cannot change its position', () => {
+  const s = setup(33);
+  s.phase = 'battle';
+  const u = give(s, 0, 'n_squire', 'unit');
+  s.cards[u].turnIn = 1;
+  run(s, attack(s, 0, u, null));
+  s.phase = 'main2';
+  assert.ok(!mainActions(s, 0).some((a) => a.type === 'pos' && a.uid === u));
+});
+
+test('Special Summons can be answered: Sinkhole destroys a unit brought back by Rekindle', () => {
+  const s = setup(34);
+  const raider = give(s, 0, 'wb_raider', 'grave'); // 1700 ATK
+  give(s, 1, 'n_sinkhole', 'back', { faceUp: false, setTurn: 1 });
+  const rk = give(s, 0, 'n_rekindle', 'hand');
+  let window = false;
+  run(s, activateCard(s, 0, rk), (st, req) => {
+    if (req.decide === 'respond' && req.event.t === 'summon') { window = true; return req.options.find((o) => st.cards[o.uid].id === 'n_sinkhole') || null; }
+    if (req.decide === 'choose') return [raider];
+    return ender(st, req);
+  });
+  assert.ok(window, 'the opponent got a response window after the Special Summon');
+  assert.equal(s.cards[raider].zone, 'grave', 'Sinkhole destroyed it');
+});
+
+test('Draw Phase: a full hand with no playable card is shuffled into the deck and a new hand of 5 is drawn', () => {
+  const s = setup(41);
+  s.phase = 'draw';
+  // Five Tier 7 units and no units to offer: nothing can be played.
+  const stuck = [0, 1, 2, 3, 4].map(() => give(s, 0, 'e_magma', 'hand'));
+  const deckBefore = s.players[0].deck.length;
+  run(s, drawPhase(s, 0));
+  assert.equal(s.players[0].hand.length, 5);
+  assert.equal(s.players[0].deck.length, deckBefore, 'the 5 went in and 5 came out');
+  assert.ok(stuck.some((u) => s.cards[u].zone === 'deck'), 'the old hand went into the deck');
+  assert.ok(s.log.some((l) => /no card they can play/.test(l.text)));
+});
+
+test('Draw Phase: no redraw when any card in a full hand can be played', () => {
+  const s = setup(42);
+  s.phase = 'draw';
+  const hand = [0, 1, 2, 3].map(() => give(s, 0, 'e_magma', 'hand'));
+  hand.push(give(s, 0, 'n_stonewall', 'hand')); // a Trap can be set
+  run(s, drawPhase(s, 0));
+  assert.deepEqual(s.players[0].hand.slice().sort(), hand.slice().sort(), 'same hand: setting the Trap is a play');
+  // Back row full: the Trap can no longer be set, so the hand is stuck and gets redrawn.
+  const s2 = setup(43);
+  s2.phase = 'draw';
+  for (let i = 0; i < 5; i++) give(s2, 0, 'n_sinkhole', 'back', { faceUp: false, setTurn: 1 });
+  [0, 1, 2, 3].forEach(() => give(s2, 0, 'e_magma', 'hand'));
+  give(s2, 0, 'n_stonewall', 'hand');
+  run(s2, drawPhase(s2, 0));
+  assert.ok(s2.log.some((l) => /no card they can play/.test(l.text)));
+  // A hand below 5 just refills, whatever is in it.
+  const s3 = setup(44);
+  s3.phase = 'draw';
+  [0, 1, 2].forEach(() => give(s3, 0, 'e_magma', 'hand'));
+  run(s3, drawPhase(s3, 0));
+  assert.equal(s3.players[0].hand.length, 5);
+  assert.ok(!s3.log.some((l) => /no card they can play/.test(l.text)));
 });

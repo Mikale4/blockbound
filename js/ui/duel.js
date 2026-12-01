@@ -38,7 +38,7 @@ export class DuelScreen {
     // Auto plays at Normal, which does not look at the opponent's face-down cards.
     // ?auto in the address starts every duel with it on. Set before the coin toss, so
     // switching Auto on during the toss carries into the duel.
-    this.autoAI = makeAI('normal');
+    this.autoAI = makeAI('auto');
     this.auto = /[?&]auto\b/.test(location.search);
     this.paintAuto();
     const first = cfg.first ?? (await this.coinToss());
@@ -348,6 +348,14 @@ export class DuelScreen {
       case 'attack': sfx('attack'); await b.attackFx(ev.a, ev.d, s.cards[ev.a] ? s.cards[ev.a].side : s.active); break;
       case 'battle': sfx('hit'); await this.wait(0.15); break;
       case 'attackStopped': this.floatAtCard(ev.a, ev.endBattle ? 'Battle over' : 'Stopped', 'buff'); await this.wait(0.45); break;
+      case 'replay': this.floatAtCard(ev.a, 'Replay', 'buff'); await this.wait(0.45); break;
+      case 'redraw': {
+        this.refresh(s);
+        sfx('draw');
+        toast(ev.p === 0 ? 'No card in your hand could be played: it was shuffled into your deck, and you draw a new hand.' : 'Your opponent could not play any card in their hand: they shuffle it into their deck and draw a new hand.');
+        await this.wait(0.8);
+        break;
+      }
       // These three arrive just before the card moves, so take it off the board here rather than syncing.
       case 'destroy': for (const u of ev.uids) b.shatter(u); sfx('shatter'); this.vibrate(40); await this.wait(0.6); for (const u of ev.uids) b.removeCard(u); this.refresh(s); break;
       case 'toGrave': if (['unit', 'back', 'terrain'].includes(ev.from)) b.removeCard(ev.uid); this.refresh(s); await this.wait(0.12); break;
@@ -577,6 +585,7 @@ export class DuelScreen {
       case 'respond': return this.setupRespond(s, req);
       case 'yesno': return this.setupYesNo(s, req);
       case 'pos': return this.setupPos(s, req);
+      case 'replay': return this.setupReplay(s, req);
       default: return this.resolve(null);
     }
   }
@@ -736,6 +745,28 @@ export class DuelScreen {
       if (t == null || !opt.targets.includes(t)) return;
       this.pickMode = null;
       this.resolve({ type: 'attack', uid, target: t });
+    };
+  }
+
+  // A replay: the defending side changed after the attack was declared. Pick a new target, attack
+  // directly if that is allowed now, or call the attack off (the unit can still attack later).
+  setupReplay(s, req) {
+    const uid = req.uid;
+    this.board.highlight([...this.zonesOf([uid], 0xffb259), ...this.zonesOf(req.targets, 0xff5d73)]);
+    const ask = h('div.ask.top', h('div.q', `Replay: ${CARDS[s.cards[uid].id].name} needs a new target`));
+    if (req.targets.length) ask.append(h('div.muted', 'The defending side changed. Tap a red unit to attack it.'));
+    const row = h('div.row');
+    const stop = () => { this.pickMode = null; this.backAction = null; this.resolve(null); };
+    if (req.direct) row.append(h('button.btn.red', { onclick: () => { this.pickMode = null; this.resolve('direct'); } }, 'Direct attack'));
+    row.append(h('button.btn.ghost', { onclick: stop }, "Don't attack"));
+    this.backAction = stop;
+    ask.append(row);
+    this.ui.layer.append(ask);
+    this.hint('');
+    this.pickMode = (t) => {
+      if (t == null || !req.targets.includes(t)) return;
+      this.pickMode = null;
+      this.resolve(t);
     };
   }
 

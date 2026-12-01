@@ -48,9 +48,7 @@ function* turn(s) {
 
   s.phase = 'draw';
   yield ev({ t: 'phase', phase: 'draw' });
-  // Draw until the hand holds HAND_START cards (none if it already does).
-  const need = HAND_START - P(s, p).hand.length;
-  if (need > 0) yield* draw(s, p, need);
+  yield* drawPhase(s, p);
   if (s.winner != null) return;
   yield* triggerField(s, 'turnStart', p);
 
@@ -75,6 +73,7 @@ function* turn(s) {
   yield* runChain(s, p, { t: 'end', player: p });
   yield* triggerField(s, 'turnEnd', p);
   yield* endOfTurnFates(s);
+  yield* summonWindows(s);
   for (const c of Object.values(s.cards)) {
     if (c.mods.length) c.mods = c.mods.filter((m) => !m.turn);
   }
@@ -110,8 +109,37 @@ function* mainPhase(s, p) {
     if (!a || a.type === 'end') return 'end';
     if (a.type === 'battle') return 'battle';
     yield* doAction(s, p, a);
+    yield* summonWindows(s);
   }
   return 'end';
+}
+
+// The Draw Phase: draw until the hand holds HAND_START cards (none if it already does). A full
+// hand with nothing playable would never change, so it is shuffled into the deck and a fresh
+// hand of HAND_START is drawn.
+export function* drawPhase(s, p) {
+  const need = HAND_START - P(s, p).hand.length;
+  if (need > 0) { yield* draw(s, p, need); return; }
+  if (handPlayable(s, p)) return;
+  const n = P(s, p).hand.length;
+  log(s, `${P(s, p).name} has no card they can play: their hand of ${n} is shuffled into the deck and they draw ${HAND_START}.`);
+  for (const u of P(s, p).hand.slice()) place(s, u, 'deck');
+  shuffle(s, P(s, p).deck);
+  yield ev({ t: 'redraw', p, n });
+  yield* draw(s, p, HAND_START);
+}
+
+// Can player p do anything with a card in their hand this turn (summon, Ascend or use a Hand Act
+// with a unit; cast or set a Spell; set a Trap)? Judged as at the start of the Main Phase.
+export function handPlayable(s, p) {
+  const phase = s.phase;
+  s.phase = 'main1';
+  try {
+    const hand = new Set(P(s, p).hand);
+    return mainActions(s, p).some((a) => a.uid != null && hand.has(a.uid));
+  } finally {
+    s.phase = phase;
+  }
 }
 
 export function canNormal(s, p, uid) {
@@ -144,7 +172,8 @@ export function mainActions(s, p) {
   for (const uid of unitsOf(s, p)) {
     const c = s.cards[uid], d = def(s, uid);
     if (!c.faceUp && c.setTurn !== s.turn && c.posTurn !== s.turn) out.push({ type: 'flip', uid });
-    if (c.faceUp && c.turnIn !== s.turn && c.posTurn !== s.turn && !restricted(s, uid, 'noPos')) out.push({ type: 'pos', uid });
+    // Position: once per turn, not on the turn it arrived, and not after it attacked (as in Master Duel).
+    if (c.faceUp && c.turnIn !== s.turn && c.posTurn !== s.turn && !c.attacks && !restricted(s, uid, 'noPos')) out.push({ type: 'pos', uid });
     if (c.faceUp) for (let i = 0; i < d.fx.length; i++) if (d.fx[i].kind === 'act' && canEffect(s, p, uid, i)) out.push({ type: 'act', uid, eff: i });
   }
   for (const uid of backOf(s, p)) {
@@ -184,9 +213,10 @@ export function* doAction(s, p, a) {
     case 'act': return yield* activateEffect(s, p, a.uid, a.eff);
     case 'flip': return yield* flipSummon(s, p, a.uid);
     case 'pos': return yield* changePos(s, p, a.uid);
-    case 'stack': return yield* stackSummon(s, p, a.uid);
-    case 'bond': return yield* bondSummon(s, p, a.uid);
-    case 'ascend': return yield* ascendSummon(s, p, a.uid);
+    // An action may carry the position (the AI chooses it by playing both out); otherwise the player is asked.
+    case 'stack': return yield* stackSummon(s, p, a.uid, null, { pos: a.pos });
+    case 'bond': return yield* bondSummon(s, p, a.uid, null, { pos: a.pos });
+    case 'ascend': return yield* ascendSummon(s, p, a.uid, { pos: a.pos });
     default: return false;
   }
 }
@@ -265,7 +295,7 @@ export function canStack(s, p, monoUid, pool = unitsOf(s, p)) {
 }
 
 // Stack Summon: send units whose Tiers add up exactly to the Monolith's Tier to the grave.
-export function* stackSummon(s, p, monoUid, pool = null, { cancel = true } = {}) {
+export function* stackSummon(s, p, monoUid, pool = null, { cancel = true, pos: chosen = null } = {}) {
   const d = def(s, monoUid);
   const options = pool || unitsOf(s, p);
   const sets = stackSets(s, d, options, 200);
@@ -275,7 +305,7 @@ export function* stackSummon(s, p, monoUid, pool = null, { cancel = true } = {})
     cancel, ai: 'stack', sets, prompt: `Stack units with Tiers totalling ${d.tier}`,
   };
   if (!picks || !stackValid(s, d, picks)) return false;
-  const pos = yield { decide: 'pos', player: p, uid: monoUid, prompt: `Summon ${d.name} in which position?` };
+  const pos = chosen || (yield { decide: 'pos', player: p, uid: monoUid, prompt: `Summon ${d.name} in which position?` });
   s.stats[p].stacks++;
   log(s, `${P(s, p).name} stacks ${picks.map((u) => nameOf(s, u)).join(', ')} into ${d.name}.`);
   yield ev({ t: 'stack', uid: monoUid, p, mats: picks.slice() });
@@ -301,7 +331,7 @@ export function canBond(s, p, uid, pool = unitsOf(s, p)) {
   return bondSets(s, d, pool, 1).length > 0;
 }
 
-export function* bondSummon(s, p, uid, pool = null, { cancel = true } = {}) {
+export function* bondSummon(s, p, uid, pool = null, { cancel = true, pos: chosen = null } = {}) {
   const d = def(s, uid);
   const options = pool || unitsOf(s, p);
   const sets = bondSets(s, d, options, 200);
@@ -312,7 +342,7 @@ export function* bondSummon(s, p, uid, pool = null, { cancel = true } = {}) {
     cancel, ai: 'bond', sets, prompt: `Bond: ${d.bondText || `${n} materials`}`,
   };
   if (!picks || !bondValid(s, d, picks)) return false;
-  const pos = yield { decide: 'pos', player: p, uid, prompt: `Summon ${d.name} in which position?` };
+  const pos = chosen || (yield { decide: 'pos', player: p, uid, prompt: `Summon ${d.name} in which position?` });
   s.stats[p].bonds++;
   log(s, `${P(s, p).name} bonds ${picks.map((u) => nameOf(s, u)).join(', ')} into ${d.name}.`);
   yield ev({ t: 'bond', uid, p, mats: picks.slice() });
@@ -332,7 +362,7 @@ export function* bondSummon(s, p, uid, pool = null, { cancel = true } = {}) {
 
 // Ascend Summon: the unit replaces a matching face-up unit you control, which goes to the grave.
 // Works from the hand (a main action) or the deck (some effects).
-export function* ascendSummon(s, p, uid, { cancel = true } = {}) {
+export function* ascendSummon(s, p, uid, { cancel = true, pos = 'atk' } = {}) {
   const d = def(s, uid);
   const bases = ascendBases(s, p, uid);
   if (!bases.length) return false;
@@ -349,7 +379,7 @@ export function* ascendSummon(s, p, uid, { cancel = true } = {}) {
   if (s.winner != null) return false;
   const at = P(s, p).units[slot] == null ? slot : freeUnit(s, p);
   if (at < 0) return false;
-  place(s, uid, 'unit', { side: p, slot: at, faceUp: true, pos: 'atk' });
+  place(s, uid, 'unit', { side: p, slot: at, faceUp: true, pos: pos === 'def' ? 'def' : 'atk' });
   const c = s.cards[uid];
   c.turnIn = s.turn;
   c.how = 'ascend';
@@ -653,6 +683,18 @@ export function* runChain(s, starter, event) {
   }
   s.window = null;
   yield* resolveChain(s);
+  if (!s.chain.length) yield* summonWindows(s);
+}
+
+// Response windows for Special Summons made while a chain was resolving ("when your opponent
+// summons" cards can answer them, as in Master Duel, once the summon has finished).
+export function* summonWindows(s) {
+  for (let guard = 0; guard < 20 && s.pendingSummons && s.pendingSummons.length && s.winner == null; guard++) {
+    const { uid, p, moved } = s.pendingSummons.shift();
+    const c = s.cards[uid];
+    if (!c || c.zone !== 'unit' || !c.faceUp || c.moved !== moved) continue;
+    yield* runChain(s, p, { t: 'summon', uid, player: p, special: true });
+  }
 }
 
 export function* resolveChain(s) {
@@ -695,6 +737,7 @@ function* battlePhase(s, p) {
     if (a.type === 'end') return 'end';
     if (a.type === 'attack') yield* attack(s, p, a.uid, a.target ?? null);
     else if (a.type === 'activate' || a.type === 'cast') yield* activateCard(s, p, a.uid);
+    yield* summonWindows(s);
   }
   return 'main2';
 }
@@ -710,39 +753,72 @@ export function canAttack(s, uid) {
   return true;
 }
 
-export function attackOptions(s, p) {
+// What a unit of player p may attack right now: target units (Guard and Veil applied) and whether
+// it may attack directly (no units there, or Swift).
+export function attackTargets(s, p, uid) {
   const opps = unitsOf(s, 1 - p);
   // Veil: cannot be attacked while its controller has a unit without Veil.
   let open = opps.filter((u) => !(s.cards[u].faceUp && hasKw(s, u, 'veil')));
   if (!open.length) open = opps;
   const guards = open.filter((u) => s.cards[u].faceUp && hasKw(s, u, 'guard'));
+  const targets = guards.length ? guards : open;
+  const direct = !guards.length && (opps.length === 0 || hasKw(s, uid, 'swift'));
+  return { targets: targets.slice(), direct };
+}
+
+export function attackOptions(s, p) {
   const out = [];
   for (const uid of unitsOf(s, p)) {
     if (!canAttack(s, uid)) continue;
-    const targets = guards.length ? guards : open;
-    const direct = !guards.length && (opps.length === 0 || hasKw(s, uid, 'swift'));
-    if (targets.length || direct) out.push({ uid, targets: targets.slice(), direct });
+    const { targets, direct } = attackTargets(s, p, uid);
+    if (targets.length || direct) out.push({ uid, targets, direct });
   }
   return out;
 }
 
-export function* attack(s, p, a, t) {
+export function* attack(s, p, a, t, replays = 0) {
   const A = s.cards[a];
   A.attacks++;
   s.stats[p].attacks++;
-  s.battle = { a, t, negated: false, endBattle: false };
+  const defenders = unitsOf(s, 1 - p).length;
+  s.battle = { a, t, negated: false, endBattle: false, defenders };
   log(s, t == null ? `${nameOf(s, a)} attacks directly!` : `${nameOf(s, a)} attacks ${s.cards[t].faceUp ? nameOf(s, t) : 'a face-down unit'}.`);
   yield ev({ t: 'attack', a, d: t, p });
   yield* runChain(s, p, { t: 'attack', uid: a, target: t, player: p });
   const B = s.battle;
   s.battle = null;
   if (s.winner != null) return;
+  yield* finishAttack(s, p, a, t, B, defenders, replays);
+}
+
+// After the attack's response window: stop if it was negated; replay if the number of units on
+// the defending side changed (a unit was summoned, or one left); otherwise on to damage.
+export function* finishAttack(s, p, a, t, B, defenders, replays = 0) {
   if (B.negated) {
     if (B.endBattle) s.endBattle = s.turn;
     yield ev({ t: 'attackStopped', a, endBattle: B.endBattle });
     return;
   }
   if (!onField(s, a) || !s.cards[a].faceUp || s.cards[a].pos !== 'atk' || s.cards[a].side !== p) return;
+  if (unitsOf(s, 1 - p).length !== defenders && replays < 3) {
+    // Replay: the attacker chooses a new target (directly only if allowed now) or calls the attack
+    // off, in which case the unit may still attack later this Battle Phase.
+    const { targets, direct } = attackTargets(s, p, a);
+    log(s, `The number of units changed: ${nameOf(s, a)} may choose a new target.`);
+    yield ev({ t: 'replay', a, p });
+    const pick = targets.length || direct
+      ? yield { decide: 'replay', player: p, uid: a, targets, direct, prompt: `${nameOf(s, a)}: choose a new target, or call off the attack` }
+      : null;
+    s.cards[a].attacks--;
+    s.stats[p].attacks--;
+    if (pick == null || (pick === 'direct' && !direct) || (pick !== 'direct' && !targets.includes(pick))) {
+      log(s, `${nameOf(s, a)} does not attack.`);
+      yield ev({ t: 'attackStopped', a, endBattle: false });
+      return;
+    }
+    yield* attack(s, p, a, pick === 'direct' ? null : pick, replays + 1);
+    return;
+  }
   if (t != null && (!onField(s, t) || s.cards[t].side === p || s.cards[t].zone !== 'unit')) return;
   yield* damageStep(s, p, a, t);
 }
@@ -1005,6 +1081,8 @@ export function* specialSummon(s, p, uid, { pos = 'atk', faceDown = false, arriv
   log(s, `${P(s, p).name} special summons ${nameOf(s, uid)}${from === 'unit' ? '' : ` from the ${from === 'banished' ? 'banished zone' : from}`}.`);
   yield ev({ t: 'summon', uid, p, how: 'special', from });
   if (arrive && !faceDown) yield* afterSummon(s, p, uid, false);
+  // Once whatever summoned it has fully resolved, the opponent may respond to the summon.
+  if (!faceDown && s.cards[uid]) (s.pendingSummons ||= []).push({ uid, p, moved: s.cards[uid].moved });
   return true;
 }
 
