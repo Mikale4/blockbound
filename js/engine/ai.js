@@ -1,17 +1,17 @@
 // The duel AI. It plays every main-phase option out on a copy of the duel, then scores the
 // result; attacks and responses are judged the same way. It does not peek at face-down cards
 // (except on Hard) and it shuffles both decks in its copies so it cannot read the next draw.
-import { CARDS, defineCards, atkOf, defOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen, HAND_LIMIT, HAND_START } from './core.js';
+import { CARDS, defineCards, atkOf, hpOf, maxHpOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen, restricted, HAND_LIMIT, HAND_START } from './core.js';
 import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks, canNormal, mainActions, targetOptions, makeCtx, finishAttack } from './rules.js';
 import { runSync } from './runner.js';
 
 defineCards([
-  { id: '__hidden_unit', name: 'Face-down unit', kind: 'unit', tier: 4, atk: 0, def: 1300, collectible: false },
+  { id: '__hidden_unit', name: 'Face-down unit', kind: 'unit', tier: 4, atk: 0, hp: 13000, collectible: false },
   { id: '__hidden_back', name: 'Face-down card', kind: 'trap', sub: 'normal', collectible: false },
 ]);
 
 // noise: randomness added to scores. skipRespond: chance of not even considering a response.
-// plan: settle positions (Forge and Ascend summons) and effect targets by playing each one out.
+// plan: settle effect targets by playing each one out.
 // depth 2: also look at the best follow-up to each of the most promising moves.
 // battleSearch: choose attacks by playing each one (and the rest of the battle) out.
 const LEVELS = {
@@ -29,7 +29,7 @@ const FOLLOW_DISCOUNT = 0.3;
 export function makeAI(level = 'normal') {
   // A level name, or settings on top of Normal (for testing).
   const L = typeof level === 'object' ? { ...LEVELS.normal, ...level } : LEVELS[level] || LEVELS.normal;
-  // What this AI decided in advance for the action it is carrying out (a target, a position).
+  // What this AI decided in advance for the action it is carrying out (a target).
   const mem = { plan: null };
   return (s, req) => decide(s, req, L, mem);
 }
@@ -42,7 +42,6 @@ function decide(s, req, L, mem) {
     case 'choose': return planned(mem, req) || aiChoose(s, req, me);
     case 'respond': return aiRespond(s, req, me, L);
     case 'yesno': return req.ai !== false;
-    case 'pos': return planned(mem, req) || aiPos(s, req.uid, me);
     case 'replay': return aiReplay(s, req, me, L);
     default: return null;
   }
@@ -56,11 +55,10 @@ function aiReplay(s, req, me, L, quick = false) {
   return pick ? (pick.target == null ? 'direct' : pick.target) : null;
 }
 
-// Answer a target or position request from the plan made when the action was chosen.
+// Answer a target request from the plan made when the action was chosen.
 function planned(plan, req) {
   const p = plan && plan.plan;
   if (!p) return null;
-  if (req.decide === 'pos' && p.pos && req.uid === p.uid) { plan.plan = null; return p.pos; }
   // Only single targets are planned (effects with several targets use the usual choice).
   if (req.decide === 'choose' && req.kind === 'target' && p.target != null && req.source === p.uid && req.max <= 1 && req.options.includes(p.target)) {
     plan.plan = null;
@@ -88,7 +86,7 @@ function copy(s, me, L) {
   return c;
 }
 
-// Decisions inside a played-out line. `plan` (a target or position) answers the first matching
+// Decisions inside a played-out line. `plan` (a target) answers the first matching
 // request, as it will in the real duel.
 function simDecider(me, L, plan = null) {
   const mem = { plan };
@@ -97,7 +95,6 @@ function simDecider(me, L, plan = null) {
       case 'choose': return planned(mem, req) || aiChoose(s, req, req.player);
       case 'respond': return null;
       case 'yesno': return req.ai !== false;
-      case 'pos': return planned(mem, req) || aiPos(s, req.uid, req.player);
       case 'replay': return aiReplay(s, req, req.player, L, true);
       case 'main': return { type: 'end' };
       case 'battle': return { type: 'end' };
@@ -116,15 +113,34 @@ function simulate(s, me, L, gen, plan = null) {
 }
 
 // ------------------------------------------------------------------ evaluation
-const KW_VALUE = { guard: 0.35, pierce: 0.35, twin: 0.9, swift: 0.5, ward: 0.35, sturdy: 0.5, drain: 0.45, veil: 0.3 };
+const KW_VALUE = { guard: 0.35, pierce: 0.5, twin: 0.9, swift: 0.5, ward: 0.35, sturdy: 0.3, drain: 0.45, veil: 0.3 };
 
-export function unitValue(s, u) {
+// ATK wins battles (the weaker side loses the difference in LP) and deals damage; HP is how long a
+// unit lasts. A badly hurt unit is close to being destroyed, so its ATK counts for less.
+function statValue(a, hp) {
+  const alive = Math.sqrt(Math.min(1, Math.max(0, hp) / 5000));
+  return 1 + Math.pow(a / 1000, 1.5) * 1.3 * alive + Math.pow(Math.min(Math.max(0, hp), 40000) / 10000, 0.8) * 0.8;
+}
+
+// ATK and HP once this turn's boosts and cuts have worn off. A boost "until the end of this turn"
+// is only worth what it does in this turn's battles (which the AI plays out), not lasting value.
+// An HP boost that ends takes damage away with it, so HP left is at most the lasting maximum.
+function lasting(s, u) {
+  const c = s.cards[u];
+  let atk = atkOf(s, u), hp = hpOf(s, u), tempHp = 0;
+  for (const m of c.mods) if (m.turn && m.turn === s.turn) { atk -= m.atk || 0; tempHp += m.hp || 0; }
+  const cap = maxHpOf(s, u) - tempHp;
+  return { atk: Math.max(0, atk), hp: Math.max(0, Math.min(hp, cap)), cap };
+}
+
+// `hp`: value the unit as if it had this much HP left (to weigh damage before it is dealt).
+export function unitValue(s, u, hp = null) {
   const c = s.cards[u];
   if (!c) return 0;
   const d = CARDS[c.id];
-  if (!c.faceUp) return 2.1 + Math.min(d.def, 2500) / 1800 + (d.value || 0) * 0.5;
-  const a = atkOf(s, u), df = defOf(s, u);
-  let v = 1 + Math.pow(Math.max(a, df * 0.8) / 1000, 1.5) * 1.5;
+  if (!c.faceUp) return statValue(1000, d.hp) + (d.value || 0) * 0.5;
+  const l = lasting(s, u);
+  let v = statValue(l.atk, hp != null ? Math.max(0, Math.min(hp, l.cap)) : l.hp);
   for (const k in KW_VALUE) if (hasKw(s, u, k)) v += KW_VALUE[k];
   if (c.token) v *= 0.7;
   if (isFrozen(s, u)) v -= 0.5;
@@ -174,7 +190,7 @@ function lpValue(lp) {
 
 // What a unit would add once on the field (the face-up part of unitValue, from its printed stats).
 function playValue(d) {
-  return 1 + Math.pow(Math.max(d.atk, d.def * 0.8) / 1000, 1.5) * 1.5 + (d.value || 0);
+  return statValue(d.atk, d.hp) + (d.value || 0);
 }
 
 // Cards in hand. Each turn starts by drawing up to HAND_START, so a card still held at the end of
@@ -237,7 +253,7 @@ function sideValue(s, p) {
     const c = s.cards[r.uid];
     if (r.side !== p || !c || c.zone !== 'banished' || c.moved !== r.moved) continue;
     const d = CARDS[c.id];
-    v += 0.9 * (1 + Math.pow(Math.max(d.atk, d.def * 0.8) / 1000, 1.5) * 1.5 + (d.value || 0));
+    v += 0.9 * playValue(d);
   }
   // Cards that still work from the grave (Echo) or while banished (Beyond).
   let later = 0;
@@ -247,60 +263,83 @@ function sideValue(s, p) {
   return v;
 }
 
-// Attackers the opponent might summon on their next turn, each judged on its own with a weight
-// (together they count half as much as a real attacker, since they are a guess). A spread of
-// strengths, not one fixed number: a 1700 ATK unit beats most of them in Attack Position, while
-// in Defense (1300) it beats only the weakest, so it is summoned in Attack; a 500 / 1700 wall
-// still goes in Defense.
-const PHANTOMS = [{ a: 2000, w: 0.15 }, { a: 1700, w: 0.2 }, { a: 1400, w: 0.15 }];
+// LP lost per point of value when judging attacks: a little more cautious than lpValue's 500.
+const LP_PT = 450;
 
-// How much `me` stands to lose to the opponent's attacks: next turn if it is my turn, or
-// from units that have not attacked yet if it is theirs.
+// Cannot be destroyed by battle right now (it would hold on with 1 HP).
+function battleProof(s, u) {
+  const c = s.cards[u];
+  return !!c && (c.flags.safe === s.turn || restricted(s, u, 'battleSafe') || (hasKw(s, u, 'sturdy') && c.used.sturdy !== s.turn));
+}
+
+// What attacking target t with unit a is worth to a's side: the LP difference, plus the value the
+// target loses (all of it if destroyed), less the value the attacker loses to the blow it takes back.
+export function battleTrade(s, a, t) {
+  const av = atkOf(s, a), tv = atkOf(s, t);
+  const toT = av * (hasKw(s, a, 'pierce') ? 2 : 1), toA = tv * (hasKw(s, t, 'pierce') ? 2 : 1);
+  const ht = hpOf(s, t), ha = hpOf(s, a);
+  const tw = unitValue(s, t), aw = unitValue(s, a);
+  const gain = toT >= ht && !battleProof(s, t) ? tw : tw - unitValue(s, t, Math.max(1, ht - toT));
+  const loss = toA >= ha && !battleProof(s, a) ? aw : aw - unitValue(s, a, Math.max(1, ha - toA));
+  return (av - tv) / LP_PT + gain - loss;
+}
+
+// Attackers the opponent might summon on their next turn, each judged on its own with a weight
+// (together they count half as much as a real attacker, since they are a guess).
+const PHANTOMS = [{ a: 2000, w: 0.15 }, { a: 1700, w: 0.2 }, { a: 1400, w: 0.15 }];
+const PHANTOM_HP = 12000;
+
+// How much `me` stands to lose to the opponent's attacks: next turn if it is my turn, or from units
+// that have not attacked yet if it is theirs. Each attack goes where it gains the attacker most
+// (Guard units first); damage carries over from one attack to the next.
 function exposure(s, me) {
   const o = 1 - me;
   const theirTurn = s.active === o;
   if (theirTurn && !(s.phase === 'battle' || s.phase === 'main1')) return 0;
+  // Their battle now: stats as they are. Their next turn: this turn's boosts will have worn off.
+  const now = (u) => (theirTurn ? { atk: atkOf(s, u), hp: hpOf(s, u) } : lasting(s, u));
   const attackers = unitsOf(s, o)
     .filter((u) => {
       const c = s.cards[u];
-      if (!c.faceUp || c.pos !== 'atk') return false;
+      if (!c.faceUp) return false;
       if (theirTurn) return canAttack(s, u);
-      return true;
+      // On my turn: units that will still be Frozen or bound on theirs cannot attack.
+      return (c.flags.frozen || 0) < s.turn + 1 && !restricted(s, u, 'noAttack');
     })
-    .map((u) => ({ u, a: atkOf(s, u), n: theirTurn ? maxAttacks(s, u) - s.cards[u].attacks : maxAttacks(s, u), w: 1 }));
+    .map((u) => ({ u, a: now(u).atk, hp: now(u).hp, worth: unitValue(s, u), pierce: hasKw(s, u, 'pierce'), swift: hasKw(s, u, 'swift'), safe: battleProof(s, u), n: theirTurn ? maxAttacks(s, u) - s.cards[u].attacks : maxAttacks(s, u), w: 1 }));
   attackers.sort((x, y) => y.a - x.a);
-  const mine = unitsOf(s, me).map((u) => {
-    const c = s.cards[u];
-    const val = c.faceUp ? (c.pos === 'atk' ? atkOf(s, u) : defOf(s, u)) : CARDS[c.id].def;
-    return { u, atk: c.faceUp && c.pos === 'atk', val, worth: unitValue(s, u), guard: c.faceUp && hasKw(s, u, 'guard'), sturdy: c.faceUp && hasKw(s, u, 'sturdy') };
-  });
+  const mine = unitsOf(s, me).map((u) => ({ u, atk: now(u).atk, hp: now(u).hp, worth: unitValue(s, u), pierce: hasKw(s, u, 'pierce'), guard: s.cards[u].faceUp && hasKw(s, u, 'guard'), safe: battleProof(s, u) }));
+  // Net gain for the attacker from hitting m (my loss less theirs), and m's HP afterwards.
+  const trade = (at, m) => {
+    const toM = at.a * (at.pierce ? 2 : 1);
+    const left = m.hp - toM;
+    const myLoss = left <= 0 && !m.safe ? m.worth : m.worth - unitValue(s, m.u, Math.max(1, left));
+    const back = m.atk * (m.pierce ? 2 : 1);
+    const theirLoss = at.u != null
+      ? (at.hp <= back && !at.safe ? at.worth : at.worth - unitValue(s, at.u, Math.max(1, at.hp - back)))
+      : at.worth - statValue(at.a, Math.max(1, at.hp - back));
+    return { g: (at.a - m.atk) / LP_PT + myLoss - theirLoss, myLoss: (at.a - m.atk) / LP_PT + myLoss, left };
+  };
   let loss = 0;
-  for (const at of attackers) {
-    for (let k = 0; k < at.n; k++) {
-      const guards = mine.filter((m) => m.guard);
-      const pool = guards.length ? guards : mine;
-      if (!pool.length) { loss += at.w * at.a / 400; continue; }
-      let best = 0, bestM = null;
-      for (const m of pool) {
-        let g = 0;
-        if (at.a > m.val) g = (m.sturdy ? 0 : m.worth) + (m.atk ? (at.a - m.val) / 400 : 0);
-        if (g > best) { best = g; bestM = m; }
+  const strike = (at, live) => {
+    const guards = mine.filter((m) => m.guard);
+    const pool = guards.length ? guards : mine;
+    if (!pool.length) { loss += at.w * at.a / LP_PT; return; }
+    let best = null, bestM = null;
+    for (const m of pool) { const r = trade(at, m); if (r.g > 0 && (!best || r.g > best.g)) { best = r; bestM = m; } }
+    if (best) {
+      loss += at.w * best.g;
+      if (live) {
+        if (best.left <= 0 && !bestM.safe) mine.splice(mine.indexOf(bestM), 1);
+        else { bestM.hp = Math.max(1, best.left); bestM.worth = unitValue(s, bestM.u, bestM.hp); }
       }
-      if (bestM) { loss += at.w * best; mine.splice(mine.indexOf(bestM), 1); }
-      else if (!guards.length && at.u != null && hasKw(s, at.u, 'swift')) loss += at.w * at.a / 400;
-    }
-  }
+    } else if (!guards.length && at.swift) loss += at.w * at.a / LP_PT;
+  };
+  for (const at of attackers) for (let k = 0; k < at.n; k++) strike(at, true);
   // On my turn, the opponent will also refill to 5 cards and can summon as many units as they like
   // before attacking, so an empty or weak field is no promise of safety (their hand is not read).
   if (!theirTurn && unitsOf(s, o).length < 5) {
-    for (const ph of PHANTOMS) {
-      const guards = mine.filter((m) => m.guard);
-      const pool = guards.length ? guards : mine;
-      if (!pool.length) { loss += ph.w * ph.a / 400; continue; }
-      let best = 0;
-      for (const m of pool) if (ph.a > m.val) best = Math.max(best, (m.sturdy ? 0 : m.worth) + (m.atk ? (ph.a - m.val) / 400 : 0));
-      loss += ph.w * best;
-    }
+    for (const ph of PHANTOMS) strike({ u: null, a: ph.a, hp: PHANTOM_HP, worth: statValue(ph.a, PHANTOM_HP), pierce: false, swift: false, safe: false, w: ph.w }, false);
   }
   return loss;
 }
@@ -342,18 +381,14 @@ function isDig(s, a) {
 }
 
 // The main-phase moves to try, with what can be settled in advance and played out separately:
-// the position of a Stack, Bond or Ascend Summon, and the target of a single-target effect.
+// the target of a single-target effect.
 function candidates(s, me, acts, L) {
   const out = [];
   for (const a of acts) {
     if (a.type === 'battle' || a.type === 'end') continue;
     const ts = L.plan ? targetChoices(s, me, a) : null;
-    const poses = L.plan && (a.type === 'stack' || a.type === 'bond' || a.type === 'ascend') && !a.pos ? ['atk', 'def'] : [null];
-    for (const pos of poses) {
-      const act = pos ? { ...a, pos } : a;
-      if (ts) for (const t of ts) out.push({ a: act, plan: { uid: a.uid, target: t } });
-      else out.push({ a: act, plan: null });
-    }
+    if (ts) for (const t of ts) out.push({ a, plan: { uid: a.uid, target: t } });
+    else out.push({ a, plan: null });
   }
   return out;
 }
@@ -419,13 +454,6 @@ function aiMain(s, req, me, L, mem = { plan: null }) {
 }
 
 // ------------------------------------------------------------------ battle
-function guessDef(s, me, t, L) {
-  const c = s.cards[t];
-  if (c.faceUp) return c.pos === 'atk' ? atkOf(s, t) : defOf(s, t);
-  if (L.peek && c.id !== '__hidden_unit') return CARDS[c.id].def;
-  return 1300;
-}
-
 export function chooseAttack(s, me, opts, L = LEVELS.normal, quick = false) {
   if (!opts.length) return null;
   const o = 1 - me;
@@ -436,28 +464,13 @@ export function chooseAttack(s, me, opts, L = LEVELS.normal, quick = false) {
   let best = null, bestScore = 0.15;
   for (const x of opts) {
     const a = x.uid, av = atkOf(s, a);
-    const aWorth = unitValue(s, a);
     const tweak = -av / 40000;
     if (x.direct) {
-      const sc = av / 400 + tweak;
+      const sc = av / LP_PT + tweak;
       if (sc > bestScore) { bestScore = sc; best = { uid: a, target: null }; }
     }
     for (const t of x.targets) {
-      const T = s.cards[t];
-      const tv = guessDef(s, me, t, L);
-      const tWorth = unitValue(s, t);
-      const sturdy = T.faceUp && hasKw(s, t, 'sturdy') && T.used.sturdy !== s.turn;
-      let sc;
-      if (!T.faceUp) {
-        sc = av > tv ? 2.2 : av === tv ? 0 : -(tv - av) / 400 - 0.4;
-      } else if (T.pos === 'atk') {
-        if (av > tv) sc = (sturdy ? 0.2 : tWorth) + (av - tv) / 400;
-        else if (av === tv) sc = sturdy ? -aWorth : tWorth - aWorth;
-        else sc = -(aWorth + (tv - av) / 400);
-      } else if (av > tv) {
-        sc = (sturdy ? 0.1 : tWorth) + (hasKw(s, a, 'pierce') ? (av - tv) / 400 : 0);
-      } else sc = av === tv ? -0.1 : -(tv - av) / 400;
-      sc += tweak;
+      const sc = battleTrade(s, a, t) + tweak;
       if (sc > bestScore) { bestScore = sc; best = { uid: a, target: t }; }
     }
   }
@@ -562,13 +575,6 @@ function aiChoose(s, req, me) {
   opts.sort((a, b) => score(b) - score(a));
   const n = req.ai === 'low' ? req.min : req.max;
   return opts.slice(0, Math.max(req.min, Math.min(n, opts.length)));
-}
-
-function aiPos(s, uid, me) {
-  const d = CARDS[s.cards[uid].id];
-  const theirBest = Math.max(0, ...unitsOf(s, 1 - me).map((u) => (s.cards[u].faceUp ? atkOf(s, u) : 1500)));
-  if (d.atk >= theirBest || d.atk >= d.def) return 'atk';
-  return 'def';
 }
 
 // ------------------------------------------------------------------ responses

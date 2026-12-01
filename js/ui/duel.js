@@ -1,5 +1,5 @@
 // The duel screen: HUD, the human player's controls, and playback of duel events.
-import { CARDS, createDuel, atkOf, defOf, unitsOf, stackValid, bondValid, isFrozen, LP_START } from '../engine/core.js';
+import { CARDS, createDuel, atkOf, hpOf, maxHpOf, unitsOf, stackValid, bondValid, isFrozen, LP_START } from '../engine/core.js';
 import { duel as duelLoop } from '../engine/rules.js';
 import { runAsync } from '../engine/runner.js';
 import { makeAI } from '../engine/ai.js';
@@ -298,11 +298,12 @@ export class DuelScreen {
         let html;
         if (!c.faceUp && side === 1) html = '<span class="d">?</span>';
         else {
-          const a = atkOf(s, uid), df = defOf(s, uid);
+          const a = atkOf(s, uid), hp = hpOf(s, uid), max = maxHpOf(s, uid);
           const ac = a > d.atk ? 'up' : a < d.atk ? 'down' : '';
-          const dc = df > d.def ? 'up' : df < d.def ? 'down' : '';
-          const da = c.faceUp ? a : d.atk, dd = c.faceUp ? df : d.def;
-          html = `<span class="a ${ac} ${c.pos === 'def' ? 'off' : ''}">${da}</span><span class="d ${dc} ${c.pos === 'atk' ? 'off' : ''}">${dd}</span>`;
+          // HP left: red once hurt, green when boosted above the printed HP.
+          const hc = hp < max ? 'down' : max > d.hp ? 'up' : '';
+          const pct = max > 0 ? Math.max(0, Math.min(100, Math.round(hp / max * 100))) : 0;
+          html = `<span class="a ${ac}">${a}</span><span class="h ${hc}">${hp}</span><i class="hpbar"><i style="width:${pct}%"></i></i>`;
         }
         if (isFrozen(s, uid)) html += '<span class="fz" title="Frozen">❄</span>';
         if (c.counters) html += `<span class="ch" title="Charge">⚡${c.counters}</span>`;
@@ -334,7 +335,6 @@ export class DuelScreen {
       case 'summon': b.sync(s); sfx(ev.how === 'stack' ? 'stack' : 'summon'); this.refresh(s); await b.summonFx(ev.uid, ev.how); break;
       case 'set': case 'setBack': b.sync(s); sfx('set'); this.refresh(s); await this.wait(0.3); break;
       case 'flip': b.sync(s); sfx('flip'); this.burstAt(ev.uid); await this.wait(0.4); break;
-      case 'pos': b.sync(s); sfx('set'); await this.wait(0.3); break;
       case 'activate': {
         b.sync(s); this.refresh(s);
         const d = CARDS[s.cards[ev.uid].id];
@@ -378,7 +378,10 @@ export class DuelScreen {
         await this.wait(0.45);
         break;
       }
-      case 'buff': this.floatAtCard(ev.uid, `${ev.atk ? (ev.atk > 0 ? '+' : '') + ev.atk + ' ATK' : ''}${ev.def ? ' ' + (ev.def > 0 ? '+' : '') + ev.def + ' DEF' : ''}`.trim(), 'buff'); sfx('buff'); await this.wait(0.35); break;
+      case 'buff': this.refresh(s); this.floatAtCard(ev.uid, `${ev.atk ? (ev.atk > 0 ? '+' : '') + ev.atk + ' ATK' : ''}${ev.hp ? ' ' + (ev.hp > 0 ? '+' : '') + ev.hp + ' HP' : ''}`.trim(), 'buff'); sfx('buff'); await this.wait(0.35); break;
+      // Damage to a unit's HP (battle or effect), and HP restored.
+      case 'hurt': this.refresh(s); this.floatAtCard(ev.uid, `-${ev.n}`, 'hurt'); if (!ev.battle) sfx('damage'); await this.wait(ev.battle ? 0.3 : 0.4); break;
+      case 'mend': this.refresh(s); this.floatAtCard(ev.uid, `+${ev.n} HP`, 'heal'); sfx('heal'); await this.wait(0.35); break;
       case 'bounce': b.removeCard(ev.uid); this.refresh(s); sfx('set'); await this.wait(0.35); break;
       case 'discard': {
         this.refresh(s);
@@ -584,7 +587,6 @@ export class DuelScreen {
       case 'choose': return this.setupChoose(s, req);
       case 'respond': return this.setupRespond(s, req);
       case 'yesno': return this.setupYesNo(s, req);
-      case 'pos': return this.setupPos(s, req);
       case 'replay': return this.setupReplay(s, req);
       default: return this.resolve(null);
     }
@@ -689,14 +691,11 @@ export class DuelScreen {
     const s = this.s;
     const d = CARDS[s.cards[a.uid].id];
     switch (a.type) {
-      case 'summon': { const n = d.tier >= 7 ? 2 : d.tier >= 5 ? 1 : 0; const where = a.pos === 'def' ? 'Summon in Defense' : 'Summon in Attack'; return n ? `${where} (offer ${n})` : where; }
-      case 'set': return d.kind === 'unit' && d.tier >= 5 ? `Set (offer ${d.tier >= 7 ? 2 : 1})` : 'Set face-down';
+      case 'summon': { const n = d.tier >= 7 ? 2 : d.tier >= 5 ? 1 : 0; return n ? `Summon (offer ${n})` : 'Summon'; }
       case 'setBack': return 'Set face-down';
       case 'cast': return 'Activate';
       case 'activate': return 'Activate';
       case 'act': return 'Use effect';
-      case 'flip': return 'Flip Summon';
-      case 'pos': return s.cards[a.uid].pos === 'atk' ? 'To Defense' : 'To Attack';
       case 'stack': return 'Stack Summon';
       case 'bond': return 'Bond Summon';
       case 'ascend': return 'Ascend Summon';
@@ -892,17 +891,6 @@ export class DuelScreen {
     this.ui.layer.append(ask);
   }
 
-  setupPos(s, req) {
-    const id = s.cards[req.uid].id;
-    const d = CARDS[id];
-    const ask = h('div.ask.bottom', h('div.q', cardEl(id, { size: 's' }), req.prompt),
-      h('div.row',
-        h('button.btn', { onclick: () => this.resolve('atk') }, `Attack ${d.atk}`),
-        h('button.btn.cyan', { onclick: () => this.resolve('def') }, `Defense ${d.def}`)));
-    $('.card', ask).style.setProperty('--cw', '44px');
-    this.ui.layer.append(ask);
-  }
-
   // -------------------------------------------------------------- side panels
   showDetail(uid, overModal = false) {
     const s = this.s;
@@ -910,7 +898,7 @@ export class DuelScreen {
     if (!c) return;
     if (c.side === 1 && !c.faceUp && (c.zone === 'unit' || c.zone === 'back')) return;
     if (c.owner === 1 && c.zone === 'hand') return;
-    const extra = c.zone === 'unit' && c.faceUp ? { atk: atkOf(s, uid), def: defOf(s, uid) } : null;
+    const extra = c.zone === 'unit' && c.faceUp ? { atk: atkOf(s, uid), hp: hpOf(s, uid), maxHp: maxHpOf(s, uid) } : null;
     this.app.modal(CARDS[c.id].name, detailEl(c.id, extra), null, { stack: overModal });
   }
 

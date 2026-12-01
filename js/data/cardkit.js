@@ -19,8 +19,6 @@ export const pal = (el, o = {}) => ({ ...PAL[el], ...o });
 export const arrive = (run, o = {}) => ({ kind: 'arrive', run, ...o });
 export const fall = (run, o = {}) => ({ kind: 'fall', run, ...o });
 export const flip = (run, o = {}) => ({ kind: 'flip', run, ...o });
-// Brace: an Arrive effect that only happens when the unit is summoned in Defense Position.
-export const brace = (run, o = {}) => ({ kind: 'arrive', run, ...o, cond: (c) => !!c.card && c.card.faceUp && c.card.pos === 'def' && (!o.cond || o.cond(c)) });
 export const hit = (run, o = {}) => ({ kind: 'hit', run, ...o });
 export const kill = (run, o = {}) => ({ kind: 'kill', run, ...o });
 export const act = (run, o = {}) => ({ kind: 'act', run, ...o });
@@ -58,12 +56,11 @@ export const frozenNow = (s, t) => t.zone === 'unit' && (t.flags.frozen || 0) >=
 export const equipped = (s, t) => Object.values(s.cards).some((c) => c.attach === t.uid && c.zone === 'back' && CARDS[c.id].sub === 'equip');
 // "this unit" in an aura: fn(s, src, t) runs for every card, so most self-buffs check this first.
 export const self = (src, t) => t.uid === src.uid && unitUp(t);
-// Is the unit attacking right now (optionally: directly / into a Defense Position unit / into a Frozen unit)?
+// Is the unit attacking right now (optionally: directly / into a Frozen unit)?
 export const attacking = (s, t, how = null) => {
   if (!s.dmgStep || s.dmgStep.a !== t.uid) return false;
   if (how === 'direct') return s.dmgStep.t == null;
   const d = s.dmgStep.t != null ? s.cards[s.dmgStep.t] : null;
-  if (how === 'def') return !!d && d.pos === 'def';
   if (how === 'frozen') return !!d && frozenNow(s, d);
   return true;
 };
@@ -78,13 +75,15 @@ export const myGrave = (filter, o = {}) => ({ side: 'me', zone: 'grave', filter,
 export const anyGrave = (filter, o = {}) => ({ side: 'any', zone: 'grave', filter, ai: 'best', ...o });
 export const myBanished = (filter, o = {}) => ({ side: 'me', zone: 'banished', filter, ai: 'best', ...o });
 export const attacker = (c) => (c.event && c.event.t === 'attack' ? c.event.uid : c.event && c.event.base && c.event.base.t === 'attack' ? c.event.base.uid : null);
+// The unit being attacked (null for a direct attack).
+export const attacked = (c) => (c.event && c.event.t === 'attack' ? c.event.target ?? null : c.event && c.event.base && c.event.base.t === 'attack' ? c.event.base.target ?? null : null);
 export const summoned = (c) => (c.event && c.event.t === 'summon' ? c.event.uid : null);
 
 // ------------------------------------------------------------------ card constructors
-export const U = (id, name, el, kin, tier, atk, def, rarity, o = {}) => ({ id, name, kind: 'unit', el, kin, tier, atk, def, rarity, ...o });
-export const M = (id, name, el, kin, tier, atk, def, rarity, stack, o = {}) => ({ id, name, kind: 'unit', mono: true, el, kin, tier, atk, def, rarity, stack, ...o });
+export const U = (id, name, el, kin, tier, atk, hp, rarity, o = {}) => ({ id, name, kind: 'unit', el, kin, tier, atk, hp, rarity, ...o });
+export const M = (id, name, el, kin, tier, atk, hp, rarity, stack, o = {}) => ({ id, name, kind: 'unit', mono: true, el, kin, tier, atk, hp, rarity, stack, ...o });
 // Bond units live in the Forge like Monoliths. `bond` is one filter per material.
-export const B = (id, name, el, kin, tier, atk, def, rarity, bond, bondText, o = {}) => ({ id, name, kind: 'unit', mono: true, el, kin, tier, atk, def, rarity, bond, bondText, ...o });
+export const B = (id, name, el, kin, tier, atk, hp, rarity, bond, bondText, o = {}) => ({ id, name, kind: 'unit', mono: true, el, kin, tier, atk, hp, rarity, bond, bondText, ...o });
 export const S = (id, name, sub, rarity, o = {}) => ({ id, name, kind: 'spell', sub, rarity, ...o });
 export const T = (id, name, sub, rarity, o = {}) => ({ id, name, kind: 'trap', sub, rarity, ...o });
 

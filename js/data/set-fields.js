@@ -7,57 +7,57 @@ import {
 } from './cardkit.js';
 
 const unit = (o = {}) => ({ kind: 'unit', ...o });
-// Units that fell by battle (the classic "recruiter" condition).
-const byBattle = (c) => c.extra.reason === 'battle';
+// Units that were destroyed (by battle or by an effect): the classic "recruiter".
+const byBattle = (c) => c.extra.reason === 'battle' || c.extra.reason === 'destroy';
 const recruit = (el) => fall(function* (c) { yield* c.summonFrom('deck', unit({ el, maxAtk: 1500, mono: false })); }, {
   cond: (c) => byBattle(c) && c.canSummonFrom('deck', unit({ el, maxAtk: 1500, mono: false })),
 });
-const recruitText = (El) => `Fall: If this was destroyed by battle, Summon 1 ${El} unit with 1500 or less ATK from your deck.`;
+const recruitText = (El) => `Fall: If this was destroyed, Summon 1 ${El} unit with 1500 or less ATK from your deck.`;
 const faceUpKin = (s, p, kin) => unitsOf(s, p).some((u) => s.cards[u].faceUp && CARDS[s.cards[u].id].kin === kin);
 
 const LIST = [
   // ================================================================ neutral units
-  U('n_salamander', 'Kindling Salamander', 'ember', 'Reptile', 3, 1400, 1000, 'common', {
+  U('n_salamander', 'Kindling Salamander', 'ember', 'Reptile', 3, 1400, 10000, 'common', {
     value: 0.4, text: recruitText('Ember'), fx: [recruit('ember')],
     art: ['lizard', pal('ember', { c3: 0xffe066 })],
   }),
-  U('n_tidecrab', 'Tidepool Crab', 'tide', 'Aqua', 3, 1300, 1200, 'common', {
+  U('n_tidecrab', 'Tidepool Crab', 'tide', 'Aqua', 3, 1300, 12000, 'common', {
     value: 0.4, text: recruitText('Tide'), fx: [recruit('tide')],
     art: ['crab', pal('tide', { c: 0x2fa39a })],
   }),
-  U('n_sprite', 'Lightwing Sprite', 'lumen', 'Fairy', 3, 1200, 1200, 'common', {
+  U('n_sprite', 'Lightwing Sprite', 'lumen', 'Fairy', 3, 1200, 12000, 'common', {
     value: 0.4, text: recruitText('Lumen'), fx: [recruit('lumen')],
     art: ['spirit', { c: 0xfff6e0, c2: 0xd9a03c, a: 0x8ff3ff, wings: true }],
   }),
-  U('n_grinimp', 'Grinning Imp', 'umbra', 'Fiend', 3, 1400, 1100, 'common', {
+  U('n_grinimp', 'Grinning Imp', 'umbra', 'Fiend', 3, 1400, 11000, 'common', {
     value: 0.4, text: recruitText('Umbra'), fx: [recruit('umbra')],
     art: ['imp', pal('umbra', { c3: 0xff9838 })],
   }),
-  U('n_wayfinder', 'Wayfinder Imp', 'umbra', 'Fiend', 3, 1000, 600, 'rare', {
-    text: 'Arrive: If this was Normal Summoned, Summon 1 Tier 3 unit from your deck in Defense Position. Its effects are negated.',
-    fx: [arrive(function* (c) { yield* c.summonFrom('deck', unit({ minTier: 3, maxTier: 3, mono: false }), { pos: 'def', mute: true }); }, {
+  U('n_wayfinder', 'Wayfinder Imp', 'umbra', 'Fiend', 3, 1000, 6000, 'rare', {
+    text: 'Arrive: If this was Normal Summoned, Summon 1 Tier 3 unit from your deck. Its effects are negated.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('deck', unit({ minTier: 3, maxTier: 3, mono: false }), { mute: true }); }, {
       cond: (c) => c.how(c.uid) === 'normal' && c.canSummonFrom('deck', unit({ minTier: 3, maxTier: 3, mono: false })),
     })],
     art: ['imp', { c: 0x5a3d8f, c2: 0x2e1f4a, c3: 0xb9a7ff, a: 0xffe066, size: 0.85, lantern: true }],
   }),
-  U('n_usurper', 'Usurper Drake', 'volt', 'Dragon', 5, 2100, 1600, 'rare', {
+  U('n_usurper', 'Usurper Drake', 'volt', 'Dragon', 5, 2100, 16000, 'rare', {
     text: 'Hand Act: If your opponent controls a unit and you control none, Summon this card.',
     fx: [handAct(summonSelf(), { cond: (c) => c.units(c.opp).length > 0 && c.units(c.me).length === 0 && canSelf(c) })],
     art: ['drake', { c: 0x9aa3b5, c2: 0x3b4252, c3: 0xd8ff3a, a: 0x7cf0ff, wings: true, horns: true, neck: 2 }],
   }),
-  U('n_gong', 'Temple Gong Spirit', 'lumen', 'Spirit', 1, 0, 0, 'rare', {
-    text: 'Ambush: When an opponent\'s unit attacks you directly: Summon this card in Defense Position, then end the Battle Phase.',
-    fx: [ambush('attack', function* (c) { yield* c.summon(c.uid, { pos: 'def' }); c.negateAttack(true); }, {
+  U('n_gong', 'Temple Gong Spirit', 'lumen', 'Spirit', 1, 0, 1000, 'rare', {
+    text: 'Ambush: When an opponent\'s unit attacks you directly: Summon this card, then end the Battle Phase.',
+    fx: [ambush('attack', function* (c) { yield* c.summon(c.uid); c.negateAttack(true); }, {
       cond: (c) => c.event && c.event.t === 'attack' && c.event.target == null && canSelf(c),
     })],
     art: ['orb', { c: 0xd9a03c, c2: 0x9a6a3c, a: 0xfff6e0, kind: 'eye', size: 0.6 }],
   }),
-  U('n_puffseed', 'Puffseed', 'grove', 'Plant', 1, 300, 300, 'rare', {
-    text: 'When this card is sent to the grave from the hand or deck: Summon 2 Sprout tokens in Defense Position. Once per turn by name.',
-    fx: [buried(function* (c) { yield* c.token('tok_sprout', 2, { pos: 'def' }); }, { nameOnce: true, cond: (c) => c.free(c.me) > 0 })],
+  U('n_puffseed', 'Puffseed', 'grove', 'Plant', 1, 300, 3000, 'rare', {
+    text: 'When this card is sent to the grave from the hand or deck: Summon 2 Sprout tokens. Once per turn by name.',
+    fx: [buried(function* (c) { yield* c.token('tok_sprout', 2); }, { nameOnce: true, cond: (c) => c.free(c.me) > 0 })],
     art: ['sprout', { c: 0xf4f8ff, c2: 0x4f9a3e, c3: 0xc8e07a, a: 0xffd23c, flower: true }],
   }),
-  U('n_trooper', 'Grid Trooper', 'stone', 'Construct', 3, 400, 400, 'common', {
+  U('n_trooper', 'Grid Trooper', 'stone', 'Construct', 3, 400, 4000, 'common', {
     text: 'Act (once per turn): Send the top 2 cards of your deck to the grave; this card gains 1000 ATK until the end of this turn.\nFall: Draw 1 card.',
     fx: [
       act(function* (c) { yield* c.mill(2); yield* c.buff(c.uid, 1000, 0); }, { cond: (c) => c.deck(c.me).length > 4 }),
@@ -65,7 +65,7 @@ const LIST = [
     ],
     art: ['golem', { c: 0x8f958c, c2: 0x5a6272, c3: 0xc9c3b5, a: 0x7cf0ff, size: 0.85 }],
   }),
-  U('n_rabbit', 'Burrow Rabbit', 'grove', 'Beast', 4, 300, 100, 'epic', {
+  U('n_rabbit', 'Burrow Rabbit', 'grove', 'Beast', 4, 300, 1000, 'epic', {
     limit: 1,
     text: 'Act (once per turn): Banish this card; Summon 2 copies of the same Tier 4 or lower unit from your deck. Destroy them at the end of this turn.',
     fx: [act(function* (c) {
@@ -78,16 +78,16 @@ const LIST = [
     }, { cond: (c) => c.free(c.me) >= 1 && rabbitPairs(c).length > 0 && c.canBanish(c.uid) })],
     art: ['beast', { c: 0xc9b89a, c2: 0x8a7a5a, c3: 0xf4f8ff, a: 0xff9ec8, ears: 'long', tail: 'puff', size: 0.6 }],
   }),
-  U('n_colossus', 'Vengeful Colossus', 'stone', 'Golem', 8, 2700, 2500, 'epic', {
+  U('n_colossus', 'Vengeful Colossus', 'stone', 'Golem', 8, 2700, 25000, 'epic', {
     text: 'Ambush: When an opponent\'s unit attacks you directly and you control no cards: Summon this card from your hand.',
     fx: [ambush('attack', summonSelf(), {
       cond: (c) => c.event && c.event.t === 'attack' && c.event.target == null && !c.units(c.me).length && !c.backs(c.me).length && canSelf(c),
     })],
     art: ['golem', { c: 0x5f645e, c2: 0x3a3f3a, c3: 0xc9c3b5, a: 0xff5d2c, horns: true, size: 1.4 }],
   }),
-  U('n_bulb', 'Echo Bulb', 'grove', 'Plant', 1, 100, 100, 'rare', {
-    text: 'Echo: Send the top card of your deck to the grave; Summon this card in Defense Position. Once per duel.',
-    fx: [echo(function* (c) { yield* c.mill(1); yield* c.summon(c.uid, { pos: 'def' }); }, { duelOnce: true, cond: (c) => c.deck(c.me).length > 0 && canSelf(c) })],
+  U('n_bulb', 'Echo Bulb', 'grove', 'Plant', 1, 100, 1000, 'rare', {
+    text: 'Echo: Send the top card of your deck to the grave; Summon this card. Once per duel.',
+    fx: [echo(function* (c) { yield* c.mill(1); yield* c.summon(c.uid); }, { duelOnce: true, cond: (c) => c.deck(c.me).length > 0 && canSelf(c) })],
     art: ['sprout', { c: 0x4f9a3e, c2: 0x2f6a2a, c3: 0xc8e07a, a: 0x9ff7ff, flower: true }],
   }),
 
@@ -118,8 +118,8 @@ const LIST = [
     art: ['icon', { i: 'skull', c: 0xe8e4dc, c2: 0x9a9080, a: 0xffe066 }],
   }),
   S('n_draft', 'Draft Notice', 'normal', 'rare', {
-    text: 'Summon 1 Tier 3 or lower unit from your deck in Defense Position. Its effects are negated. Once per turn by name.',
-    fx: [cast(function* (c) { yield* c.summonFrom('deck', unit({ maxTier: 3, mono: false }), { pos: 'def', mute: true }); }, {
+    text: 'Summon 1 Tier 3 or lower unit from your deck. Its effects are negated. Once per turn by name.',
+    fx: [cast(function* (c) { yield* c.summonFrom('deck', unit({ maxTier: 3, mono: false }), { mute: true }); }, {
       nameOnce: true, cond: (c) => c.canSummonFrom('deck', unit({ maxTier: 3, mono: false })),
     })],
     art: ['icon', { i: 'scroll', c: 0xf2e6c8, c2: 0x9a6a3c, a: 0xd8432f }],
@@ -170,7 +170,7 @@ const LIST = [
 
   // ================================================================ neutral traps
   T('n_gravecall', 'Grave Calling', 'cont', 'epic', {
-    text: 'Summon 1 unit from your grave in Attack Position. When this card leaves the field, destroy that unit. When that unit leaves the field, send this card to the grave.',
+    text: 'Summon 1 unit from your grave. When this card leaves the field, destroy that unit. When that unit leaves the field, send this card to the grave.',
     fx: [
       cast(function* (c) { if (c.target != null && (yield* c.summon(c.target))) c.attach(c.target); }, { attach: true, target: myGrave(unit()), cond: (c) => c.free(c.me) > 0 }),
       leave(function* (c) { const u = c.extra.attach; if (u != null && c.onField(u)) yield* c.destroy(u); }),
@@ -178,16 +178,16 @@ const LIST = [
     art: ['icon', { i: 'grave', c: 0x8f958c, c2: 0x2e1f4a, a: 0x9ff7ff }],
   }),
   T('n_reinforce', 'Reinforcements Arrive', 'normal', 'common', {
-    text: 'When an opponent\'s unit declares an attack: Summon 1 Tier 4 or lower unit from your hand in Defense Position.',
-    fx: [cast(function* (c) { yield* c.summonFrom('hand', unit({ maxTier: 4, mono: false }), { pos: 'def' }); }, { when: 'attack', cond: (c) => c.canSummonFrom('hand', unit({ maxTier: 4, mono: false })) })],
+    text: 'When an opponent\'s unit declares an attack: Summon 1 Tier 4 or lower unit from your hand.',
+    fx: [cast(function* (c) { yield* c.summonFrom('hand', unit({ maxTier: 4, mono: false })); }, { when: 'attack', cond: (c) => c.canSummonFrom('hand', unit({ maxTier: 4, mono: false })) })],
     art: ['icon', { i: 'banner', c: 0x2f7fd8, c2: 0x1d4f8c, a: 0xffe066 }],
   }),
   T('n_graveside', 'Graveside Ambush', 'normal', 'rare', {
-    text: 'When your opponent summons a unit: Summon 1 unit from your grave with less ATK than that unit, in Defense Position.',
+    text: 'When your opponent summons a unit: Summon 1 unit from your grave with less ATK than that unit.',
     fx: [cast(function* (c) {
       const s = summoned(c);
       if (s == null || !c.onField(s)) return;
-      yield* c.summonFrom('grave', unit({ fn: (st, u) => CARDS[st.cards[u].id].atk < c.atk(s) }), { pos: 'def' });
+      yield* c.summonFrom('grave', unit({ fn: (st, u) => CARDS[st.cards[u].id].atk < c.atk(s) }));
     }, {
       when: 'summon',
       cond: (c) => { const s = summoned(c); return s != null && c.onField(s) && c.canSummonFrom('grave', unit({ fn: (st, u) => CARDS[st.cards[u].id].atk < c.atk(s) })); },
@@ -248,10 +248,10 @@ const LIST = [
   }),
   S('tr_ancestors', 'Hall of Ancestors', 'terrain', 'rare', {
     theme: 'temple',
-    text: 'At the start of each player\'s turn: if they control no units, they may Summon 1 Tier 4 or lower unit from their grave in Defense Position.',
+    text: 'At the start of each player\'s turn: if they control no units, they may Summon 1 Tier 4 or lower unit from their grave.',
     fx: [
       cast(function* () {}),
-      atStart(function* (c) { yield* c.summonFrom('grave', unit({ maxTier: 4 }), { pos: 'def' }); }, {
+      atStart(function* (c) { yield* c.summonFrom('grave', unit({ maxTier: 4 })); }, {
         both: true, optional: true, cond: (c) => !c.units(c.me).length && c.canSummonFrom('grave', unit({ maxTier: 4 })),
       }),
     ],
@@ -287,20 +287,20 @@ const LIST = [
   }),
   S('tr_topsy', 'Topsy-Turvy Grove', 'terrain', 'rare', {
     theme: 'forest',
-    text: 'All units\' original ATK and DEF are swapped.',
+    text: 'All units\' original ATK and HP are swapped: ATK becomes a tenth of the original HP, and HP becomes ten times the original ATK.',
     fx: [cast(function* () {}), aura((s, src, t) => {
       if (!unitUp(t)) return null;
       const d = CARDS[t.id];
-      return d.def !== d.atk ? { atk: d.def - d.atk, def: d.atk - d.def } : null;
+      return d.hp !== d.atk * 10 ? { atk: Math.round(d.hp / 10) - d.atk, hp: d.atk * 10 - d.hp } : null;
     })],
     art: ['icon', { i: 'loop', c: 0x4f9a3e, c2: 0x2f6a2a, a: 0xff9ec8 }],
   }),
   S('tr_plaza', 'Summoner\'s Plaza', 'terrain', 'rare', {
     theme: 'arena',
-    text: 'Either player, once during each of their turns (Act): Summon 1 Tier 5 or higher unit from your hand in Defense Position, with no offerings needed.',
+    text: 'Either player, once during each of their turns (Act): Summon 1 Tier 5 or higher unit from your hand, with no offerings needed.',
     fx: [
       cast(function* () {}),
-      act(function* (c) { yield* c.summonFrom('hand', unit({ minTier: 5, mono: false }), { pos: 'def' }); }, { shared: true, cond: (c) => c.canSummonFrom('hand', unit({ minTier: 5, mono: false })) }),
+      act(function* (c) { yield* c.summonFrom('hand', unit({ minTier: 5, mono: false })); }, { shared: true, cond: (c) => c.canSummonFrom('hand', unit({ minTier: 5, mono: false })) }),
     ],
     art: ['icon', { i: 'rings', c: 0xd9a03c, c2: 0x6e4a28, a: 0x8ff3ff }],
   }),

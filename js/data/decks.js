@@ -39,7 +39,7 @@ export const STARTERS = {
   },
   brick: {
     name: 'Brickwork', arch: 'brick', mascot: 's_granite',
-    blurb: 'Walls of DEF that stack into towering Monoliths.',
+    blurb: 'Walls of HP that stack into towering Monoliths.',
     main: expand([
       ['s_pebble', 3], ['s_mason', 3], ['s_cobble', 3], ['s_brute', 3], ['s_hauler', 3], ['s_granite', 3], ['n_sentinel', 1], ['n_cubling', 1], ['s_keystone', 2], ['s_juggernaut', 1],
       ['s_brickforge', 3], ['s_fortify', 3], ['s_quarry', 2], ['n_shatter', 2],

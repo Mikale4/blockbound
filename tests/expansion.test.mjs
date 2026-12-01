@@ -17,7 +17,7 @@ function setup(seed = 1) {
 }
 function give(s, p, id, zone, o = {}) {
   const u = newCard(s, id, p, 'limbo');
-  if (zone === 'unit' || zone === 'back') place(s, u, zone, { side: p, faceUp: o.faceUp ?? true, pos: o.pos ?? 'atk' });
+  if (zone === 'unit' || zone === 'back') place(s, u, zone, { side: p, faceUp: o.faceUp ?? true });
   else place(s, u, zone);
   if (o.setTurn != null) s.cards[u].setTurn = o.setTurn;
   return u;
@@ -31,13 +31,12 @@ function scripted(answers = []) {
     if (req.decide === 'respond') return null;
     if (req.decide === 'choose') return req.options.slice(0, req.min);
     if (req.decide === 'yesno') return true;
-    if (req.decide === 'pos') return 'atk';
     return { type: 'end' };
   };
 }
 const run = (s, gen, answers) => runSync(gen, s, scripted(answers));
 
-test('Freeze stops attacks and position changes until the end of its controller\'s next turn', () => {
+test('Freeze stops attacks until the end of its controller\'s next turn', () => {
   const s = setup();
   const kit = give(s, 0, 'r_kit', 'hand');
   const foe = give(s, 1, 'n_squire', 'unit');
@@ -45,7 +44,6 @@ test('Freeze stops attacks and position changes until the end of its controller\
   assert.ok(isFrozen(s, foe));
   s.turn = 4; s.active = 1; // their next turn
   assert.equal(canAttack(s, foe), false);
-  assert.ok(!mainActions(s, 1).some((a) => a.type === 'pos' && a.uid === foe));
   s.turn = 5; s.active = 0;
   assert.ok(!isFrozen(s, foe), 'thawed after their turn');
 });
@@ -247,7 +245,6 @@ function monkey(r) {
       }
       case 'respond': return r() < 0.6 ? any(req.options) : null;
       case 'yesno': return r() < 0.7;
-      case 'pos': return r() < 0.5 ? 'atk' : 'def';
       default: return null;
     }
   };

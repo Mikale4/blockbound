@@ -295,11 +295,11 @@ export function drawCardFace(ctx, id, W = 256, H = 358) {
     ctx.font = '700 26px Rubik, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left'; ctx.fillText(`${d.atk}`, 26, 317);
-    ctx.textAlign = 'right'; ctx.fillText(`${d.def}`, W - 26, 317);
+    ctx.textAlign = 'right'; ctx.fillText(`${d.hp}`, W - 26, 317);
     ctx.textAlign = 'left';
     ctx.font = '600 13px Rubik, system-ui, sans-serif';
     ctx.fillStyle = '#ffb259'; ctx.fillText('ATK', 26, 300);
-    ctx.fillStyle = '#8fd0ff'; ctx.textAlign = 'right'; ctx.fillText('DEF', W - 26, 300);
+    ctx.fillStyle = '#7fe08a'; ctx.textAlign = 'right'; ctx.fillText('HP', W - 26, 300);
     ctx.textAlign = 'left';
   } else {
     ctx.fillStyle = 'rgba(10,12,20,0.78)';

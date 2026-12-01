@@ -19,7 +19,7 @@ export function defineCards(list) {
   for (const c of list) {
     c.fx = c.fx || [];
     c.kw = c.kw || [];
-    if (c.kind === 'unit') { c.tier = c.tier || 1; c.atk = c.atk ?? 0; c.def = c.def ?? 0; }
+    if (c.kind === 'unit') { c.tier = c.tier || 1; c.atk = c.atk ?? 0; c.hp = c.hp ?? 0; }
     CARDS[c.id] = c;
   }
 }
@@ -51,7 +51,7 @@ function emptyPlayer(name, extra = {}) {
 export function newCard(s, id, owner, zone) {
   const uid = s.nextUid++;
   s.cards[uid] = {
-    uid, id, owner, side: owner, zone, slot: -1, faceUp: false, pos: 'atk',
+    uid, id, owner, side: owner, zone, slot: -1, faceUp: false, pos: 'atk', dmg: 0,
     mods: [], attacks: 0, turnIn: 0, setTurn: 0, posTurn: 0, used: {}, flags: {}, attach: null, moved: 0, token: false,
     counters: 0, how: null,
   };
@@ -130,7 +130,7 @@ export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } 
   removeFrom(s, c);
   c.moved++;
   if (wasField && !isField(zone)) {
-    c.mods = []; c.attacks = 0; c.used = {}; c.flags = {}; c.attach = null; c.pos = 'atk'; c.counters = 0; c.how = null;
+    c.mods = []; c.attacks = 0; c.used = {}; c.flags = {}; c.attach = null; c.pos = 'atk'; c.counters = 0; c.how = null; c.dmg = 0;
     if (c.token) { delete s.cards[uid]; return false; }
   }
   // Monoliths never go to the hand or deck; they return to the forge.
@@ -142,7 +142,9 @@ export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } 
     if (zone === 'unit') {
       const k = slot ?? P.units.indexOf(null);
       P.units[k] = uid; c.slot = k;
-      c.faceUp = faceUp ?? true; c.pos = pos ?? 'atk';
+      // Units are always face-up and attacking: there are no positions. A unit arriving from off the field is unhurt.
+      c.faceUp = true; c.pos = 'atk';
+      if (!wasField) c.dmg = 0;
     } else if (zone === 'back') {
       const k = slot ?? P.back.indexOf(null);
       P.back[k] = uid; c.slot = k;
@@ -162,7 +164,7 @@ export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } 
 }
 
 // ------------------------------------------------------------------ stats
-// Auras are continuous effects on face-up field cards: fn(s, srcCard, targetCard) -> { atk, def, kw: [], noAttack, noPos }
+// Auras are continuous effects on face-up field cards: fn(s, srcCard, targetCard) -> { atk, hp, kw: [], noAttack }
 function auras(s, target) {
   const out = [];
   for (const u of fieldCards(s)) {
@@ -191,7 +193,10 @@ function stat(s, uid, key) {
 }
 
 export const atkOf = (s, uid) => stat(s, uid, 'atk');
-export const defOf = (s, uid) => stat(s, uid, 'def');
+// HP: a unit's maximum HP (printed HP plus boosts) less the damage it has taken. Damage stays
+// until the unit leaves the field; at 0 HP it is destroyed.
+export const maxHpOf = (s, uid) => stat(s, uid, 'hp');
+export const hpOf = (s, uid) => { const c = s.cards[uid]; return c ? Math.max(0, stat(s, uid, 'hp') - (c.zone === 'unit' ? c.dmg || 0 : 0)) : 0; };
 export const tierOf = (s, uid) => CARDS[s.cards[uid].id].tier || 0;
 
 export function hasKw(s, uid, kw) {
@@ -206,7 +211,7 @@ export function hasKw(s, uid, kw) {
   return false;
 }
 
-// Frozen units cannot attack or change position until the end of their controller's next turn.
+// Frozen units cannot attack until the end of their controller's next turn.
 export function isFrozen(s, uid) {
   const c = s.cards[uid];
   return !!c && c.zone === 'unit' && (c.flags.frozen || 0) >= s.turn;
@@ -216,7 +221,7 @@ export function restricted(s, uid, key) {
   const c = s.cards[uid];
   if (!c || c.zone !== 'unit') return false;
   if (c.flags[key] && (c.flags[key] === true || c.flags[key] === s.turn)) return true;
-  if ((key === 'noAttack' || key === 'noPos') && isFrozen(s, uid)) return true;
+  if (key === 'noAttack' && isFrozen(s, uid)) return true;
   for (const r of auras(s, c)) if (r[key]) return true;
   return false;
 }
@@ -237,7 +242,7 @@ export function ruleActive(s, key, ...args) {
 }
 export const summonLocked = (s, p, uid, from, id = uid != null && s.cards[uid] ? s.cards[uid].id : null) => ruleActive(s, 'lock', { p, uid, from, id });
 
-// Filters used by card scripts: { kind, el, kin, arch, maxTier, minTier, faceUp, pos, not, mono, token, fn }
+// Filters used by card scripts: { kind, el, kin, arch, maxTier, minTier, maxAtk, minAtk, maxHp, minHp, faceUp, not, mono, token, fn }
 export function match(s, uid, f = {}) {
   const c = s.cards[uid];
   if (!c) return false;
@@ -253,7 +258,6 @@ export function match(s, uid, f = {}) {
   if (f.maxAtk != null && (d.kind !== 'unit' || atkOf(s, uid) > f.maxAtk)) return false;
   if (f.minAtk != null && (d.kind !== 'unit' || atkOf(s, uid) < f.minAtk)) return false;
   if (f.faceUp != null && c.faceUp !== f.faceUp) return false;
-  if (f.pos && (c.pos !== f.pos || !c.faceUp)) return false;
   if (f.not != null && (Array.isArray(f.not) ? f.not.includes(uid) : f.not === uid)) return false;
   if (f.notId && d.id === f.notId) return false;
   if (f.mono != null && !!d.mono !== f.mono) return false;
@@ -262,7 +266,8 @@ export function match(s, uid, f = {}) {
   if (f.bond != null && !!d.bond !== f.bond) return false;
   if (f.minCounters != null && (c.counters || 0) < f.minCounters) return false;
   if (f.from && c.flags.from !== f.from) return false;
-  if (f.maxDef != null && (d.kind !== 'unit' || defOf(s, uid) > f.maxDef)) return false;
+  if (f.maxHp != null && (d.kind !== 'unit' || hpOf(s, uid) > f.maxHp)) return false;
+  if (f.minHp != null && (d.kind !== 'unit' || hpOf(s, uid) < f.minHp)) return false;
   if (f.fn && !f.fn(s, uid, c, d)) return false;
   return true;
 }

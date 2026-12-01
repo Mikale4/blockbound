@@ -4,7 +4,7 @@ A voxel trading card game for the browser, built to be played on a phone.
 
 You build a deck, open packs, and duel AI rivals on a voxel board where every unit is a little
 block creature standing on its card. It plays like the big monster-summoning card games: units
-with ATK and DEF, Spells, Traps that answer your opponent's moves, chains, offerings for big
+with ATK and HP, Spells, Traps that answer your opponent's moves, chains, offerings for big
 units, and an extra deck (the Forge) of Monoliths and Bond units. The cards, creatures, names,
 rules text and art are all original and built in code.
 
@@ -40,7 +40,7 @@ full screen.
   - 18 generic Monoliths, Tier 2 to 10, that any units can stack into.
   - Neutral cards that summon from every zone, and Terrains that change the rules for both
     players (no damage for whoever is behind, sealed graves, a cap on summons, units banished
-    instead of destroyed, swapped ATK and DEF, and more).
+    instead of destroyed, swapped ATK and HP, and more).
 - **Duels** on a 3D voxel field: units drop in with a burst of cubes, lunge to attack, and
   shatter into their voxels when destroyed. Terrain Spells reshape the board (lava, sunken
   reef, forest, quarry, cathedral, hollow, ice, storm, cosmos, crimson moon, foundry, harbor,
@@ -54,7 +54,7 @@ full screen.
   it; and Deck Kits that sell an archetype's whole starter deck. Four rarities with a foil
   shimmer on Legendaries, crafting and dismantling with Fragments, and NEW tags.
 - **Nineteen starter decks** of 40 cards, one picked at the start; a deck builder with search,
-  sorting (type, name, ATK, DEF, Tier, rarity, Element, copies owned), filters (type, Element,
+  sorting (type, name, ATK, HP, Tier, rarity, Element, copies owned), filters (type, Element,
   archetype, rarity, Tier, owned, in deck, new) and auto-fill; as many decks as you like.
 - **Solo**: nineteen paths of four duels, each ending with a champion. First clears award
   Crystals and a card from that path, including each path's Legendary. You can borrow the
@@ -83,13 +83,13 @@ There is no online play: every opponent is the AI on your device.
   do; if you hold 5 or more and none can be played, the hand is shuffled into the deck and you
   draw 5). The first player cannot attack on the first turn. At the end of your turn, discard down
   to 5.
-- Normal Summon as many units as you like, face-up in Attack or Defense Position (units are
-  never set). Tier 5 to 6 needs one offering, Tier 7 and above two.
-- ATK against ATK: the weaker unit is destroyed and its controller takes the difference.
-  ATK against DEF: the defender is destroyed if ATK is higher (no damage unless Pierce); if
-  lower, the attacker's controller takes the difference. If the number of units on the
-  defending side changes after an attack is declared, the attack is replayed: the attacker
-  picks a new target or calls it off. A unit that attacked cannot change position that turn.
+- Normal Summon as many units as you like. Units are always face-up and can always attack: there
+  are no positions, and units are never set. Tier 5 to 6 needs one offering, Tier 7 and above two.
+- Every unit has ATK and HP. In battle the two units trade blows: each deals its ATK as damage
+  to the other's HP, and the controller of the unit with less ATK takes the difference as LP
+  damage. Damage to HP stays until the unit leaves the field; a unit at 0 HP is destroyed. If
+  the number of units on the defending side changes after an attack is declared, the attack is
+  replayed: the attacker picks a new target or calls it off.
 - Traps are set first and can be used from the next turn, usually in response to attacks or
   summons (including summons made by effects, once they finish). Activations form a chain that
   resolves last in, first out.
@@ -111,9 +111,9 @@ There is no online play: every opponent is the AI on your device.
 - Freeze stops a unit attacking or changing position until the end of its controller's next
   turn. Charge counters are stored on cards and spent by effects. Banished cards leave play
   without going to the grave.
-- Keywords: Guard, Pierce, Twin, Swift, Ward, Sturdy, Drain (gain the battle damage as LP),
-  Veil (cannot be attacked while its controller has a unit without Veil). Timings: Arrive,
-  Fall, Brace (summoned in Defense Position).
+- Keywords: Guard, Pierce (double damage to units' HP in battle), Twin, Swift, Ward, Sturdy
+  (holds on with 1 HP once per turn), Drain (gain the battle damage as LP), Veil (cannot be
+  attacked while its controller has a unit without Veil). Timings: Arrive, Fall.
 - A coin toss starts each duel; the winner chooses to go first or second.
 
 ## Controls

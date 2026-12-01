@@ -13,7 +13,7 @@ const KINDS = [['all', 'All'], ['unit', 'Units'], ['spell', 'Spells'], ['trap', 
 const TIERS = [['all', 'Any'], ['1-2', '1–2'], ['3-4', '3–4'], ['5-6', '5–6'], ['7-12', '7+']];
 const SPELL_SUBS = { normal: 'spell', quick: 'quick spell', equip: 'equip spell', cont: 'lasting', terrain: 'terrain' };
 export const SORTS = [
-  ['type', 'Type, then Tier'], ['name', 'Name (A–Z)'], ['atk', 'ATK (high first)'], ['def', 'DEF (high first)'],
+  ['type', 'Type, then Tier'], ['name', 'Name (A–Z)'], ['atk', 'ATK (high first)'], ['hp', 'HP (high first)'],
   ['tier', 'Tier (high first)'], ['rarity', 'Rarity (rarest first)'], ['element', 'Element'], ['owned', 'Most owned'],
 ];
 const RAR_ORDER = { legendary: 0, epic: 1, rare: 2, common: 3 };
@@ -126,7 +126,7 @@ export function cardFilter({ onChange: onChangeOuter, owned = null, inDeck = nul
     switch (f.sort) {
       case 'name': return A.name.localeCompare(B.name);
       case 'atk': return (B.atk ?? -1) - (A.atk ?? -1) || typeKey(a) - typeKey(b);
-      case 'def': return (B.def ?? -1) - (A.def ?? -1) || typeKey(a) - typeKey(b);
+      case 'hp': return (B.hp ?? -1) - (A.hp ?? -1) || typeKey(a) - typeKey(b);
       case 'tier': return (B.tier || 0) - (A.tier || 0) || typeKey(a) - typeKey(b);
       case 'rarity': return RAR_ORDER[A.rarity] - RAR_ORDER[B.rarity] || typeKey(a) - typeKey(b);
       case 'element': return (EL_ORDER[elOf(A)] ?? 99) - (EL_ORDER[elOf(B)] ?? 99) || typeKey(a) - typeKey(b);

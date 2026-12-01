@@ -31,7 +31,7 @@ picked at random, number them: `attack-1.wav`, `attack-2.wav`.
 | `damage` | a duelist loses up to 1499 LP |
 | `bigdamage` | a duelist loses 1500 LP or more |
 | `heal` | a duelist gains LP |
-| `buff` | ATK or DEF changes |
+| `buff` | ATK or HP changes |
 | `offer` | units are offered for a big summon, or a card is dismantled |
 | `turn` | a turn starts, or a duel begins |
 | `alert` | your opponent's move lets you chain a card, or a form has a mistake |

@@ -7,17 +7,18 @@ import { h } from './dom.js';
 const SUB = { normal: 'Spell', quick: 'Quick Spell', equip: 'Equip Spell', cont: 'Lasting', terrain: 'Terrain Spell' };
 const KW = {
   guard: ['Guard', 'Opponents must attack this unit first.'],
-  pierce: ['Pierce', 'Deals the difference as damage when it destroys a Defense Position unit.'],
+  pierce: ['Pierce', 'Deals double damage to units\' HP in battle.'],
   twin: ['Twin', 'Can attack twice each Battle Phase.'],
   swift: ['Swift', 'Can attack directly even if your opponent has units.'],
   ward: ['Ward', 'Cannot be targeted by your opponent\'s effects.'],
-  sturdy: ['Sturdy', 'Once per turn, it is not destroyed by battle.'],
+  sturdy: ['Sturdy', 'Once per turn, it is not destroyed by battle: it holds on with 1 HP.'],
   drain: ['Drain', 'Battle damage this unit deals is also gained as LP by its controller.'],
   veil: ['Veil', 'Cannot be attacked while its controller has a unit without Veil.'],
 };
 // Mechanics named in card text (not keywords a unit has), explained in the detail view.
 const TERMS = [
-  [/\bFreeze|\bFrozen\b/, 'Freeze', 'A Frozen unit cannot attack or change its position until the end of its controller\'s next turn.'],
+  [/\bFreeze|\bFrozen\b/, 'Freeze', 'A Frozen unit cannot attack until the end of its controller\'s next turn.'],
+  [/\bHP\b/, 'HP', 'A unit\'s health. In battle each unit deals its ATK as damage to the other\'s HP. Damage stays until the unit leaves the field; at 0 HP it is destroyed.'],
   [/\bCharge\b/, 'Charge', 'Counters on a card. Effects add them and spend them. They are lost when the card leaves the field.'],
   [/\b[Bb]anish/, 'Banish', 'Removed from play into the banished pile instead of the grave, so Fall effects do not happen.'],
   [/(^|\n)Flash:/, 'Flash', 'Used from your hand when the opponent does the named thing: discard this card to use the effect.'],
@@ -27,7 +28,6 @@ const TERMS = [
   [/(^|\n)Beyond:/, 'Beyond', 'An effect used while this card is banished, during your Main Phase. Open your Grave (banished cards are listed there) to use it.'],
   [/(^|\n)Ambush:/, 'Ambush', 'Used from your hand when the opponent does the named thing. Unlike Flash, the card is not discarded: it usually summons itself.'],
   [/(^|\n)Hand Act:/, 'Hand Act', 'An effect used from your hand during your Main Phase.'],
-  [/(^|\n)Brace:/, 'Brace', 'Happens when this unit is summoned in Defense Position (not in Attack Position).'],
   [/\bPhase out\b/i, 'Phase out', 'The unit is banished, then returns to its controller\'s field at the end of the turn (its Arrive effects happen again).'],
   [/\bby name\b/, 'Once per turn by name', 'Counts every copy of the card you have: only one of them can use that effect each turn.'],
   [/\bOnce per duel\b/i, 'Once per duel', 'Only one use of that effect in the whole duel, for all copies of the card.'],
@@ -44,7 +44,8 @@ export function typeLine(d) {
 }
 
 // size: 's' (hand / grids), 'm' (with text), 'l' (detail view)
-export function cardEl(id, { size = 's', atk = null, def = null, count = null, dim = false, badge = null, foil = null } = {}) {
+// atk / hp: current values on the field (hp is the HP left; maxHp its most).
+export function cardEl(id, { size = 's', atk = null, hp = null, maxHp = null, count = null, dim = false, badge = null, foil = null } = {}) {
   const d = CARDS[id];
   const kindCls = d.kind === 'unit' ? (d.mono ? 'k-mono' : 'k-unit') : d.kind === 'spell' ? 'k-spell' : 'k-trap';
   const el = h(`div.card.sz-${size}.${kindCls}.r-${d.rarity}`, { dataset: { id } });
@@ -62,10 +63,11 @@ export function cardEl(id, { size = 's', atk = null, def = null, count = null, d
   );
   if (size !== 's') el.append(h('div.c-text', textBlock(d)));
   if (d.kind === 'unit') {
-    const a = atk ?? d.atk, df = def ?? d.def;
+    const a = atk ?? d.atk, hv = hp ?? d.hp;
+    const hc = hp != null && hp < (maxHp ?? d.hp) ? 'down' : maxHp != null && maxHp > d.hp ? 'up' : '';
     el.append(h('div.c-stats',
       h('b.atk', { class: atk != null && atk !== d.atk ? (atk > d.atk ? 'up' : 'down') : '' }, String(a)),
-      h('b.def', { class: def != null && def !== d.def ? (def > d.def ? 'up' : 'down') : '' }, String(df))));
+      h('b.hp', { class: hc }, String(hv))));
   } else {
     el.append(h('div.c-stats.st', h('span', d.kind === 'spell' ? 'SPELL' : 'TRAP')));
   }
@@ -93,7 +95,7 @@ export function detailEl(id, extra = null) {
     h('div.d-info',
       h('h3', d.name),
       h('div.d-type', typeLine(d), d.kind === 'unit' ? ` · Tier ${d.tier}` : '', ' · ', h('span', { style: { color: RARITY[d.rarity].color } }, RARITY[d.rarity].name)),
-      d.kind === 'unit' ? h('div.d-stats', h('b.atk', `ATK ${extra && extra.atk != null ? extra.atk : d.atk}`), h('b.def', `DEF ${extra && extra.def != null ? extra.def : d.def}`)) : null,
+      d.kind === 'unit' ? h('div.d-stats', h('b.atk', `ATK ${extra && extra.atk != null ? extra.atk : d.atk}`), h('b.hp', `HP ${extra && extra.hp != null ? (extra.hp < extra.maxHp ? `${extra.hp} / ${extra.maxHp}` : extra.hp) : d.hp}`)) : null,
       d.bond ? h('p.d-note', `Bond unit: kept in your Forge, not your deck. Bond Summon it in your Main Phase by sending ${d.bondText} you control to the grave.`) : null,
       d.mono && !d.bond ? h('p.d-note', 'Monolith: kept in your Forge, not your deck. Stack Summon it during your Main Phase by sending units you control whose Tiers add up exactly to its Tier.') : null,
       d.kind === 'unit' && !d.mono && d.tier >= 5 ? h('p.d-note', `Needs ${d.tier >= 7 ? 2 : 1} offering${d.tier >= 7 ? 's' : ''} to Normal Summon${d.ascend ? ', or Ascend Summon it instead' : ''}.`) : null,

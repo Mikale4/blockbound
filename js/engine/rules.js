@@ -4,7 +4,7 @@
 // The same code runs synchronously for AI look-ahead and asynchronously for the UI.
 import {
   CARDS, HAND_START, HAND_LIMIT, TURN_LIMIT, rnd, shuffle, def, onField, unitsOf, backOf, freeUnit, freeBack,
-  fieldCards, log, place, atkOf, defOf, hasKw, restricted, match, stackValid, stackSets, offeringsFor, newCard, isField,
+  fieldCards, log, place, atkOf, hpOf, maxHpOf, hasKw, restricted, match, stackValid, stackSets, offeringsFor, newCard, isField,
   isFrozen, bondValid, bondSets, ascendBases, summonLocked, ruleActive,
 } from './core.js';
 
@@ -75,8 +75,12 @@ function* turn(s) {
   yield* endOfTurnFates(s);
   yield* summonWindows(s);
   for (const c of Object.values(s.cards)) {
-    if (c.mods.length) c.mods = c.mods.filter((m) => !m.turn);
+    if (!c.mods.length) continue;
+    // An HP boost that ends takes damage away with it first, so losing it never destroys the unit.
+    for (const m of c.mods) if (m.turn && m.hp > 0) c.dmg = Math.max(0, (c.dmg || 0) - m.hp);
+    c.mods = c.mods.filter((m) => !m.turn);
   }
+  yield* hpCheck(s);
   const hand = P(s, p).hand;
   if (hand.length > HAND_LIMIT) {
     const n = hand.length - HAND_LIMIT;
@@ -109,6 +113,7 @@ function* mainPhase(s, p) {
     if (!a || a.type === 'end') return 'end';
     if (a.type === 'battle') return 'battle';
     yield* doAction(s, p, a);
+    yield* hpCheck(s);
     yield* summonWindows(s);
   }
   return 'end';
@@ -155,11 +160,8 @@ export function mainActions(s, p) {
   for (const uid of Pl.hand) {
     const d = def(s, uid);
     if (d.kind === 'unit') {
-      // Normal Summons are unlimited; units are summoned face-up, in Attack or Defense Position.
-      if (canNormal(s, p, uid)) {
-        out.push({ type: 'summon', uid, pos: 'atk' });
-        out.push({ type: 'summon', uid, pos: 'def' });
-      }
+      // Normal Summons are unlimited. Units are always face-up and there are no positions.
+      if (canNormal(s, p, uid)) out.push({ type: 'summon', uid });
       for (let i = 0; i < d.fx.length; i++) if (d.fx[i].kind === 'handAct' && canEffect(s, p, uid, i)) out.push({ type: 'act', uid, eff: i });
       if (d.ascend && ascendBases(s, p, uid).length && !summonLocked(s, p, uid, 'hand')) out.push({ type: 'ascend', uid });
     } else if (d.kind === 'spell') {
@@ -171,9 +173,6 @@ export function mainActions(s, p) {
   }
   for (const uid of unitsOf(s, p)) {
     const c = s.cards[uid], d = def(s, uid);
-    if (!c.faceUp && c.setTurn !== s.turn && c.posTurn !== s.turn) out.push({ type: 'flip', uid });
-    // Position: once per turn, not on the turn it arrived, and not after it attacked (as in Master Duel).
-    if (c.faceUp && c.turnIn !== s.turn && c.posTurn !== s.turn && !c.attacks && !restricted(s, uid, 'noPos')) out.push({ type: 'pos', uid });
     if (c.faceUp) for (let i = 0; i < d.fx.length; i++) if (d.fx[i].kind === 'act' && canEffect(s, p, uid, i)) out.push({ type: 'act', uid, eff: i });
   }
   for (const uid of backOf(s, p)) {
@@ -205,25 +204,21 @@ export function mainActions(s, p) {
 
 export function* doAction(s, p, a) {
   switch (a.type) {
-    case 'summon': return yield* normalSummon(s, p, a.uid, false, a.pos === 'def' ? 'def' : 'atk');
-    case 'set': return yield* normalSummon(s, p, a.uid, false, 'def');
+    case 'summon': return yield* normalSummon(s, p, a.uid);
     case 'setBack': return yield* setBack(s, p, a.uid);
     case 'cast': return yield* activateCard(s, p, a.uid);
     case 'activate': return yield* activateCard(s, p, a.uid);
     case 'act': return yield* activateEffect(s, p, a.uid, a.eff);
-    case 'flip': return yield* flipSummon(s, p, a.uid);
-    case 'pos': return yield* changePos(s, p, a.uid);
-    // An action may carry the position (the AI chooses it by playing both out); otherwise the player is asked.
-    case 'stack': return yield* stackSummon(s, p, a.uid, null, { pos: a.pos });
-    case 'bond': return yield* bondSummon(s, p, a.uid, null, { pos: a.pos });
-    case 'ascend': return yield* ascendSummon(s, p, a.uid, { pos: a.pos });
+    case 'stack': return yield* stackSummon(s, p, a.uid);
+    case 'bond': return yield* bondSummon(s, p, a.uid);
+    case 'ascend': return yield* ascendSummon(s, p, a.uid);
     default: return false;
   }
 }
 
 // ------------------------------------------------------------------ summoning
-// Normal Summon (any number per turn): face-up, in Attack or Defense Position. Units are never set.
-function* normalSummon(s, p, uid, _unused, pos = 'atk') {
+// Normal Summon (any number per turn), face-up. Units are never set and have no positions.
+function* normalSummon(s, p, uid) {
   const d = def(s, uid);
   const need = offeringsFor(s, p, d);
   let offer = [];
@@ -246,12 +241,12 @@ function* normalSummon(s, p, uid, _unused, pos = 'atk') {
   }
   if (freeUnit(s, p) < 0 || s.cards[uid].zone !== 'hand') return false;
   const c = s.cards[uid];
-  place(s, uid, 'unit', { side: p, faceUp: true, pos: pos === 'def' ? 'def' : 'atk' });
+  place(s, uid, 'unit', { side: p });
   c.turnIn = s.turn;
   c.how = 'normal';
   c.flags.from = 'hand';
   s.stats[p].summons++;
-  log(s, `${P(s, p).name} summons ${d.name}${pos === 'def' ? ' in Defense Position' : ''}.`);
+  log(s, `${P(s, p).name} summons ${d.name}.`);
   yield ev({ t: 'summon', uid, p, how: offer.length ? 'offer' : 'normal' });
   yield* afterSummon(s, p, uid, true);
   return true;
@@ -268,26 +263,6 @@ function* afterSummon(s, p, uid, window, extra = {}) {
   }
 }
 
-function* flipSummon(s, p, uid) {
-  const c = s.cards[uid];
-  c.faceUp = true; c.pos = 'atk'; c.posTurn = s.turn;
-  s.stats[p].summons++;
-  log(s, `${P(s, p).name} flips ${nameOf(s, uid)} face-up.`);
-  yield ev({ t: 'flip', uid, p, summon: true });
-  yield* runChain(s, p, { t: 'summon', uid, player: p, flip: true });
-  yield* trigger(s, uid, 'flip');
-  return true;
-}
-
-function* changePos(s, p, uid) {
-  const c = s.cards[uid];
-  c.pos = c.pos === 'atk' ? 'def' : 'atk';
-  c.posTurn = s.turn;
-  log(s, `${nameOf(s, uid)} switches to ${c.pos === 'atk' ? 'Attack' : 'Defense'} Position.`);
-  yield ev({ t: 'pos', uid, pos: c.pos });
-  return true;
-}
-
 export function canStack(s, p, monoUid, pool = unitsOf(s, p)) {
   const d = def(s, monoUid);
   if (!d.stack) return false;
@@ -295,7 +270,7 @@ export function canStack(s, p, monoUid, pool = unitsOf(s, p)) {
 }
 
 // Stack Summon: send units whose Tiers add up exactly to the Monolith's Tier to the grave.
-export function* stackSummon(s, p, monoUid, pool = null, { cancel = true, pos: chosen = null } = {}) {
+export function* stackSummon(s, p, monoUid, pool = null, { cancel = true } = {}) {
   const d = def(s, monoUid);
   const options = pool || unitsOf(s, p);
   const sets = stackSets(s, d, options, 200);
@@ -305,7 +280,6 @@ export function* stackSummon(s, p, monoUid, pool = null, { cancel = true, pos: c
     cancel, ai: 'stack', sets, prompt: `Stack units with Tiers totalling ${d.tier}`,
   };
   if (!picks || !stackValid(s, d, picks)) return false;
-  const pos = chosen || (yield { decide: 'pos', player: p, uid: monoUid, prompt: `Summon ${d.name} in which position?` });
   s.stats[p].stacks++;
   log(s, `${P(s, p).name} stacks ${picks.map((u) => nameOf(s, u)).join(', ')} into ${d.name}.`);
   yield ev({ t: 'stack', uid: monoUid, p, mats: picks.slice() });
@@ -314,7 +288,7 @@ export function* stackSummon(s, p, monoUid, pool = null, { cancel = true, pos: c
   for (const u of fromHand) { place(s, u, 'grave'); yield ev({ t: 'toGrave', uid: u, from: 'hand' }); }
   yield* toGrave(s, fromField, 'stack');
   if (freeUnit(s, p) < 0) return false;
-  place(s, monoUid, 'unit', { side: p, faceUp: true, pos: pos === 'def' ? 'def' : 'atk' });
+  place(s, monoUid, 'unit', { side: p });
   s.cards[monoUid].turnIn = s.turn;
   s.cards[monoUid].how = 'stack';
   s.stats[p].summons++;
@@ -331,7 +305,7 @@ export function canBond(s, p, uid, pool = unitsOf(s, p)) {
   return bondSets(s, d, pool, 1).length > 0;
 }
 
-export function* bondSummon(s, p, uid, pool = null, { cancel = true, pos: chosen = null } = {}) {
+export function* bondSummon(s, p, uid, pool = null, { cancel = true } = {}) {
   const d = def(s, uid);
   const options = pool || unitsOf(s, p);
   const sets = bondSets(s, d, options, 200);
@@ -342,7 +316,6 @@ export function* bondSummon(s, p, uid, pool = null, { cancel = true, pos: chosen
     cancel, ai: 'bond', sets, prompt: `Bond: ${d.bondText || `${n} materials`}`,
   };
   if (!picks || !bondValid(s, d, picks)) return false;
-  const pos = chosen || (yield { decide: 'pos', player: p, uid, prompt: `Summon ${d.name} in which position?` });
   s.stats[p].bonds++;
   log(s, `${P(s, p).name} bonds ${picks.map((u) => nameOf(s, u)).join(', ')} into ${d.name}.`);
   yield ev({ t: 'bond', uid, p, mats: picks.slice() });
@@ -351,7 +324,7 @@ export function* bondSummon(s, p, uid, pool = null, { cancel = true, pos: chosen
   for (const u of fromHand) { place(s, u, 'grave'); yield ev({ t: 'toGrave', uid: u, from: 'hand' }); }
   yield* toGrave(s, fromField, 'bond');
   if (s.winner != null || freeUnit(s, p) < 0) return false;
-  place(s, uid, 'unit', { side: p, faceUp: true, pos: pos === 'def' ? 'def' : 'atk' });
+  place(s, uid, 'unit', { side: p });
   s.cards[uid].turnIn = s.turn;
   s.cards[uid].how = 'bond';
   s.stats[p].summons++;
@@ -362,7 +335,7 @@ export function* bondSummon(s, p, uid, pool = null, { cancel = true, pos: chosen
 
 // Ascend Summon: the unit replaces a matching face-up unit you control, which goes to the grave.
 // Works from the hand (a main action) or the deck (some effects).
-export function* ascendSummon(s, p, uid, { cancel = true, pos = 'atk' } = {}) {
+export function* ascendSummon(s, p, uid, { cancel = true } = {}) {
   const d = def(s, uid);
   const bases = ascendBases(s, p, uid);
   if (!bases.length) return false;
@@ -379,7 +352,7 @@ export function* ascendSummon(s, p, uid, { cancel = true, pos = 'atk' } = {}) {
   if (s.winner != null) return false;
   const at = P(s, p).units[slot] == null ? slot : freeUnit(s, p);
   if (at < 0) return false;
-  place(s, uid, 'unit', { side: p, slot: at, faceUp: true, pos: pos === 'def' ? 'def' : 'atk' });
+  place(s, uid, 'unit', { side: p, slot: at });
   const c = s.cards[uid];
   c.turnIn = s.turn;
   c.how = 'ascend';
@@ -720,6 +693,7 @@ export function* resolveChain(s) {
       if (!keep) yield* toGrave(s, [link.uid], 'resolved');
     }
   }
+  if (!s.chain.length && s.winner == null) yield* hpCheck(s);
 }
 
 // ================================================================== battle
@@ -737,6 +711,7 @@ function* battlePhase(s, p) {
     if (a.type === 'end') return 'end';
     if (a.type === 'attack') yield* attack(s, p, a.uid, a.target ?? null);
     else if (a.type === 'activate' || a.type === 'cast') yield* activateCard(s, p, a.uid);
+    yield* hpCheck(s);
     yield* summonWindows(s);
   }
   return 'main2';
@@ -829,6 +804,9 @@ export function* damageStep(s, p, a, t) {
   s.dmgStep = null;
 }
 
+// Units battle by trading blows: each deals damage equal to its ATK to the other's HP (Pierce:
+// double). The controller of the unit with less ATK takes the difference as battle damage. A unit
+// left at 0 HP is destroyed by battle.
 function* damageStepInner(s, p, a, t) {
   if (t == null) {
     const dmg = atkOf(s, a);
@@ -840,38 +818,67 @@ function* damageStepInner(s, p, a, t) {
     }
     return;
   }
-  const T = s.cards[t];
-  let flipped = false;
-  if (!T.faceUp) { T.faceUp = true; flipped = true; yield ev({ t: 'flip', uid: t }); }
-  const av = atkOf(s, a);
-  const defending = T.pos === 'def';
-  const tv = defending ? defOf(s, t) : atkOf(s, t);
-  let killA = false, killT = false, dmgTo = null, dmg = 0;
-  if (!defending) {
-    if (av > tv) { killT = true; dmgTo = 1 - p; dmg = av - tv; }
-    else if (av < tv) { killA = true; dmgTo = p; dmg = tv - av; }
-    else if (av > 0) { killA = true; killT = true; }
-  } else if (av > tv) {
-    killT = true;
-    if (hasKw(s, a, 'pierce')) { dmgTo = 1 - p; dmg = av - tv; }
-  } else if (av < tv) { dmgTo = p; dmg = tv - av; }
-  yield ev({ t: 'battle', a, d: t, av, tv, defending, killA, killT });
+  const av = atkOf(s, a), tv = atkOf(s, t);
+  const toT = hasKw(s, a, 'pierce') ? av * 2 : av;
+  const toA = hasKw(s, t, 'pierce') ? tv * 2 : tv;
+  let dmgTo = null, dmg = 0;
+  if (av > tv) { dmgTo = 1 - p; dmg = av - tv; } else if (av < tv) { dmgTo = p; dmg = tv - av; }
+  yield ev({ t: 'battle', a, d: t, av, tv, toA, toT });
+  yield* hurtUnits(s, [[t, toT], [a, toA]], { battle: true });
   if (dmg > 0) {
     yield* dealDamage(s, dmgTo, dmg, { battle: true, src: dmgTo === 1 - p ? a : t });
     if (s.winner != null) return;
     // Drain: battle damage this unit deals is also gained as LP.
     const dealer = dmgTo === 1 - p ? a : t;
     if (onField(s, dealer) && hasKw(s, dealer, 'drain')) yield* heal(s, 1 - dmgTo, dmg);
-    if (dmgTo === 1 - p) yield* trigger(s, a, 'hit', { dmg });
-    else if (onField(s, t)) yield* trigger(s, t, 'hit', { dmg });
+    if (dmgTo === 1 - p) { if (onField(s, a)) yield* trigger(s, a, 'hit', { dmg }); } else if (onField(s, t)) yield* trigger(s, t, 'hit', { dmg });
+    if (s.winner != null) return;
   }
-  const dead = [];
-  if (killT) dead.push(t);
-  if (killA) dead.push(a);
-  if (dead.length) yield* destroy(s, dead, 'battle', null);
-  if (killT && !onField(s, t) && onField(s, a)) yield* trigger(s, a, 'kill', { victim: t });
-  if (killA && !onField(s, a) && onField(s, t)) yield* trigger(s, t, 'kill', { victim: a });
-  if (flipped && s.cards[t]) yield* trigger(s, t, 'flip');
+  const dead = yield* hpCheck(s, [t, a], 'battle');
+  if (dead.includes(t) && onField(s, a)) yield* trigger(s, a, 'kill', { victim: t });
+  if (dead.includes(a) && onField(s, t)) yield* trigger(s, t, 'kill', { victim: a });
+}
+
+// Damage to units' HP (from battle or an effect). Units at 0 HP are not destroyed here: hpCheck does that.
+export function* hurtUnits(s, pairs, { battle = false } = {}) {
+  const out = [];
+  for (const [u, raw] of pairs) {
+    const c = s.cards[u];
+    const n = Math.round(raw || 0);
+    if (!c || c.zone !== 'unit' || n <= 0) continue;
+    c.dmg = (c.dmg || 0) + n;
+    log(s, `${nameOf(s, u)} takes ${n} damage (${hpOf(s, u)} HP left).`);
+    yield ev({ t: 'hurt', uid: u, n, hp: hpOf(s, u), battle });
+    out.push(u);
+  }
+  return out;
+}
+
+// Restore HP: damage taken is removed (HP never goes above the unit's maximum).
+export function* mendUnits(s, uids, n = Infinity) {
+  for (const u of uids) {
+    const c = s.cards[u];
+    if (!c || c.zone !== 'unit' || !c.dmg) continue;
+    const back = Math.min(c.dmg, n);
+    c.dmg -= back;
+    log(s, `${nameOf(s, u)} recovers ${back} HP.`);
+    yield ev({ t: 'mend', uid: u, n: back, hp: hpOf(s, u) });
+  }
+}
+
+// Units at 0 HP are destroyed (all units, or just `uids`). One that cannot be destroyed this way
+// (Sturdy, "cannot be destroyed by battle"...) holds on with 1 HP. Returns the units destroyed.
+export function* hpCheck(s, uids = null, reason = 'effect') {
+  if (s.winner != null) return [];
+  const pool = uids || [...unitsOf(s, 0), ...unitsOf(s, 1)];
+  const list = pool.filter((u) => s.cards[u] && s.cards[u].zone === 'unit' && hpOf(s, u) <= 0);
+  if (!list.length) return [];
+  yield* destroy(s, list, reason, null);
+  for (const u of list) {
+    const c = s.cards[u];
+    if (c && c.zone === 'unit' && hpOf(s, u) <= 0) { const m = maxHpOf(s, u); if (m > 0) c.dmg = m - 1; }
+  }
+  return list.filter((u) => !s.cards[u] || s.cards[u].zone !== 'unit');
 }
 
 // ================================================================== damage, destruction, movement
@@ -1064,32 +1071,31 @@ const FROM_STAT = { deck: 'fromDeck', grave: 'fromGrave', banished: 'fromBanishe
 
 // `until`: at the end of this turn the unit is banished / destroyed / returned to the hand.
 // `mute`: its effects are negated while it stays on the field.
-export function* specialSummon(s, p, uid, { pos = 'atk', faceDown = false, arrive = true, until = null, mute = false } = {}) {
+export function* specialSummon(s, p, uid, { arrive = true, until = null, mute = false } = {}) {
   if (!canSpecial(s, p, uid)) return false;
   const c = s.cards[uid];
   const from = c.zone;
-  place(s, uid, 'unit', { side: p, faceUp: !faceDown, pos: faceDown ? 'def' : pos });
+  place(s, uid, 'unit', { side: p });
   c.turnIn = s.turn;
   c.how = 'special';
   c.flags.from = from;
   if (until) c.flags.until = { fate: until, turn: s.turn };
   if (mute) c.flags.mute = true;
-  if (faceDown) c.setTurn = s.turn;
   s.stats[p].summons++;
   if (FROM_STAT[from]) s.stats[p][FROM_STAT[from]]++;
   if (from === 'deck') shuffle(s, P(s, c.owner).deck);
   log(s, `${P(s, p).name} special summons ${nameOf(s, uid)}${from === 'unit' ? '' : ` from the ${from === 'banished' ? 'banished zone' : from}`}.`);
   yield ev({ t: 'summon', uid, p, how: 'special', from });
-  if (arrive && !faceDown) yield* afterSummon(s, p, uid, false);
+  if (arrive) yield* afterSummon(s, p, uid, false);
   // Once whatever summoned it has fully resolved, the opponent may respond to the summon.
-  if (!faceDown && s.cards[uid]) (s.pendingSummons ||= []).push({ uid, p, moved: s.cards[uid].moved });
+  if (s.cards[uid]) (s.pendingSummons ||= []).push({ uid, p, moved: s.cards[uid].moved });
   return true;
 }
 
 // Phase out: banish units now; they return to their controller's field at the end of this turn.
 export function* phaseOut(s, uids, by = null) {
   const list = uids.filter((u) => s.cards[u] && s.cards[u].zone === 'unit' && !s.cards[u].token);
-  const back = list.map((u) => ({ uid: u, side: s.cards[u].side, pos: s.cards[u].faceUp ? s.cards[u].pos : 'def' }));
+  const back = list.map((u) => ({ uid: u, side: s.cards[u].side }));
   // Tokens cannot come back, so they are simply banished.
   const tokens = uids.filter((u) => s.cards[u] && s.cards[u].zone === 'unit' && s.cards[u].token);
   yield* banish(s, [...list, ...tokens], by);
@@ -1108,7 +1114,7 @@ export function* endOfTurnFates(s) {
       const c = s.cards[r.uid];
       if (!c || c.zone !== 'banished' || c.moved !== r.moved) continue;
       log(s, `${nameOf(s, r.uid)} returns from the banished zone.`);
-      yield* specialSummon(s, r.side, r.uid, { pos: r.pos });
+      yield* specialSummon(s, r.side, r.uid);
       if (s.winner != null) return;
     }
   }
@@ -1124,11 +1130,11 @@ export function* endOfTurnFates(s) {
   }
 }
 
-export function* makeToken(s, p, id, { pos = 'atk' } = {}) {
+export function* makeToken(s, p, id) {
   if (freeUnit(s, p) < 0 || summonLocked(s, p, null, 'token', id)) return null;
   const uid = newCard(s, id, p, 'limbo');
   s.cards[uid].token = true;
-  place(s, uid, 'unit', { side: p, faceUp: true, pos });
+  place(s, uid, 'unit', { side: p });
   s.cards[uid].turnIn = s.turn;
   yield ev({ t: 'summon', uid, p, how: 'token' });
   return uid;
@@ -1234,7 +1240,10 @@ export function makeCtx(s, me, uid, extra = {}) {
     grave: (p, f) => P(s, p).grave.filter((u) => !f || match(s, u, f)),
     deck: (p, f) => P(s, p).deck.filter((u) => !f || match(s, u, f)),
     atk: (u) => atkOf(s, u),
-    def: (u) => defOf(s, u),
+    hp: (u) => hpOf(s, u),
+    maxHp: (u) => maxHpOf(s, u),
+    // Damage a unit has taken (0 if unhurt).
+    hurtBy: (u) => (s.cards[u] && s.cards[u].zone === 'unit' ? s.cards[u].dmg || 0 : 0),
     lp: (p) => P(s, p).lp,
     free: (p) => s.players[p].units.filter((u) => u == null).length,
     onField: (u) => onField(s, u),
@@ -1247,12 +1256,16 @@ export function makeCtx(s, me, uid, extra = {}) {
     *damage(p, n) { yield* dealDamage(s, p, n); },
     *heal(p, n) { yield* heal(s, p, n); },
     *destroy(uids) { return yield* destroy(s, [].concat(uids), 'effect', me); },
+    // Damage to units' HP from an effect; units brought to 0 HP are destroyed. Returns those destroyed.
+    *hurt(uids, n) { const list = [].concat(uids).filter((u) => u != null); yield* hurtUnits(s, list.map((u) => [u, n])); return yield* hpCheck(s, list); },
+    // Restore HP (all of it by default).
+    *mend(uids, n = Infinity) { yield* mendUnits(s, [].concat(uids).filter((u) => u != null), n); },
     *toGrave(uids) { return yield* toGrave(s, [].concat(uids), 'effect'); },
     *bounce(uids) { yield* bounce(s, [].concat(uids)); },
     *summon(u, o = {}) { return yield* specialSummon(s, o.side ?? me, u, o); },
     *token(id, n = 1, o = {}) {
       const out = [];
-      for (let i = 0; i < n; i++) { const t = yield* makeToken(s, o.side ?? me, id, o); if (t != null) out.push(t); }
+      for (let i = 0; i < n; i++) { const t = yield* makeToken(s, o.side ?? me, id); if (t != null) out.push(t); }
       return out;
     },
     *choose(options, o = {}) {
@@ -1300,19 +1313,15 @@ export function makeCtx(s, me, uid, extra = {}) {
       for (const u of picks) yield* discardCard(s, u);
       return picks;
     },
-    *buff(uids, atk = 0, defv = 0, o = {}) {
+    // ATK and HP boosts until the end of this turn (or for good with o.perm). Losing HP this way can destroy.
+    *buff(uids, atk = 0, hp = 0, o = {}) {
       for (const u of [].concat(uids)) {
         const c = s.cards[u];
         if (!c || c.zone !== 'unit') continue;
-        c.mods.push({ atk, def: defv, turn: o.perm ? 0 : s.turn, kw: o.kw });
-        yield ev({ t: 'buff', uid: u, atk, def: defv });
+        c.mods.push({ atk, hp, turn: o.perm ? 0 : s.turn, kw: o.kw });
+        yield ev({ t: 'buff', uid: u, atk, hp });
       }
-    },
-    *setPos(u, pos) {
-      const c = s.cards[u];
-      if (!c || c.zone !== 'unit') return;
-      if (!c.faceUp) { c.faceUp = true; yield ev({ t: 'flip', uid: u }); yield* trigger(s, u, 'flip'); }
-      if (c.pos !== pos && s.cards[u]) { c.pos = pos; yield ev({ t: 'pos', uid: u, pos }); }
+      if (hp < 0) yield* hpCheck(s, [].concat(uids));
     },
     // ---- Freeze, Charge, Banish and the new summon types
     frozen: (u) => isFrozen(s, u),
@@ -1352,7 +1361,7 @@ export function makeCtx(s, me, uid, extra = {}) {
       const pool = [...unitsOf(s, me), ...(hand ? Pl.hand.filter((u) => u !== uid && CARDS[s.cards[u].id].kind === 'unit') : [])];
       const ready = Pl.forge.filter((u) => canBond(s, me, u, pool));
       if (!ready.length) return false;
-      const [m] = yield* ctx.choose(ready, { kind: 'pick', prompt: 'Choose a Bond unit to summon', ai: (st, u) => CARDS[st.cards[u].id].atk + CARDS[st.cards[u].id].def / 2 });
+      const [m] = yield* ctx.choose(ready, { kind: 'pick', prompt: 'Choose a Bond unit to summon', ai: (st, u) => CARDS[st.cards[u].id].atk + CARDS[st.cards[u].id].hp / 20 });
       return yield* bondSummon(s, me, m, pool.filter((u) => s.cards[u] && (s.cards[u].zone === 'hand' || s.cards[u].zone === 'unit')), { cancel });
     },
     canBondFromForge(hand = true) {
@@ -1432,9 +1441,9 @@ export function makeCtx(s, me, uid, extra = {}) {
     },
     usedThisDuel: (i) => duelUsed(s, me, card, i),
     // A banished card returns to `me`'s field at the end of this turn.
-    returnLater(u, pos = 'atk') {
+    returnLater(u) {
       const c = s.cards[u];
-      if (c && c.zone === 'banished') (s.returns ||= []).push({ uid: u, side: me, pos, turn: s.turn, moved: c.moved });
+      if (c && c.zone === 'banished') (s.returns ||= []).push({ uid: u, side: me, turn: s.turn, moved: c.moved });
     },
     *discardCards(uids) { for (const u of [].concat(uids)) yield* discardCard(s, u); },
     *payLp(n) { yield* loseLp(s, me, n); },

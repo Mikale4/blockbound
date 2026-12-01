@@ -1,10 +1,10 @@
-// The draw-to-5 rules: refilling the hand each turn, a hand limit of 5, unlimited Normal Summons in
-// Attack or Defense Position (never set), Brace, the turn limit, 40-60 card decks and the save
-// migration, and the AI using draw and search effects.
+// The draw-to-5 rules: refilling the hand each turn, a hand limit of 5, unlimited face-up Normal
+// Summons (no positions, never set), the turn limit, 40-60 card decks and the save migration, and
+// the AI using draw and search effects.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/data/cards.js';
-import { createDuel, place, newCard, CARDS, HAND_LIMIT, HAND_START, DECK_MIN, TURN_LIMIT, FORGE_MAX, LP_START } from '../js/engine/core.js';
+import { createDuel, place, newCard, CARDS, HAND_LIMIT, HAND_START, DECK_MIN, TURN_LIMIT, FORGE_MAX, LP_START, hpOf } from '../js/engine/core.js';
 import { COLLECTIBLE } from '../js/data/cards.js';
 import { duel, doAction, mainActions, canStack, attack, activateCard, drawPhase } from '../js/engine/rules.js';
 import { runSync } from '../js/engine/runner.js';
@@ -19,7 +19,7 @@ function setup(seed = 1) {
 }
 function give(s, p, id, zone, o = {}) {
   const u = newCard(s, id, p, 'limbo');
-  if (zone === 'unit' || zone === 'back') place(s, u, zone, { side: p, faceUp: o.faceUp ?? true, pos: o.pos ?? 'atk' });
+  if (zone === 'unit' || zone === 'back') place(s, u, zone, { side: p, faceUp: o.faceUp ?? true });
   else place(s, u, zone);
   if (o.setTurn != null) s.cards[u].setTurn = o.setTurn;
   return u;
@@ -28,7 +28,7 @@ const ender = (s, req) => {
   if (req.decide === 'choose') return req.options.slice(0, req.min);
   if (req.decide === 'respond') return null;
   if (req.decide === 'yesno') return false;
-  return req.decide === 'pos' ? 'atk' : { type: 'end' };
+  return { type: 'end' };
 };
 const run = (s, gen, decide = ender) => runSync(gen, s, decide);
 
@@ -66,30 +66,31 @@ test('the hand limit is 5: extra cards are discarded at the end of the turn', ()
   assert.ok(checked);
 });
 
-test('Normal Summons are unlimited, face-up, in Attack or Defense Position; units are never set', () => {
+test('Normal Summons are unlimited and face-up; there are no positions and units are never set', () => {
   const s = setup();
   const a = give(s, 0, 'wb_raider', 'hand'), b = give(s, 0, 'wb_boar', 'hand'), c = give(s, 0, 'cs_bosun', 'hand');
   const acts = mainActions(s, 0);
   assert.ok(!acts.some((x) => x.type === 'set'), 'no set action');
-  assert.ok(acts.some((x) => x.type === 'summon' && x.uid === a && x.pos === 'def'));
-  run(s, doAction(s, 0, { type: 'summon', uid: a, pos: 'atk' }));
-  run(s, doAction(s, 0, { type: 'summon', uid: b, pos: 'def' }));
+  assert.equal(acts.filter((x) => x.type === 'summon' && x.uid === a).length, 1, 'one way to summon');
+  run(s, doAction(s, 0, { type: 'summon', uid: a }));
+  run(s, doAction(s, 0, { type: 'summon', uid: b }));
   assert.ok(mainActions(s, 0).some((x) => x.type === 'summon' && x.uid === c), 'still more summons');
-  assert.equal(s.cards[a].pos, 'atk');
-  assert.equal(s.cards[b].pos, 'def');
-  assert.ok(s.cards[b].faceUp, 'Defense Position is face-up');
-  assert.ok(!mainActions(s, 0).some((x) => x.type === 'flip'));
+  assert.ok(s.cards[a].faceUp && s.cards[b].faceUp);
+  assert.equal(hpOf(s, a), 12000, 'HP is ten times the old DEF');
+  s.turn = 5;
+  assert.ok(!mainActions(s, 0).some((x) => x.type === 'flip' || x.type === 'pos'), 'no position changes');
 });
 
-test('Brace effects happen only when summoned in Defense Position', () => {
+test('former Brace effects are Arrive effects, once per turn by name (Volt Eel)', () => {
   const s = setup();
   const foe = give(s, 1, 'n_squire', 'unit');
+  const foe2 = give(s, 1, 'n_squire', 'unit');
   const eel = give(s, 0, 't_eel', 'hand');
-  run(s, doAction(s, 0, { type: 'summon', uid: eel, pos: 'atk' }));
-  assert.equal(s.cards[foe].zone, 'unit', 'Attack Position: no Brace');
+  run(s, doAction(s, 0, { type: 'summon', uid: eel }));
+  assert.equal([foe, foe2].filter((u) => s.cards[u].zone === 'hand').length, 1, 'one unit returned');
   const eel2 = give(s, 0, 't_eel', 'hand');
-  run(s, doAction(s, 0, { type: 'summon', uid: eel2, pos: 'def' }));
-  assert.equal(s.cards[foe].zone, 'hand', 'Defense Position: the opponent\'s unit is returned');
+  run(s, doAction(s, 0, { type: 'summon', uid: eel2 }));
+  assert.equal([foe, foe2].filter((u) => s.cards[u].zone === 'hand').length, 1, 'not again this turn');
 });
 
 test('Stack Summons still use units on the field only (hand cards need an effect)', () => {
@@ -175,7 +176,7 @@ test('the Forge holds up to 20 cards', () => {
   assert.ok(deckProblems(s, deck).some((p) => /Forge can hold at most 20/.test(p)));
 });
 
-test('the AI Stack Summons in Attack Position when the summon removes the stronger enemy', () => {
+test('the AI Stack Summons Sunken Ziggurat when its Arrive removes the stronger enemy', () => {
   const s = setup(21);
   // Opponent: one unit stronger than Sunken Ziggurat (2500 ATK). Ziggurat's Arrive returns it to the hand.
   const big = COLLECTIBLE.find((id) => CARDS[id].kind === 'unit' && !CARDS[id].mono && CARDS[id].atk >= 2800 && !CARDS[id].fx.length && !CARDS[id].kw.length)
@@ -189,25 +190,22 @@ test('the AI Stack Summons in Attack Position when the summon removes the strong
     const a = ai(s, { decide: 'main', player: 0, phase: 'main1', actions: mainActions(s, 0) });
     assert.equal(a.type, 'stack', `${level}: Stack Summons`);
     assert.equal(a.uid, zig);
-    assert.equal(a.pos, 'atk', `${level}: in Attack Position`);
   }
 });
 
-test('in Main Phase 2 against an empty field, the AI summons attackers in Attack and walls in Defense', () => {
+test('in Main Phase 2 against an empty field, the AI summons units to stand in the way of direct attacks', () => {
   for (const level of ['normal', 'auto']) {
     const s = setup(23);
     s.phase = 'main2';
-    const squire = give(s, 0, 'n_wyrmling', 'hand'); // 1900 ATK / 600 DEF, no effects
+    const squire = give(s, 0, 'n_wyrmling', 'hand'); // 1900 ATK / 6000 HP, no effects
     const ai = makeAI(level);
     const a = ai(s, { decide: 'main', player: 0, phase: 'main2', actions: mainActions(s, 0) });
-    assert.equal(a.uid, squire, `${level}: summons it`);
-    assert.equal(a.pos, 'atk', `${level}: 1900 / 600 goes in Attack Position`);
+    assert.equal(a.uid, squire, `${level}: summons the attacker`);
     const s2 = setup(24);
     s2.phase = 'main2';
-    const crab = give(s2, 0, 't_crab', 'hand'); // 500 ATK / 1700 DEF
+    const crab = give(s2, 0, 't_crab', 'hand'); // 500 ATK / 17000 HP
     const b = makeAI(level)(s2, { decide: 'main', player: 0, phase: 'main2', actions: mainActions(s2, 0) });
     assert.equal(b.uid, crab, `${level}: summons the wall`);
-    assert.equal(b.pos, 'def', `${level}: 500 / 1700 goes in Defense Position`);
   }
 });
 
@@ -241,19 +239,9 @@ test('replay: Warpath Ambush puts a unit on the field, so a direct attack must p
     if (req.decide === 'replay') return r2;
     return ender(st, req);
   });
-  assert.equal(s2.cards[r2].pos, 'atk', 'Warpath Ambush summons in Attack Position');
-  assert.equal(s2.cards[r2].zone, 'grave', 'the new target was attacked and destroyed');
-  assert.equal(s2.players[0].lp, LP_START - (2400 - 1700), 'in Attack Position, the defender takes the difference');
-});
-
-test('a unit that attacked this turn cannot change its position', () => {
-  const s = setup(33);
-  s.phase = 'battle';
-  const u = give(s, 0, 'n_squire', 'unit');
-  s.cards[u].turnIn = 1;
-  run(s, attack(s, 0, u, null));
-  s.phase = 'main2';
-  assert.ok(!mainActions(s, 0).some((a) => a.type === 'pos' && a.uid === u));
+  assert.equal(hpOf(s2, r2), 12000 - 2400, 'the new target was attacked');
+  assert.equal(hpOf(s2, big), 18000 - 1700, 'and hit back');
+  assert.equal(s2.players[0].lp, LP_START - (2400 - 1700), 'the defender takes the ATK difference');
 });
 
 test('Special Summons can be answered: Sinkhole destroys a unit brought back by Rekindle', () => {
@@ -319,15 +307,14 @@ test('the AI activates a set Lasting Trap with no trigger, like Blood Pact', () 
   }
 });
 
-test('the AI summons Templar of Dawn in Attack Position when it will equip it, and equips it', () => {
+test('the AI summons Templar of Dawn and equips it', () => {
   for (const level of ['normal', 'auto']) {
     const s = setup(61);
-    const tem = give(s, 0, 'l_templar', 'hand'); // 1700 / 1300
+    const tem = give(s, 0, 'l_templar', 'hand'); // 1700 / 13000
     give(s, 0, 'l_blade', 'grave'); // Prism Blade: +700 ATK, fetched by Templar's Arrive
     const ai = makeAI(level);
     const a = ai(s, { decide: 'main', player: 0, phase: 'main1', actions: mainActions(s, 0) });
     assert.equal(a.uid, tem, `${level}: summons Templar`);
-    assert.equal(a.pos, 'atk', `${level}: in Attack Position`);
     runSync(doAction(s, 0, a), s, ai);
     const b = ai(s, { decide: 'main', player: 0, phase: 'main1', actions: mainActions(s, 0) });
     assert.equal(CARDS[s.cards[b.uid].id].id, 'l_blade', `${level}: then equips Prism Blade`);

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/data/cards.js';
-import { createDuel, LP_START, place, atkOf, defOf, CARDS, newCard } from '../js/engine/core.js';
+import { createDuel, LP_START, place, atkOf, hpOf, maxHpOf, CARDS, newCard } from '../js/engine/core.js';
 import {
   duel, attack, doAction, mainActions, activateCard, responseOptions, specialSummon, destroy, banish, endOfTurnFates, dealDamage,
 } from '../js/engine/rules.js';
@@ -20,7 +20,7 @@ function setup(seed = 1) {
 }
 function give(s, p, id, zone, o = {}) {
   const u = newCard(s, id, p, 'limbo');
-  if (zone === 'unit' || zone === 'back') place(s, u, zone, { side: p, faceUp: o.faceUp ?? true, pos: o.pos ?? 'atk' });
+  if (zone === 'unit' || zone === 'back') place(s, u, zone, { side: p, faceUp: o.faceUp ?? true });
   else if (zone === 'terrain') place(s, u, 'terrain', { side: p });
   else place(s, u, zone);
   if (o.setTurn != null) s.cards[u].setTurn = o.setTurn;
@@ -35,7 +35,6 @@ function scripted(answers = []) {
     if (req.decide === 'respond') return null;
     if (req.decide === 'choose') return req.options.slice(0, req.min);
     if (req.decide === 'yesno') return true;
-    if (req.decide === 'pos') return 'atk';
     return { type: 'end' };
   };
 }
@@ -49,13 +48,12 @@ test('Warband Drummer summons from the deck, once per turn by name', () => {
   const sl = give(s, 0, 'wb_slinger', 'deck');
   run(s, doAction(s, 0, { type: 'summon', uid: d1 }), [{ decide: 'choose', value: [d2] }]);
   assert.equal(s.cards[d2].zone, 'unit');
-  assert.equal(s.cards[d2].pos, 'atk');
   assert.equal(s.cards[d2].flags.from, 'deck');
   assert.equal(s.cards[sl].zone, 'deck', 'the second Drummer did not trigger');
   assert.equal(s.stats[0].fromDeck, 1);
 });
 
-test('Rallying Horn units fall at the end of the turn; Warband Outrider recruits only when destroyed by battle', () => {
+test('Rallying Horn units fall at the end of the turn; Warband Outrider recruits only when destroyed', () => {
   const s = setup();
   const horn = give(s, 0, 'wb_horn', 'hand');
   const out = give(s, 0, 'wb_outrider', 'deck');
@@ -64,10 +62,11 @@ test('Rallying Horn units fall at the end of the turn; Warband Outrider recruits
   assert.equal(s.cards[out].zone, 'unit');
   run(s, endOfTurnFates(s));
   assert.equal(s.cards[out].zone, 'grave', 'destroyed at the end of the turn');
-  assert.equal(s.cards[shaman].zone, 'deck', 'not by battle: no recruit');
+  assert.equal(s.cards[shaman].zone, 'unit', 'destroyed (by the Horn): recruits');
   const s2 = setup();
   s2.active = 1;
   const out2 = give(s2, 0, 'wb_outrider', 'unit');
+  s2.cards[out2].dmg = 7000; // 8000 HP: one more hit finishes it
   const sham2 = give(s2, 0, 'wb_shaman', 'deck');
   const big = give(s2, 1, 'wb_ogre', 'unit');
   run(s2, attack(s2, 1, big, out2), [{ decide: 'choose', value: [sham2] }]);
@@ -87,7 +86,6 @@ test('Echo: Reliquary Squire summons itself from the grave by banishing another 
   assert.ok(a, 'Echo is offered from the grave');
   run(s, doAction(s, 0, a), [{ decide: 'choose', value: [fodder] }]);
   assert.equal(s.cards[sq].zone, 'unit');
-  assert.equal(s.cards[sq].pos, 'def');
   assert.equal(s.cards[fodder].zone, 'banished');
   assert.ok(!actOf(s, 0, sq));
 });
@@ -115,7 +113,6 @@ test('Ambush: Lookout Parrot summons itself from the hand when the opponent summ
   run(s, doAction(s, 1, { type: 'summon', uid: sq }), [{ decide: 'respond', value: (req) => { offered = req.options.some((o) => o.uid === parrot); return req.options.find((o) => o.uid === parrot); } }]);
   assert.ok(offered);
   assert.equal(s.cards[parrot].zone, 'unit');
-  assert.equal(s.cards[parrot].pos, 'def');
 });
 
 test('Corsair Gunner ambushes an attack and deals 400', () => {
@@ -165,19 +162,19 @@ test('Corsair Deckhand ambushes a direct attack', () => {
   const foe = give(s, 1, 'n_squire', 'unit');
   run(s, attack(s, 1, foe, null), [{ decide: 'respond', value: (req) => req.options.find((o) => o.uid === dh) }]);
   assert.equal(s.cards[dh].zone, 'unit');
-  assert.equal(s.cards[dh].pos, 'def');
 });
 
 test('Phase out: Warp Engineer banishes a unit until the end of the turn', () => {
   const s = setup();
   const eng = give(s, 0, 'bl_engineer', 'unit');
-  const foe = give(s, 1, 'n_squire', 'unit', { pos: 'def' });
+  const foe = give(s, 1, 'n_squire', 'unit');
+  s.cards[foe].dmg = 3000;
   run(s, doAction(s, 0, actOf(s, 0, eng)), [{ decide: 'choose', value: [foe] }]);
   assert.equal(s.cards[foe].zone, 'banished');
   run(s, endOfTurnFates(s));
   assert.equal(s.cards[foe].zone, 'unit');
   assert.equal(s.cards[foe].side, 1);
-  assert.equal(s.cards[foe].pos, 'def');
+  assert.equal(hpOf(s, foe), 10000, 'back unhurt');
 });
 
 test('Blinkbot draws when banished and comes back with Beyond; Rift Jumper returns by itself', () => {
@@ -262,7 +259,7 @@ test('Negated units: Draft Notice summons with effects negated', () => {
   assert.equal(s.cards[sl].zone, 'deck', 'Drummer\'s Arrive did not happen');
 });
 
-test('Hall of Ancestors works on both players\' turns; Topsy-Turvy Grove swaps ATK and DEF', () => {
+test('Hall of Ancestors works on both players\' turns; Topsy-Turvy Grove swaps ATK and HP', () => {
   const s = createDuel({ seed: 3, first: 0, players: [{ name: 'A', main: filler }, { name: 'B', main: filler }] });
   give(s, 0, 'tr_ancestors', 'terrain');
   const g = give(s, 1, 'wb_raider', 'grave');
@@ -278,9 +275,9 @@ test('Hall of Ancestors works on both players\' turns; Topsy-Turvy Grove swaps A
   assert.equal(s.cards[g].zone, 'unit');
   const s2 = setup();
   give(s2, 0, 'tr_topsy', 'terrain');
-  const anchor = give(s2, 0, 'bl_anchor', 'unit'); // 500 / 1600
+  const anchor = give(s2, 0, 'bl_anchor', 'unit'); // 500 ATK / 16000 HP
   assert.equal(atkOf(s2, anchor), 1600);
-  assert.equal(defOf(s2, anchor), 500);
+  assert.equal(maxHpOf(s2, anchor), 5000);
 });
 
 test('Burrow Rabbit summons two copies that are destroyed at the end of the turn', () => {
@@ -350,7 +347,6 @@ function monkey(r) {
       }
       case 'respond': return r() < 0.7 ? any(req.options) : null;
       case 'yesno': return r() < 0.7;
-      case 'pos': return r() < 0.5 ? 'atk' : 'def';
       default: return null;
     }
   };
