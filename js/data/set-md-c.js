@@ -556,7 +556,7 @@ export const DECKS_C = {
   sister: {
     name: 'Sisterhood Order', mascot: 'ss_asophiel', blurb: 'Sisters come out in pairs, and your opponent\'s grave stays shut.',
     main: [N('ss_elis', 3), N('ss_stella', 3), N('ss_sophia', 3), N('ss_irene', 3), N('ss_martha', 2), N('ss_kisa', 1), N('ss_asophiel', 2), N('ss_pax', 3), N('ss_chapel', 2), N('ss_vow', 3), N('l_squire', 3), N('n_sinkhole', 2), N('n_secondwind', 3), N('ht_lantern', 3), N('ht_crow', 3), N('n_stonewall', 1)],
-    forge: [N('ss_mikailis', 2), N('ss_kaspitell', 1), N('ss_eviltwin', 1), N('n_construct', 1)],
+    forge: [N('ss_mikailis', 1), N('ss_kaspitell', 1), N('ss_eviltwin', 1), N('n_construct', 1)],
     master: { name: 'Sisterhood Sanctum', extra: [N('ht_ashwisp', 1), N('ht_lynx', 1)] },
   },
   sunforged: {

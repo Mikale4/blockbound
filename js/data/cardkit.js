@@ -110,9 +110,11 @@ export const theirMain = (c) => c.s.active === c.opp && (c.s.phase === 'main1' |
 
 // ------------------------------------------------------------------ card constructors
 export const U = (id, name, el, kin, tier, atk, hp, rarity, o = {}) => ({ id, name, kind: 'unit', el, kin, tier, atk, hp, rarity, ...o });
-export const M = (id, name, el, kin, tier, atk, hp, rarity, stack, o = {}) => ({ id, name, kind: 'unit', mono: true, el, kin, tier, atk, hp, rarity, stack, ...o });
+// Forge units with a Forge Ambush are limited to 1 copy per deck.
+const ambushLimit = (c) => (c.fx && c.fx.some((e) => e.kind === 'forgeAmbush') ? { ...c, limit: 1 } : c);
+export const M = (id, name, el, kin, tier, atk, hp, rarity, stack, o = {}) => ambushLimit({ id, name, kind: 'unit', mono: true, el, kin, tier, atk, hp, rarity, stack, ...o });
 // Bond units live in the Forge like Monoliths. `bond` is one filter per material.
-export const B = (id, name, el, kin, tier, atk, hp, rarity, bond, bondText, o = {}) => ({ id, name, kind: 'unit', mono: true, el, kin, tier, atk, hp, rarity, bond, bondText, ...o });
+export const B = (id, name, el, kin, tier, atk, hp, rarity, bond, bondText, o = {}) => ambushLimit({ id, name, kind: 'unit', mono: true, el, kin, tier, atk, hp, rarity, bond, bondText, ...o });
 export const S = (id, name, sub, rarity, o = {}) => ({ id, name, kind: 'spell', sub, rarity, ...o });
 export const T = (id, name, sub, rarity, o = {}) => ({ id, name, kind: 'trap', sub, rarity, ...o });
 

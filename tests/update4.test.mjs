@@ -145,3 +145,17 @@ test('Rapid Bond Sentinel is limited to 1: saves keep 1 copy and turn the rest i
   assert.deepEqual(u.decks[0].forge, ['fg_rapid', 'fg_bastion']);
   for (const d of Object.values(MASTER)) assert.ok(d.forge.filter((x) => x === 'fg_rapid').length <= 1);
 });
+
+test('every Forge Ambush card is limited to 1, and no Starter or Champion list breaks a limit', async () => {
+  const { CARDS } = await import('../js/engine/core.js');
+  const { cardLimit } = await import('../js/data/cards.js');
+  const { STARTERS, MASTER } = await import('../js/data/decks.js');
+  const amb = Object.values(CARDS).filter((d) => d.fx && d.fx.some((e) => e.kind === 'forgeAmbush'));
+  assert.ok(amb.length >= 10);
+  for (const d of amb) assert.equal(cardLimit(d.id), 1, d.id);
+  for (const L of [STARTERS, MASTER]) for (const [a, dk] of Object.entries(L)) {
+    const n = {};
+    for (const id of [...dk.main, ...(dk.forge || [])]) n[id] = (n[id] || 0) + 1;
+    for (const [id, k] of Object.entries(n)) assert.ok(k <= cardLimit(id), `${a}: ${id} x${k}`);
+  }
+});

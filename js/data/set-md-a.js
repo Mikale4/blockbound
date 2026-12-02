@@ -634,7 +634,7 @@ export const DECKS_A = {
   rescue: {
     name: 'Rescue Brigade', mascot: 'rs_ladder', blurb: 'Answer from the hand on their turn, then roll out the big rigs.',
     main: [N('rs_hydrant', 3), N('rs_turbine', 3), N('rs_firefighter', 3), N('rs_preventer', 1), N('rs_hound', 3), N('rs_airlifter', 2), N('rs_ladder', 3), N('rs_hq', 2), N('rs_call', 3), N('rs_fireline', 3), N('ht_fox', 2), N('n_squire', 3), N('ht_ashwisp', 2), N('n_sinkhole', 2), N('n_secondwind', 3), N('ht_fluff', 2)],
-    forge: [N('rs_turbulence', 1), N('rs_captain', 2), N('rs_rig', 1), N('n_construct', 1)],
+    forge: [N('rs_turbulence', 1), N('rs_captain', 1), N('rs_rig', 1), N('n_construct', 1)],
     master: { name: 'Rescue Strike Team', extra: [N('ht_bell', 1), N('ht_owl', 1)] },
   },
   lament: {

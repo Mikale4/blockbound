@@ -1227,7 +1227,7 @@ export function rulesBody() {
     h('p', 'Some units can be put face-up in your back row, where they act like Lasting cards. A "Back Act" is used from there in your Main Phase, and a "Back Quick" answers your opponent from there like a Trap. Either can bring the unit back out onto the field.'),
     h('p', 'Units with a Scale go in your back row too. With 2 Scales there, once per turn you can summon up to 2 units from your hand and/or grave whose Tiers are between the two Scale numbers, with no offerings.'),
     h('h3', 'Forge Ambush'),
-    h('p', 'Some Forge units summon themselves from your Forge when your opponent does the named thing, even on their turn. They still need their Stack or Bond materials, and each one also does something to what it answers: negates the attack or the activation, destroys or silences the summoned unit, or (Rapid Bond Sentinel) takes that unit as one of its materials.'),
+    h('p', 'Some Forge units summon themselves from your Forge when your opponent does the named thing, even on their turn. They still need their Stack or Bond materials, and each one also does something to what it answers: negates the attack or the activation, destroys or silences the summoned unit, or (Rapid Bond Sentinel) takes that unit as one of its materials. Each Forge Ambush card is limited to 1 copy per deck.'),
     h('p', 'A Stack, Bond or Ascend Summon made by an effect while a chain resolves can be answered once the chain has finished, like a Special Summon.'),
     h('h3', 'Sealed pieces'),
     h('p', 'There are five Sealed pieces: the Head, both Arms and both Legs. Hold all five in your hand at the same time and you win the duel.'),
