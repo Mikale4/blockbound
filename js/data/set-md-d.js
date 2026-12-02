@@ -327,8 +327,8 @@ const LIST = [
     art: ['knight', pal('ember', { c: 0xd8432f, c2: 0xffe066, weapon: 'sword', shield: true, helm: 'plume', size: 1.05 })],
   }),
   S('rk_rankup', 'Rank-Up Rite', 'quick', 'rare', {
-    ...rk(), text: 'Ascend Summon 1 Rankbreaker unit from your Forge onto a matching unit you control.',
-    fx: [cast(function* (c) { yield* c.ascendFromForge({ arch: 'rankbreaker' }); }, { cond: (c) => c.canAscendFromForge({ arch: 'rankbreaker' }) })],
+    ...rk(), text: 'Ascend Summon 1 Rankbreaker unit from your Forge onto a matching unit you control, then draw 1 card.',
+    fx: [cast(function* (c) { if (yield* c.ascendFromForge({ arch: 'rankbreaker' })) yield* c.draw(1); }, { cond: (c) => c.canAscendFromForge({ arch: 'rankbreaker' }) })],
     art: ['icon', { i: 'star', c: 0x9b4dff, c2: 0xd8432f, a: 0xffffff }],
   }),
   T('rk_fogblade', 'Phantom Fog Blade', 'normal', 'common', {

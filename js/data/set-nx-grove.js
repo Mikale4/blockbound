@@ -259,9 +259,9 @@ const LIST = [
     art: ['icon', { i: 'chain', c: 0xd9a03c, c2: 0x15101f, a: 0xffffff }],
   }),
   M('k9_alpha', 'K-9 Alpha Unit', 'grove', 'Beast', 8, 2900, 6000, 'epic', { min: 2, max: 2, each: (d) => d.tier === 4 }, {
-    ...k9(), text: 'Stack: 2 Tier 4 units.\nForge Ambush: When your opponent activates a card or effect: Stack Summon this card.\nArrive: Destroy 1 card your opponent controls.',
+    ...k9(), text: 'Stack: 2 Tier 4 units.\nForge Ambush: When your opponent activates a card or effect: Stack Summon this card, then negate that activation.\nArrive: Destroy 1 card your opponent controls.',
     fx: [
-      forgeAmbush('activate', function* (c) { yield* c.stackSelf(); }, { cond: (c) => c.canStackSelf() }),
+      forgeAmbush('activate', function* (c) { if (yield* c.stackSelf()) c.negateLink(c.eventLink()); }, { cond: (c) => c.canStackSelf() }),
       arrive(function* (c) { if (live(c, c.target)) yield* c.destroy(c.target); }, { target: oppField() }),
     ],
     art: ['beast', pal('grove', { c: 0x2b2f3a, c2: 0x2f5fa8, ears: 'point', armor: true, size: 1.3 })],

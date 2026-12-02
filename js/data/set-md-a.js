@@ -312,8 +312,13 @@ const LIST = [
     art: ['bot', pal('ember', { c: 0xd8432f, c2: 0xffe066, a: 0x7cf0ff, type: 'mech', charge: true, crown: true, size: 1.4 })],
   }),
   B('rs_captain', 'Rescue Squad Captain', 'ember', 'Warrior', 5, 2200, 4500, 'epic', [{ arch: 'rescue' }, { arch: 'rescue' }], '2 Rescue units', {
-    ...rs(), text: 'Bond: 2 Rescue units.\nForge Ambush: When an opponent\'s unit declares an attack: Bond Summon this card using units you control.',
-    fx: [forgeAmbush('attack', function* (c) { yield* c.bondSelf(); }, { cond: (c) => c.canBondSelf() })],
+    ...rs(), text: 'Bond: 2 Rescue units.\nForge Ambush: When an opponent\'s unit declares an attack: Bond Summon this card using units you control, then negate the attack and summon 1 of its materials from your grave.',
+    fx: [forgeAmbush('attack', function* (c) {
+      if (!(yield* c.bondSelf())) return;
+      c.negateAttack();
+      const back = c.mats(c.uid).filter((u) => c.zone(u) === 'grave' && c.canSummon(u));
+      if (back.length) { const [u] = yield* c.choose(back, { prompt: 'Summon 1 material from your grave', ai: 'best' }); if (u != null) yield* c.summon(u); }
+    }, { cond: (c) => c.canBondSelf() })],
     art: ['knight', pal('ember', { c: 0xd8432f, c2: 0xffe066, c3: 0xf2d0b0, weapon: 'axe', helm: 'visor', banner: true, size: 1.15 })],
   }),
   B('rs_rig', 'Rescue Mega Rig', 'ember', 'Machine', 7, 2600, 7000, 'epic', [{ arch: 'rescue' }, { arch: 'rescue' }, { arch: 'rescue' }], '3 Rescue units', {

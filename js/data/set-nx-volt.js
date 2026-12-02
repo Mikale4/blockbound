@@ -274,9 +274,9 @@ const LIST = [
     art: ['golem', pal('volt', { c: 0x15101f, c2: 0xffe066, shield: true, size: 0.8 })],
   }),
   S('nm_network', 'Numeral Network', 'terrain', 'rare', {
-    ...nm(), text: 'Numeral units gain 300 ATK.\nOnce per turn (Act): Stack Summon 1 Numeral Forge unit using units you control.',
+    ...nm(), text: 'Numeral units gain 300 ATK.\nOnce per turn (Act): Stack Summon 1 Numeral Forge unit, using units from your field and grave as materials (grave materials are banished).',
     fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isArch(t, 'numeral') ? { atk: 300 } : null)),
-      act(function* (c) { yield* c.stackFromForgeWith({ grave: false, f: { arch: 'numeral' } }); }, { once: true, cond: (c) => c.canStackFromForgeWith(false, false, { arch: 'numeral' }) })],
+      act(function* (c) { yield* c.stackFromForgeWith({ grave: true, f: { arch: 'numeral' } }); }, { once: true, cond: (c) => c.canStackFromForgeWith(true, false, { arch: 'numeral' }) })],
     art: ['icon', { i: 'orbit', c: 0xffe066, c2: 0x15101f, a: 0x9ff7ff }],
   }),
   S('nm_calling', 'Numeral Calling', 'normal', 'common', {

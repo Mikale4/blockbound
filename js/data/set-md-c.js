@@ -163,10 +163,10 @@ const LIST = [
     art: ['icon', { i: 'rings', c: 0xffd95a, c2: 0x2b2f3a, a: 0xffffff }],
   }),
   B('ss_mikailis', 'Sisterhood Mikailis', 'lumen', 'Fairy', 6, 2400, 5000, 'epic', [{ arch: 'sister' }, { arch: 'sister' }], '2 Sisterhood units', {
-    ...ss(), text: 'Bond: 2 Sisterhood units.\nArrive: Banish 1 card your opponent controls.\nForge Ambush: When your opponent summons a unit from their grave: Bond Summon this card using units you control.',
+    ...ss(), text: 'Bond: 2 Sisterhood units.\nArrive: Banish 1 card your opponent controls.\nForge Ambush: When your opponent summons a unit: Bond Summon this card using units you control.',
     fx: [
       arrive(function* (c) { yield* c.banish(c.targets); }, { target: { side: 'opp', zone: 'field' } }),
-      forgeAmbush('summon', function* (c) { yield* c.bondSelf(); }, { cond: (c) => c.canBondSelf() && live(c, summoned(c)) && c.from(summoned(c)) === 'grave' }),
+      forgeAmbush('summon', function* (c) { yield* c.bondSelf(); }, { cond: (c) => c.canBondSelf() && live(c, summoned(c)) }),
     ],
     art: ['knight', pal('lumen', { c: 0x2b2f3a, c2: 0xffd95a, weapon: 'sword', helm: 'halo', wings: true, cape: 0xfff6e0, size: 1.3 })],
   }),
@@ -506,8 +506,8 @@ const LIST = [
     art: ['icon', { i: 'sword', c: 0xffffff, c2: 0x9ff7ff, a: 0xffe066 }],
   }),
   T('fz_ascension', 'Swordsoul Ascension', 'normal', 'rare', {
-    ...fz(), text: 'Stack Summon 1 Frostblade Monolith from your Forge, using units you control as materials.',
-    fx: [cast(function* (c) { yield* c.stackFromForge({ arch: 'frostblade', mono: true }); }, { cond: (c) => c.canStackFromForge({ arch: 'frostblade', mono: true }) })],
+    ...fz(), text: 'Stack Summon 1 Frostblade Monolith from your Forge, using units from your field and grave as materials (grave materials are banished).',
+    fx: [cast(function* (c) { yield* c.stackFromForgeWith({ grave: true, f: { arch: 'frostblade' } }); }, { cond: (c) => c.canStackFromForgeWith(true, false, { arch: 'frostblade' }) })],
     art: ['icon', { i: 'rings', c: 0x9ff7ff, c2: 0x2f6f8f, a: 0xffe066 }],
   }),
   M('fz_chixiao', 'Frostblade Chixiao', 'frost', 'Wyrm', 10, 3300, 7000, 'legendary', { min: 2, some: (d) => d.arch === 'frostblade' }, {

@@ -74,6 +74,8 @@ function planned(plan, req) {
 function copy(s, me, L) {
   const c = structuredClone({ ...s, log: [] });
   c.log = [];
+  // A copy made in the middle of an effect does not go on with that effect.
+  c.resolving = 0;
   shuffle(c, c.players[0].deck);
   shuffle(c, c.players[1].deck);
   if (!L.peek) {
@@ -598,6 +600,9 @@ function aiChoose(s, req, me) {
 
 // ------------------------------------------------------------------ responses
 function* continueWindow(s, me, event, option) {
+  // The window being answered, read before anything resolves: triggers during the chain run chains
+  // of their own, which clear s.window, and the summoned unit's Arrive must still happen after.
+  const w = s.window;
   if (option) {
     const d = def(s, option.uid);
     const prep = yield* prepare(s, me, option.uid, d.fx[option.eff], { cancel: false, event });
@@ -605,7 +610,6 @@ function* continueWindow(s, me, event, option) {
   }
   yield* resolveChain(s);
   if (s.winner != null) return;
-  const w = s.window;
   if (s.battle) {
     // The attack goes on as in the duel: negated, replayed (the defending side changed), or to damage.
     const B = s.battle;
@@ -640,7 +644,8 @@ function patience(s, me, event, option) {
   const o = 1 - me;
   if (!event || s.active !== o) return 0;
   const c = s.cards[option.uid], d = CARDS[c.id];
-  const once = c.zone === 'hand' || (d.kind === 'trap' && d.sub !== 'cont') || d.kind === 'spell';
+  // Hand traps, Forge Ambushes (the Forge unit is gone once used), Spells and Traps used up.
+  const once = c.zone === 'hand' || c.zone === 'forge' || (d.kind === 'trap' && d.sub !== 'cont') || d.kind === 'spell';
   if (!once) return 0;
   const P = s.players[o];
   if (event.t === 'summon' && event.player === o && s.cards[event.uid]) {
@@ -663,6 +668,7 @@ function patience(s, me, event, option) {
   return 0;
 }
 
+const FORGE_SPEND = 0.6;
 function aiRespond(s, req, me, L) {
   if (L.skipRespond && rnd(s) < L.skipRespond) return null;
   const base = copy(s, me, L);
@@ -677,7 +683,9 @@ function aiRespond(s, req, me, L) {
     const fx = CARDS[s.cards[o.uid].id].fx[o.eff];
     let later = 0;
     if (fx && fx.aiValue) { try { later = fx.aiValue(makeCtx(s, me, o.uid, { event: req.event })) || 0; } catch { later = 0; } }
-    const sc = evaluate(c, me, L) - patience(s, me, req.event, o) + later;
+    // A Forge unit summoned now is one that cannot be summoned later on my own turn.
+    const spend = s.cards[o.uid].zone === 'forge' ? FORGE_SPEND : 0;
+    const sc = evaluate(c, me, L) - patience(s, me, req.event, o) + later - spend;
     if (sc > bestScore) { best = o; bestScore = sc; }
   }
   return best;

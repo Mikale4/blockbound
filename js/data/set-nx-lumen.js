@@ -394,8 +394,8 @@ const LIST = [
     art: ['icon', { i: 'shield', c: 0x9ff7ff, c2: 0x15101f, a: 0xffffff }],
   }),
   M('rz_duofang', 'Ryzeal Duo Fang', 'lumen', 'Machine', 8, 2800, 5500, 'epic', { min: 2, max: 2, each: (d) => d.tier === 4 }, {
-    ...rz(), text: 'Stack: 2 Tier 4 units.\nForge Ambush: When your opponent activates a card or effect: Stack Summon this card.\nArrive: Destroy 1 card your opponent controls.',
-    fx: [forgeAmbush('activate', function* (c) { yield* c.stackSelf(); }, { cond: (c) => c.canStackSelf() }), arrive(function* (c) { if (live(c, c.target)) yield* c.destroy(c.target); }, { target: oppField() })],
+    ...rz(), text: 'Stack: 2 Tier 4 units.\nForge Ambush: When your opponent activates a card or effect: Stack Summon this card, then negate that activation.\nArrive: Destroy 1 card your opponent controls.',
+    fx: [forgeAmbush('activate', function* (c) { if (yield* c.stackSelf()) c.negateLink(c.eventLink()); }, { cond: (c) => c.canStackSelf() }), arrive(function* (c) { if (live(c, c.target)) yield* c.destroy(c.target); }, { target: oppField() })],
     art: ['bot', pal('lumen', { c: 0xffffff, c2: 0xd8432f, type: 'mech', size: 1.3 })],
   }),
   M('rz_detonator', 'Ryzeal Detonator', 'lumen', 'Machine', 8, 3000, 6000, 'legendary', { min: 2, max: 2, each: (d) => d.tier === 4, some: (d) => d.arch === 'ryzeal' }, {

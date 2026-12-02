@@ -267,6 +267,16 @@ function* normalSummon(s, p, uid) {
   return true;
 }
 
+// A Stack, Bond or Ascend Summon. Made by hand, the opponent may answer it at once. Made by an
+// effect while a chain resolves, its Arrive happens now and the answer waits for the chain to finish
+// (as with Special Summons): a window opened mid-chain would resolve the rest of the chain early.
+function* afterRuleSummon(s, p, uid) {
+  if (!s.resolving) return yield* afterSummon(s, p, uid, true);
+  const moved = s.cards[uid].moved;
+  yield* afterSummon(s, p, uid, false);
+  if (s.cards[uid] && s.cards[uid].zone === 'unit') (s.pendingSummons ||= []).push({ uid, p, moved });
+}
+
 // Opponent may respond to a summon; then the unit's Arrive effect resolves if it is still there.
 function* afterSummon(s, p, uid, window, extra = {}) {
   if (window) yield* runChain(s, p, { t: 'summon', uid, player: p });
@@ -326,29 +336,32 @@ export function* stackSummon(s, p, monoUid, pool = null, { cancel = true } = {})
   s.stats[p].summons++;
   noteSummon(s, p);
   yield ev({ t: 'summon', uid: monoUid, p, how: 'stack' });
-  yield* afterSummon(s, p, monoUid, true);
+  yield* afterRuleSummon(s, p, monoUid);
   return true;
 }
 
 // Bond Summon: send units that meet each of a Bond unit's listed requirements to the grave.
 // From the field only, unless an effect (`pool`) lets grave (or deck) cards be used too.
-export function canBond(s, p, uid, pool = unitsOf(s, p)) {
+// `must`: a card every set of materials has to include (such as the unit an effect answers).
+export function canBond(s, p, uid, pool = unitsOf(s, p), must = null) {
   const d = def(s, uid);
-  if (!d.bond || (freeUnit(s, p) < 0 && !pool.some((u) => onField(s, u)))) return false;
+  if (!d.bond || (freeUnit(s, p) < 0 && !pool.some((u) => onField(s, u) && s.cards[u].side === p))) return false;
+  if (must != null) return pool.includes(must) && bondSets(s, d, pool, 200).some((set) => set.includes(must));
   return bondSets(s, d, pool, 1).length > 0;
 }
 
-export function* bondSummon(s, p, uid, pool = null, { cancel = true } = {}) {
+export function* bondSummon(s, p, uid, pool = null, { cancel = true, must = null } = {}) {
   const d = def(s, uid);
   const options = pool || unitsOf(s, p);
-  const sets = bondSets(s, d, options, 200);
+  let sets = bondSets(s, d, options, 200);
+  if (must != null) sets = sets.filter((set) => set.includes(must));
   if (!sets.length) return false;
   const n = d.bond.length;
   const picks = yield {
     decide: 'choose', player: p, kind: 'bond', source: uid, options, min: n, max: n,
-    cancel, ai: 'bond', sets, prompt: `Bond: ${d.bondText || `${n} materials`}`,
+    cancel, ai: 'bond', sets, must, prompt: `Bond: ${d.bondText || `${n} materials`}${must != null ? `, including ${nameOf(s, must)}` : ''}`,
   };
-  if (!picks || !bondValid(s, d, picks)) return false;
+  if (!picks || !bondValid(s, d, picks) || (must != null && !picks.includes(must))) return false;
   s.stats[p].bonds++;
   log(s, `${P(s, p).name} bonds ${picks.map((u) => nameOf(s, u)).join(', ')} into ${d.name}.`);
   yield ev({ t: 'bond', uid, p, mats: picks.slice() });
@@ -363,7 +376,7 @@ export function* bondSummon(s, p, uid, pool = null, { cancel = true } = {}) {
   s.stats[p].summons++;
   noteSummon(s, p);
   yield ev({ t: 'summon', uid, p, how: 'bond' });
-  yield* afterSummon(s, p, uid, true);
+  yield* afterRuleSummon(s, p, uid);
   return true;
 }
 
@@ -394,7 +407,7 @@ export function* ascendSummon(s, p, uid, { cancel = true } = {}) {
   noteSummon(s, p);
   s.stats[p].ascends++;
   yield ev({ t: 'summon', uid, p, how: 'ascend' });
-  yield* afterSummon(s, p, uid, true);
+  yield* afterRuleSummon(s, p, uid);
   return true;
 }
 
@@ -743,7 +756,9 @@ export function* resolveChain(s) {
     if (!link.negated) {
       const targets = link.targets.filter(([u, m]) => s.cards[u] && s.cards[u].moved === m).map(([u]) => u);
       const ctx = makeCtx(s, link.player, link.uid, { targets, link, event: link.event, allTargets: link.targets.length });
-      if (e.run) yield* e.run(ctx);
+      // While an effect resolves, summons it makes get their response window after the chain.
+      s.resolving = (s.resolving || 0) + 1;
+      try { if (e.run) yield* e.run(ctx); } finally { s.resolving--; }
     } else {
       log(s, `${d.name} is negated.`);
     }
@@ -1655,9 +1670,9 @@ export function makeCtx(s, me, uid, extra = {}) {
     *stackSelf(pool = null) { return yield* stackSummon(s, me, uid, pool || stackPool(s, me, uid), { cancel: false }); },
     // The materials a Forge unit was summoned with (they may have moved since).
     mats: (u) => ((s.cards[u] && s.cards[u].mats) || []).filter((x) => s.cards[x]),
-    *bondSelf(pool = null) { return yield* bondSummon(s, me, uid, pool, { cancel: false }); },
+    *bondSelf(pool = null, must = null) { return yield* bondSummon(s, me, uid, pool, { cancel: false, must }); },
     canStackSelf: (pool = null) => canStack(s, me, uid, pool || stackPool(s, me, uid)),
-    canBondSelf: (pool = null) => canBond(s, me, uid, pool || unitsOf(s, me)),
+    canBondSelf: (pool = null, must = null) => canBond(s, me, uid, pool || unitsOf(s, me), must),
     // Bond Summon a Forge unit (matching f) using `pool`, which may hold your opponent's units too.
     canBondUsing: (pool, f = {}) => P(s, me).forge.some((u) => match(s, u, f) && canBond(s, me, u, pool)),
     *bondUsing(pool, f = {}) {

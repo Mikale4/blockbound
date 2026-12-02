@@ -401,8 +401,8 @@ const LIST = [
     art: ['imp', pal('aether', { c: 0xff9838, c2: 0x3a1f5f, size: 0.55 })],
   }),
   U('ml_mute', 'Melody Mute', 'aether', 'Fairy', 2, 500, 1000, 'epic', {
-    ...ml(), text: 'Flash: When your opponent activates a card or effect: Stack Summon 1 Melody Monolith, using units you control and Melody units in your hand.',
-    fx: [flash('activate', function* (c) { yield* c.stackFromForge({ arch: 'melody', mono: true }); }, { cond: (c) => c.canStackFromForge({ arch: 'melody', mono: true }) })],
+    ...ml(), text: 'Flash: When your opponent activates a card or effect: Stack Summon 1 Melody Monolith, using units from your field and grave as materials (grave materials are banished).',
+    fx: [flash('activate', function* (c) { yield* c.stackFromForgeWith({ grave: true, f: { arch: 'melody' } }); }, { cond: (c) => c.canStackFromForgeWith(true, false, { arch: 'melody' }) })],
     art: ['spirit', pal('aether', { c: 0x3a1f5f, c2: 0x9ff7ff })],
   }),
   U('ml_encore', 'Melody Encore', 'aether', 'Fairy', 3, 1100, 1500, 'rare', {
@@ -421,17 +421,17 @@ const LIST = [
     art: ['icon', { i: 'horn', c: 0xff86dd, c2: 0x3a1f5f, a: 0xffe066 }],
   }),
   S('ml_stage', 'Melody Stage', 'terrain', 'rare', {
-    ...ml(), theme: 'arena', text: 'Melody units gain 300 ATK.\nOnce per turn (Act): Stack Summon 1 Monolith, using units you control and Melody units in your hand.',
+    ...ml(), theme: 'arena', text: 'Melody units gain 300 ATK.\nOnce per turn (Act): Stack Summon 1 Monolith, using units from your field and grave as materials (grave materials are banished).',
     fx: [
       cast(function* () {}),
       aura((s, src, t) => (unitUp(t) && isArch(t, 'melody') ? { atk: 300 } : null)),
-      act(function* (c) { yield* c.stackFromForge({ mono: true }); }, { once: true, cond: (c) => c.canStackFromForge({ mono: true }) }),
+      act(function* (c) { yield* c.stackFromForgeWith({ grave: true }); }, { once: true, cond: (c) => c.canStackFromForgeWith(true) }),
     ],
     art: ['icon', { i: 'star', c: 0xff86dd, c2: 0xffe066, a: 0xffffff }],
   }),
   S('ml_crescendo', 'Crescendo', 'quick', 'rare', {
-    ...ml(), text: 'Stack Summon 1 Monolith, using units you control and Melody units in your hand.',
-    fx: [cast(function* (c) { yield* c.stackFromForge({ mono: true }); }, { cond: (c) => c.canStackFromForge({ mono: true }) })],
+    ...ml(), text: 'Stack Summon 1 Monolith, using units from your field and grave as materials (grave materials are banished).',
+    fx: [cast(function* (c) { yield* c.stackFromForgeWith({ grave: true }); }, { cond: (c) => c.canStackFromForgeWith(true) })],
     art: ['icon', { i: 'rings', c: 0xffe066, c2: 0xff86dd, a: 0xffffff }],
   }),
   M('ml_loudness', 'Melody Loudness Wyrm', 'aether', 'Dragon', 6, 2500, 5000, 'rare', { min: 2, some: (d) => d.arch === 'melody' }, {

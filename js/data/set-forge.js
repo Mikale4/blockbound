@@ -4,8 +4,10 @@
 // their materials back. Plus the two Spells that open the unusual ones up.
 import { CARDS } from '../engine/core.js';
 import {
-  pal, arrive, fall, act, cast, aura, echo, forgeAmbush, oppUnit, U, M, B, S, mineUp, self,
+  pal, arrive, fall, act, cast, aura, echo, forgeAmbush, oppUnit, U, M, B, S, mineUp, self, summoned,
 } from './cardkit.js';
+
+const live = (c, u) => u != null && c.onField(u);
 
 const els = (s, set) => new Set(set.map((u) => CARDS[s.cards[u].id].el)).size;
 const graveEls = (c) => new Set(c.grave(c.me, { kind: 'unit' }).map((u) => c.d(u).el)).size;
@@ -13,18 +15,18 @@ const graveEls = (c) => new Set(c.grave(c.me, { kind: 'unit' }).map((u) => c.d(u
 const LIST = [
   // ================================================================ Forge units that answer on the opponent's turn
   M('fg_bastion', 'Bastion Prime', 'stone', 'Golem', 6, 2000, 6000, 'epic', { min: 2 }, {
-    kw: ['guard'], text: 'Stack: 2 or more units with Tiers totalling 6.\nGuard.\nForge Ambush: When an opponent\'s unit declares an attack: Stack Summon this card using units you control.',
-    fx: [forgeAmbush('attack', function* (c) { yield* c.stackSelf(); }, { cond: (c) => c.canStackSelf() })],
+    kw: ['guard'], text: 'Stack: 2 or more units with Tiers totalling 6.\nGuard.\nForge Ambush: When an opponent\'s unit declares an attack: Stack Summon this card using units you control, then negate the attack and end the Battle Phase.',
+    fx: [forgeAmbush('attack', function* (c) { if (yield* c.stackSelf()) c.negateAttack(true); }, { cond: (c) => c.canStackSelf() })],
     art: ['golem', pal('stone', { c: 0x8f958c, c2: 0x5f645e, a: 0x7cf0ff, shield: true, crown: true, size: 1.3 })],
   }),
-  B('fg_rapid', 'Rapid Bond Sentinel', 'volt', 'Machine', 5, 2200, 3500, 'epic', [{ kind: 'unit' }, { kind: 'unit' }], '2 units', {
-    text: 'Bond: 2 units.\nForge Ambush: When your opponent summons a unit: Bond Summon this card using units you control.',
-    fx: [forgeAmbush('summon', function* (c) { yield* c.bondSelf(); }, { cond: (c) => c.canBondSelf() })],
+  B('fg_rapid', 'Rapid Bond Sentinel', 'volt', 'Machine', 5, 2400, 4500, 'epic', [{ kind: 'unit' }, { kind: 'unit' }], '2 units', {
+    text: 'Bond: 2 units.\nForge Ambush: When your opponent summons a unit: Bond Summon this card using that unit and 1 unit you control as materials.',
+    fx: [forgeAmbush('summon', function* (c) { const t = summoned(c); if (live(c, t)) yield* c.bondSelf([t, ...c.units(c.me)], t); }, { cond: (c) => live(c, summoned(c)) && c.canBondSelf([summoned(c), ...c.units(c.me)], summoned(c)) })],
     art: ['bot', pal('volt', { type: 'mech', charge: true, size: 1.1 })],
   }),
   M('fg_reactor', 'Counterstrike Reactor', 'ember', 'Machine', 5, 2300, 4000, 'rare', { min: 2, some: (d) => d.el === 'ember' }, {
-    text: 'Stack: 2 or more units, including an Ember unit, with Tiers totalling 5.\nForge Ambush: When your opponent activates a Spell card: Stack Summon this card using units you control, then deal 800 damage to your opponent.',
-    fx: [forgeAmbush('spell', function* (c) { if (yield* c.stackSelf()) yield* c.damage(c.opp, 800); }, { cond: (c) => c.canStackSelf() })],
+    text: 'Stack: 2 or more units, including an Ember unit, with Tiers totalling 5.\nForge Ambush: When your opponent activates a Spell card: Stack Summon this card using units you control, then negate that Spell and deal 800 damage to your opponent.',
+    fx: [forgeAmbush('spell', function* (c) { if (yield* c.stackSelf()) { c.negateLink(c.eventLink()); yield* c.damage(c.opp, 800); } }, { cond: (c) => c.canStackSelf() })],
     art: ['bot', pal('ember', { type: 'tower', size: 1.05 })],
   }),
 

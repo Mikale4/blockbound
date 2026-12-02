@@ -429,9 +429,9 @@ const LIST = [
     art: ['icon', { i: 'gem', c: 0x4fd88a, c2: 0x15101f, a: 0xffffff }],
   }),
   M('jw_chaofeng', 'Jadewyrm Chaofeng', 'ember', 'Wyrm', 6, 2400, 5000, 'epic', { min: 2, some: (d) => d.arch === 'jadewyrm' }, {
-    ...jw(), text: 'Stack: 2 or more units, including a Jadewyrm unit, with Tiers totalling 6.\nForge Ambush: When your opponent summons a unit: Stack Summon this card.\nArrive: Destroy 1 unit your opponent controls with 2000 or less ATK.',
+    ...jw(), text: 'Stack: 2 or more units, including a Jadewyrm unit, with Tiers totalling 6.\nForge Ambush: When your opponent summons a unit: Stack Summon this card, then destroy that unit.\nArrive: Destroy 1 unit your opponent controls with 2000 or less ATK.',
     fx: [
-      forgeAmbush('summon', function* (c) { yield* c.stackSelf(); }, { cond: (c) => c.canStackSelf() }),
+      forgeAmbush('summon', function* (c) { const t = summoned(c); if ((yield* c.stackSelf()) && live(c, t)) yield* c.destroy(t); }, { cond: (c) => c.canStackSelf() && live(c, summoned(c)) }),
       arrive(function* (c) { if (live(c, c.target)) yield* c.destroy(c.target); }, { target: oppUnit({ filter: { maxAtk: 2000 } }) }),
     ],
     art: ['drake', pal('ember', { c: 0x4fd88a, c2: 0xd8432f, wings: true, size: 1.25 })],

@@ -847,6 +847,7 @@ export class DuelScreen {
     const confirm = h('button.btn', { onclick: () => { if (valid()) { closeModal(); this.resolve([...picked]); } } }, 'Confirm');
     const valid = () => {
       if (picked.size < req.min || picked.size > req.max) return false;
+      if (req.must != null && !picked.has(req.must)) return false;
       if (mono) return setValid(s, mono, [...picked]);
       return true;
     };
@@ -854,7 +855,7 @@ export class DuelScreen {
       for (const el of grid.children) el.classList.toggle('on', picked.has(Number(el.dataset.uid)));
       confirm.disabled = !valid();
       if (mono && req.kind === 'bond') {
-        info.textContent = `Bond: ${mono.bondText}. Chosen ${picked.size} of ${mono.bond.length}.`;
+        info.textContent = `Bond: ${mono.bondText}${req.must != null ? `, including ${CARDS[s.cards[req.must].id].name}` : ''}. Chosen ${picked.size} of ${mono.bond.length}.`;
       } else if (mono) {
         const sum = [...picked].reduce((n, u) => n + CARDS[s.cards[u].id].tier, 0);
         info.textContent = `Tiers chosen: ${sum} of ${mono.tier}${[...picked].some((u) => CARDS[s.cards[u].id].stackAs) ? ' (Pebble Golem can count as 2)' : ''}`;
@@ -862,7 +863,7 @@ export class DuelScreen {
     };
     for (const u of req.options) {
       const c = s.cards[u];
-      const el = cardEl(c.id, { size: 's', badge: c.zone === 'hand' ? 'Hand' : c.zone === 'unit' ? 'Field' : null });
+      const el = cardEl(c.id, { size: 's', badge: c.zone === 'hand' ? 'Hand' : c.zone === 'unit' ? (c.side === req.player ? 'Field' : 'Theirs') : null });
       el.dataset.uid = u;
       press(el, {
         tap: () => {

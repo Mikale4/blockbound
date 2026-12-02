@@ -57,8 +57,8 @@ const LIST = [
     art: ['drake', pal('frost', { c: 0xffe066, c2: 0x9fe3ff, wings: true, crystal: true, size: 1.45 })],
   }),
   S('cy_trigger', 'Prism Trigger', 'normal', 'rare', {
-    ...cy(), text: 'Summon 1 Prism unit from your grave, then you may Stack Summon 1 Prism Forge unit using units you control.',
-    fx: [cast(function* (c) { yield* c.summonFrom('grave', UF('prism')); if (c.canStackFromForgeWith(false, false, { arch: 'prism' })) yield* c.stackFromForgeWith({ grave: false, f: { arch: 'prism' } }); }, { cond: (c) => c.canSummonFrom('grave', UF('prism')) })],
+    ...cy(), text: 'Summon 1 Prism unit from your grave, then you may Stack Summon 1 Prism Forge unit, using units from your field and grave as materials (grave materials are banished).',
+    fx: [cast(function* (c) { yield* c.summonFrom('grave', UF('prism')); if (c.canStackFromForgeWith(true, false, { arch: 'prism' })) yield* c.stackFromForgeWith({ grave: true, f: { arch: 'prism' } }); }, { cond: (c) => c.canSummonFrom('grave', UF('prism')) })],
     art: ['icon', { i: 'prism', c: 0x9fe3ff, c2: 0x15101f, a: 0xffe066 }],
   }),
   S('cy_refraction', 'Prism Refraction', 'quick', 'common', {
@@ -77,8 +77,8 @@ const LIST = [
     art: ['golem', pal('frost', { c: 0xff86dd, c2: 0x9fe3ff, crystal: true })],
   }),
   M('cy_halqi', 'Prism Halqifibrax', 'frost', 'Machine', 6, 2300, 4500, 'epic', { min: 2, some: (d) => d.arch === 'prism' }, {
-    ...cy(), text: 'Stack: 2 or more units, including a Prism unit, with Tiers totalling 6.\nForge Ambush: When your opponent summons a unit: Stack Summon this card.\nArrive: Summon 1 Tier 3 or lower Prism unit from your deck.',
-    fx: [forgeAmbush('summon', function* (c) { yield* c.stackSelf(); }, { cond: (c) => c.canStackSelf() }), arrive(function* (c) { yield* c.summonFrom('deck', UF('prism', { maxTier: 3 })); }, { cond: (c) => c.canSummonFrom('deck', UF('prism', { maxTier: 3 })) })],
+    ...cy(), text: 'Stack: 2 or more units, including a Prism unit, with Tiers totalling 6.\nForge Ambush: When your opponent summons a unit: Stack Summon this card, then negate that unit\'s effects until the end of the turn.\nArrive: Summon 1 Tier 3 or lower Prism unit from your deck.',
+    fx: [forgeAmbush('summon', function* (c) { const t = summoned(c); if ((yield* c.stackSelf()) && live(c, t)) c.muteTurn(t); }, { cond: (c) => c.canStackSelf() && live(c, summoned(c)) }), arrive(function* (c) { yield* c.summonFrom('deck', UF('prism', { maxTier: 3 })); }, { cond: (c) => c.canSummonFrom('deck', UF('prism', { maxTier: 3 })) })],
     art: ['bot', pal('frost', { c: 0x2f5fa8, c2: 0xffe066, type: 'mech', size: 1.2 })],
   }),
 
