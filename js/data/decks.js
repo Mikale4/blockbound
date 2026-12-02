@@ -1,5 +1,6 @@
 // Starter decks (one is chosen at the start), and the decks the AI duels with.
 // Main decks hold 40 to 60 cards: starters have 40, champion decks 42.
+import { MD_DECKS } from './md.js';
 const expand = (list) => {
   const out = [];
   for (const [id, n] of list) for (let i = 0; i < n; i++) out.push(id);
@@ -373,3 +374,9 @@ export const MASTER = {
     forge: expand([['bl_paradox', 2], ['n_prismforge', 1], ['n_titan', 1]]),
   },
 };
+
+// The archetypes from md.js: each starter deck, and a champion deck that adds a few cards to it.
+for (const [arch, x] of Object.entries(MD_DECKS)) {
+  STARTERS[arch] = { name: x.name, arch, mascot: x.mascot, blurb: x.blurb, main: expand(x.main), forge: expand(x.forge) };
+  MASTER[arch] = { name: x.master.name, arch, main: expand([...x.main, ...x.master.extra]), forge: expand([...x.forge, ...(x.master.forge || [])]) };
+}

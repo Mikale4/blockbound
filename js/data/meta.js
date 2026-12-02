@@ -1,6 +1,7 @@
 // Packs, solo paths, ranks and missions.
 import { CARDS } from '../engine/core.js';
 import { COLLECTIBLE, ARCHES, ELEMENTS } from './cards.js';
+import { MD_SOLO } from './md.js';
 
 export const PACK_COST = 100;
 export const KIT_COST = 600;
@@ -17,6 +18,12 @@ export const PACKS = [
   { id: 'raiders', name: 'Raiders & Recruits', blurb: 'Mostly Warband goblins, who summon from the deck, and Corsair pirates, who summon from the hand.', arches: ['warband', 'corsair'], cover: 'wb_warchief', color: ['#d8432f', '#13305a'] },
   { id: 'relics', name: 'Relics & Rifts', blurb: 'Mostly Reliquary saints, who rise from the grave, and Blink machines, who come back from banishment.', arches: ['relic', 'blink'], cover: 'rl_seraphel', color: ['#d9a03c', '#20232b'] },
   { id: 'shapers', name: 'World Shapers', blurb: 'Mostly rule-bending Terrains, and neutral cards that summon from every zone.', pick: (d) => d.sub === 'terrain' || d.set === 'fields', cover: 'n_colossus', color: ['#6a3f9a', '#1a1020'] },
+  { id: 'embertide', name: 'Embers & Tides', blurb: 'Mostly Wyrmlord, Pyreborn, Rescue, Lament, Fathom and Maidwyrm cards.', arches: ['wyrmlord', 'pyreborn', 'rescue', 'lament', 'fathom', 'maidwyrm'], cover: 'wy_sovereign', color: ['#d8432f', '#1d4f8c'] },
+  { id: 'rootsrock', name: 'Roots & Rocks', blurb: 'Mostly Thornwood, Plumewild, Primal, Delver, Throneborn and Magnetron cards.', arches: ['thornwood', 'plumewild', 'primal', 'delver', 'throne', 'magnetron'], cover: 'mt_valkyrion', color: ['#4f9a3e', '#5f645e'] },
+  { id: 'lightfrost', name: 'Light & Frost', blurb: 'Mostly Exalted, Sisterhood, Sunforged, Bannerguard, Frostbloom and Frostblade cards.', arches: ['exalted', 'sister', 'sunforged', 'banner', 'frostbloom', 'frostblade'], cover: 'sf_ra', color: ['#d9a03c', '#2f6f8f'] },
+  { id: 'shadowstorm', name: 'Shadow & Storm', blurb: 'Mostly Ashmark, Shadow Puppet, Labyrinth, Rankbreaker, Sprightling and Thunderwyrm cards.', arches: ['ashmark', 'puppet', 'labyrinth', 'rankbreaker', 'sprightling', 'thunderwyrm'], cover: 'br_mirrorjade', color: ['#5a3d8f', '#4a5a14'] },
+  { id: 'signalstars', name: 'Signals & Stars', blurb: 'Mostly Codeweave, Sky Ace, Arcanum, Doodle, Melody and Riftbound cards.', arches: ['codeweave', 'skyace', 'arcanum', 'doodle', 'melody', 'riftbound'], cover: 'rf_ariseheart', color: ['#2f5fa8', '#5a1f6a'] },
+  { id: 'interrupt', name: 'Interrupt Arsenal', blurb: 'Mostly hand traps: units with Flash and Ambush effects that answer your opponent from the hand.', pick: (d) => d.fx.some((e) => e.kind === 'flash' || e.kind === 'ambush'), cover: 'ht_starfall', color: ['#9b4dff', '#15101f'] },
   { id: 'vault', name: 'Monolith Vault', blurb: 'Mostly Forge cards: Monoliths and Bond units, including the generic Monoliths any deck can stack.', mono: true, arches: null, cover: 'n_omnicube', color: ['#6f7c99', '#15171f'] },
 ];
 
@@ -27,6 +34,7 @@ const SPOT_COVER = {
   mothkin: 'mk_atlas', vesper: 'vs_vesperine', gear: 'gw_artificer',
   warband: 'wb_warchief', corsair: 'cs_captain', relic: 'rl_seraphel', blink: 'bl_prime',
 };
+for (const [arch, p] of Object.entries(MD_SOLO)) SPOT_COVER[arch] = p.mascot;
 export const SPOTLIGHT = Object.keys(ARCHES).map((arch) => ({
   id: `spot-${arch}`, name: `${ARCHES[arch].name} Spotlight`, spotlight: arch, arches: [arch], focus: 0.85,
   blurb: `Mostly ${ARCHES[arch].name} cards. ${ARCHES[arch].blurb}`,
@@ -247,6 +255,9 @@ export const SOLO = {
   },
 };
 
+// The archetypes from md.js add their own paths.
+for (const [arch, p] of Object.entries(MD_SOLO)) SOLO[arch] = { name: p.name, mascot: p.mascot, stages: p.stages.map((st) => ({ arch, ...st })) };
+
 // ------------------------------------------------------------------ ranked
 export const RANKS = [
   { name: 'Pebble', color: '#b9b4a6', level: 'easy', pool: 'starter', reward: 150 },
@@ -260,26 +271,4 @@ export const STARS_PER_RANK = 5;
 export const RIVAL_NAMES = [
   'Kestrel', 'Mabry', 'Quill', 'Tansy', 'Orrin', 'Juno', 'Pike', 'Sable', 'Wick', 'Indra', 'Bramble', 'Cass', 'Dov', 'Fenna',
   'Grell', 'Hollis', 'Iver', 'Jessa', 'Korr', 'Lumi', 'Merrow', 'Nell', 'Osric', 'Perrin', 'Rook', 'Sorrel', 'Tamsin', 'Ulla', 'Vash', 'Yara',
-];
-
-// ------------------------------------------------------------------ missions
-export const MISSIONS = [
-  { id: 'win2', text: 'Win 2 duels', stat: 'wins', goal: 2, reward: 120 },
-  { id: 'play3', text: 'Play 3 duels', stat: 'duels', goal: 3, reward: 80 },
-  { id: 'summon10', text: 'Summon 10 units', stat: 'summons', goal: 10, reward: 60 },
-  { id: 'destroy8', text: 'Destroy 8 of your opponents\' units', stat: 'destroyed', goal: 8, reward: 70 },
-  { id: 'traps4', text: 'Activate 4 Traps', stat: 'traps', goal: 4, reward: 60 },
-  { id: 'spells8', text: 'Activate 8 Spells', stat: 'spells', goal: 8, reward: 60 },
-  { id: 'stack2', text: 'Stack Summon 2 Monoliths', stat: 'stacks', goal: 2, reward: 90 },
-  { id: 'damage8k', text: 'Deal 8000 damage', stat: 'damage', goal: 8000, reward: 80 },
-  { id: 'offer4', text: 'Offer 4 units to summon bigger ones', stat: 'offerings', goal: 4, reward: 60 },
-  { id: 'bond2', text: 'Bond Summon 2 units', stat: 'bonds', goal: 2, reward: 90 },
-  { id: 'ascend2', text: 'Ascend Summon 2 units', stat: 'ascends', goal: 2, reward: 90 },
-  { id: 'freeze5', text: 'Freeze 5 units', stat: 'freezes', goal: 5, reward: 70 },
-  { id: 'banish5', text: 'Banish 5 cards', stat: 'banishes', goal: 5, reward: 70 },
-  { id: 'flash2', text: 'Use 2 Flash or Ambush effects from your hand', stat: 'flashes', goal: 2, reward: 80 },
-  { id: 'deck3', text: 'Summon 3 units from your deck', stat: 'fromDeck', goal: 3, reward: 80 },
-  { id: 'grave3', text: 'Summon 3 units from your grave', stat: 'fromGrave', goal: 3, reward: 80 },
-  { id: 'banished2', text: 'Summon 2 units from the banished pile', stat: 'fromBanished', goal: 2, reward: 90 },
-  { id: 'hand2', text: 'Summon 2 units from your hand with effects', stat: 'fromHand', goal: 2, reward: 80 },
 ];

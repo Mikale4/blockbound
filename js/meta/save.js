@@ -3,7 +3,8 @@
 import { CARDS, DECK_MIN, DECK_MAX, FORGE_MAX } from '../engine/core.js';
 import { COLLECTIBLE, RARITY, ARCHES, cardLimit } from '../data/cards.js';
 import { STARTERS } from '../data/decks.js';
-import { MISSIONS, RANKS, STARS_PER_RANK, PACK_COST, KIT_COST, openPack } from '../data/meta.js';
+import { RANKS, STARS_PER_RANK, PACK_COST, KIT_COST, openPack } from '../data/meta.js';
+import { record, questState, freshState, seedQuests } from './quests.js';
 
 // Where the single save lived before profiles existed; profiles.js moves it into the first profile.
 export const LEGACY_KEY = 'blockbound-save-v1';
@@ -15,10 +16,10 @@ export function today() {
 
 export function freshSave() {
   return {
-    v: 1, rules: RULES, name: 'Duelist', created: Date.now(), crystals: 1000, fragments: 0, xp: 0,
+    v: 1, rules: RULES, name: 'Duelist', created: Date.now(), crystals: 1000, fragments: 0, tickets: 0, xp: 0,
     starter: null, avatar: null, coll: {}, seen: {}, decks: [], active: null,
     solo: {}, ranked: { tier: 0, stars: 0, best: 0, wins: 0, losses: 0, streak: 0 },
-    missions: { day: null, list: [] }, login: { day: null, streak: 0 },
+    quests: freshState(), login: { day: null, streak: 0 },
     stats: { duels: 0, wins: 0, losses: 0, packs: 0, crafted: 0, summons: 0, destroyed: 0, damage: 0 },
     settings: { sound: true, music: true, speed: 1, prompts: 'smart', haptics: true },
   };
@@ -33,6 +34,8 @@ export function upgradeSave(s) {
   if (!s || typeof s !== 'object') return base;
   const out = { ...base, ...s, settings: { ...base.settings, ...(s.settings || {}) }, ranked: { ...base.ranked, ...(s.ranked || {}) }, stats: { ...base.stats, ...(s.stats || {}) } };
   if ((s.rules || 1) < 2) { out.rules = 1; migrateDecks(out); }
+  // Profiles from before quests start with what they had already done.
+  if (!s.quests) out.quests = seedQuests(out);
   return out;
 }
 
@@ -121,6 +124,7 @@ export function craft(save, id) {
   save.fragments -= cost;
   save.coll[id] = owned(save, id) + 1;
   save.stats.crafted++;
+  record(save, 'craft', { rarity: CARDS[id].rarity });
   return true;
 }
 
@@ -128,6 +132,7 @@ export function dismantle(save, id) {
   if (owned(save, id) <= 0) return false;
   save.coll[id]--;
   save.fragments += RARITY[CARDS[id].rarity].dust;
+  record(save, 'dismantle');
   // Keep decks legal: remove the copy from any deck that now has too many.
   for (const d of save.decks) {
     for (const list of [d.main, d.forge]) {
@@ -138,19 +143,23 @@ export function dismantle(save, id) {
   return true;
 }
 
-export function buyPacks(save, packId, n, rand = Math.random) {
-  const cost = PACK_COST * n;
-  if (save.crystals < cost) return null;
-  save.crystals -= cost;
+export function buyPacks(save, packId, n, rand = Math.random, { ticket = false } = {}) {
+  if (ticket) { if ((save.tickets || 0) < n) return null; save.tickets -= n; } else {
+    const cost = PACK_COST * n;
+    if (save.crystals < cost) return null;
+    save.crystals -= cost;
+  }
   const packs = [];
   for (let i = 0; i < n; i++) {
     const ids = openPack(packId, rand);
     packs.push(grant(save, ids));
   }
   save.stats.packs += n;
-  bump(save, 'packs', n);
+  record(save, 'packs', { n, legend: packs.some((p) => p.some((g) => CARDS[g.id].rarity === 'legendary')) });
   return packs;
 }
+// A Pack Ticket (from quests and medals) opens one pack of your choice for free.
+export const usePackTicket = (save, packId, rand = Math.random) => buyPacks(save, packId, 1, rand, { ticket: true });
 
 // Spotlight packs unlock once you own any card from their archetype.
 export function spotlightOpen(save, arch) {
@@ -164,6 +173,7 @@ export function buyKit(save, arch) {
   save.crystals -= KIT_COST;
   const got = grant(save, [...st.main, ...st.forge]);
   for (const g of got) if (g.isNew) save.seen[g.id] = false;
+  record(save, 'kit', { arch });
   let deck = null;
   if (!save.decks.some((d) => d.kit === arch)) {
     deck = { id: newDeckId(), name: st.name, main: st.main.slice(), forge: st.forge.slice(), arch, kit: arch };
@@ -217,22 +227,10 @@ export function canAdd(save, deck, id) {
 }
 
 // ------------------------------------------------------------------ daily things
-function pickMissions(dayKey) {
-  let h = 0;
-  for (const ch of dayKey) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  const pool = MISSIONS.slice();
-  const out = [];
-  while (out.length < 3 && pool.length) {
-    h = (h * 1103515245 + 12345) & 0x7fffffff;
-    out.push(pool.splice(h % pool.length, 1)[0]);
-  }
-  return out.map((m) => ({ id: m.id, progress: 0, claimed: false }));
-}
-
-// Returns crystals granted for logging in today (0 if already claimed).
+// Returns crystals granted for logging in today (0 if already claimed). Also rolls the quest boards.
 export function dailyCheck(save) {
   const day = today();
-  if (save.missions.day !== day) save.missions = { day, list: pickMissions(day) };
+  questState(save);
   if (save.login.day === day) return 0;
   const y = new Date(); y.setDate(y.getDate() - 1);
   const yKey = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
@@ -240,38 +238,25 @@ export function dailyCheck(save) {
   save.login.day = day;
   const gift = 100 + Math.min(6, save.login.streak - 1) * 20;
   save.crystals += gift;
+  record(save, 'login', { streak: save.login.streak });
   return gift;
 }
 
-export function bump(save, stat, n) {
-  if (!save.missions || !save.missions.list) return;
-  for (const m of save.missions.list) {
-    const def = MISSIONS.find((x) => x.id === m.id);
-    if (def && def.stat === stat && !m.claimed) m.progress = Math.min(def.goal, m.progress + n);
-  }
-}
-
-export function claimMission(save, id) {
-  const m = save.missions.list.find((x) => x.id === id);
-  const def = MISSIONS.find((x) => x.id === id);
-  if (!m || !def || m.claimed || m.progress < def.goal) return 0;
-  m.claimed = true;
-  save.crystals += def.reward;
-  return def.reward;
-}
-
-// After a duel: fold the duel's stats into the profile and missions.
-export function recordDuel(save, s, won) {
+// After a duel: fold the duel's stats into the profile, quests and medals. `info`: { mode, level,
+// arch, oppArch, surrendered }. Returns the medals the duel earned.
+export function recordDuel(save, s, won, info = {}) {
   const st = s.stats[0];
   save.stats.duels++;
   if (won) save.stats.wins++; else save.stats.losses++;
   save.stats.summons += st.summons;
   save.stats.destroyed += st.destroyed;
   save.stats.damage += st.damage;
-  bump(save, 'duels', 1);
-  if (won) bump(save, 'wins', 1);
-  for (const k of ['summons', 'destroyed', 'traps', 'spells', 'stacks', 'damage', 'offerings', 'bonds', 'ascends', 'freezes', 'banishes', 'flashes', 'fromDeck', 'fromGrave', 'fromBanished', 'fromHand']) bump(save, k, st[k] || 0);
   save.xp += won ? 40 : 15;
+  const first = s.turn % 2 === 1 ? s.active : 1 - s.active;
+  return record(save, 'duel', {
+    won, mode: info.mode, level: info.level, stats: st, turns: s.turn, lp: s.players[0].lp, reason: s.endReason || null,
+    wentFirst: first === 0, surrendered: !!info.surrendered, arch: info.arch || null, oppArch: info.oppArch || null,
+  });
 }
 
 export function level(save) { return 1 + Math.floor(Math.sqrt(save.xp / 60)); }

@@ -39,6 +39,13 @@ export const beyond = (run, o = {}) => ({ kind: 'beyond', run, ...o });
 // When this card is banished (from anywhere) / sent to the grave from the hand or deck.
 export const vanish = (run, o = {}) => ({ kind: 'vanish', run, ...o });
 export const buried = (run, o = {}) => ({ kind: 'buried', run, ...o });
+// Forge units that summon themselves in answer to the opponent (on their turn too).
+export const forgeAmbush = (when, run, o = {}) => ({ kind: 'forgeAmbush', when, run, ...o });
+// Units kept face-up in the back row (as Lasting cards): a Main Phase effect there, a quick effect there
+// (answering the opponent, like a Trap), and a continuous effect there.
+export const backAct = (run, o = {}) => ({ kind: 'backAct', run, ...o });
+export const backQuick = (when, run, o = {}) => ({ kind: 'backQuick', when, run, ...o });
+export const backAura = (fn) => ({ kind: 'backAura', aura: fn });
 // When this Spell or Trap leaves the field for the grave (c.extra.attach is what it was attached to).
 export const leave = (run, o = {}) => ({ kind: 'leave', run, ...o });
 // "Summon this card" as an effect body, with the matching condition.
@@ -78,6 +85,28 @@ export const attacker = (c) => (c.event && c.event.t === 'attack' ? c.event.uid 
 // The unit being attacked (null for a direct attack).
 export const attacked = (c) => (c.event && c.event.t === 'attack' ? c.event.target ?? null : c.event && c.event.base && c.event.base.t === 'attack' ? c.event.base.target ?? null : null);
 export const summoned = (c) => (c.event && c.event.t === 'summon' ? c.event.uid : null);
+// The activation being answered (timings 'activate', 'effect', 'spell', 'trap'): its chain link, the
+// card it came from (uid and definition) and the effect used.
+export const activation = (c) => {
+  const l = c.eventLink();
+  if (!l) return null;
+  const d = CARDS[l.id];
+  return { link: l, uid: l.uid, d, fx: d.fx[l.eff], player: l.player };
+};
+// What an activated card's text talks about (the whole card's text, so a close guess).
+export const MENTIONS = {
+  deck: /\b(from|of) (your|their) deck\b|\bdeck to (your|their) hand\b/i,
+  search: /\bfrom your deck to your hand\b|\badd (1|2|a)\b[^.\n]*\bfrom your deck\b|\bof your deck\b[^\n]*\bto your hand\b/i,
+  grave: /\b(from|in) (your|their|either player's) grave\b|(^|\n)Echo:/i,
+  draw: /\bdraws? (\d|a|cards?)\b/i,
+  damage: /\bdamage to your opponent\b|\bdeal \d+ damage\b|\bdeals? \d+ damage\b/i,
+};
+export const actSays = (c, re) => { const a = activation(c); return !!a && re.test(a.d.text || ''); };
+// How a summoned unit got there ('normal', 'special', 'stack', 'bond', 'ascend', 'rite', 'token').
+export const howSummoned = (c) => { const u = summoned(c); return u != null && c.s.cards[u] ? (c.s.cards[u].token ? 'token' : c.s.cards[u].how) : null; };
+export const fromForge = (c) => ['stack', 'bond'].includes(howSummoned(c)) || (howSummoned(c) === 'ascend' && !!CARDS[c.s.cards[summoned(c)].id].mono);
+// On the opponent's turn, in their Main Phase.
+export const theirMain = (c) => c.s.active === c.opp && (c.s.phase === 'main1' || c.s.phase === 'main2');
 
 // ------------------------------------------------------------------ card constructors
 export const U = (id, name, el, kin, tier, atk, hp, rarity, o = {}) => ({ id, name, kind: 'unit', el, kin, tier, atk, hp, rarity, ...o });

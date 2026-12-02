@@ -1,8 +1,8 @@
 // The duel AI. It plays every main-phase option out on a copy of the duel, then scores the
 // result; attacks and responses are judged the same way. It does not peek at face-down cards
 // (except on Hard) and it shuffles both decks in its copies so it cannot read the next draw.
-import { CARDS, defineCards, atkOf, hpOf, maxHpOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen, restricted, HAND_LIMIT, HAND_START } from './core.js';
-import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks, canNormal, mainActions, targetOptions, makeCtx, finishAttack } from './rules.js';
+import { CARDS, defineCards, atkOf, hpOf, maxHpOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen, restricted, offeringsFor, HAND_LIMIT, HAND_START } from './core.js';
+import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks, canNormal, canStack, canBond, mainActions, targetOptions, makeCtx, finishAttack } from './rules.js';
 import { runSync } from './runner.js';
 
 defineCards([
@@ -248,6 +248,8 @@ function sideValue(s, p) {
   if (P.deck.length < nextDraw) v -= 40;
   else if (P.deck.length < nextDraw + 6) v -= (nextDraw + 6 - P.deck.length) * 0.8;
   v += P.grave.length * 0.03;
+  const pieces = new Set(P.hand.map((u) => s.cards[u].id).filter((id) => CARDS[id].piece)).size;
+  if (pieces) v += pieces * pieces * 0.7;
   // Units phased out until the end of the turn are as good as on the field.
   for (const r of s.returns || []) {
     const c = s.cards[r.uid];
@@ -296,6 +298,7 @@ function exposure(s, me) {
   const o = 1 - me;
   const theirTurn = s.active === o;
   if (theirTurn && !(s.phase === 'battle' || s.phase === 'main1')) return 0;
+  if (theirTurn && s.endBattle === s.turn) return 0;
   // Their battle now: stats as they are. Their next turn: this turn's boosts will have worn off.
   const now = (u) => (theirTurn ? { atk: atkOf(s, u), hp: hpOf(s, u) } : lasting(s, u));
   const attackers = unitsOf(s, o)
@@ -550,6 +553,19 @@ export function intrinsicWorth(d) {
 
 function aiChoose(s, req, me) {
   const opts = req.options.slice();
+  if (req.ai === 'sum') {
+    // Offer the least valuable cards whose Tiers add up to req.need, then drop any that are not needed.
+    const tier = (u) => CARDS[s.cards[u].id].riteTier || CARDS[s.cards[u].id].tier || 0;
+    const cost = (u) => (onField(s, u) ? unitValue(s, u) : cardWorth(s, u, me)) / Math.max(1, tier(u));
+    const sorted = opts.slice().sort((a, b) => cost(a) - cost(b));
+    const pick = [];
+    let sum = 0;
+    for (const u of sorted) { if (sum >= req.need) break; pick.push(u); sum += tier(u); }
+    for (const u of pick.slice().sort((a, b) => cardWorth(s, b, me) - cardWorth(s, a, me))) {
+      if (sum - tier(u) >= req.need) { pick.splice(pick.indexOf(u), 1); sum -= tier(u); }
+    }
+    return sum >= req.need ? pick : null;
+  }
   if (req.kind === 'stack' || req.kind === 'bond') {
     const sets = req.sets && req.sets.length ? req.sets : [opts];
     let best = null, bestCost = Infinity;
@@ -598,16 +614,67 @@ function* continueWindow(s, me, event, option) {
   }
 }
 
+// The opponent's obvious answer, on their own turn: Normal Summons are unlimited, so a unit of
+// theirs that was sent back to the hand is simply summoned again (and its Arrive happens again).
+// Without this, returning a unit to the hand looks like a gain when it is not.
+function* opponentReplies(s, s0, me) {
+  const o = 1 - me;
+  if (s.active !== o || !(s.phase === 'main1' || s.phase === 'main2') || s.winner != null) return;
+  const before = new Set(s0.players[o].units.filter((u) => u != null));
+  for (const u of s.players[o].hand.slice()) {
+    if (!before.has(u) || !canNormal(s, o, u)) continue;
+    yield* doAction(s, o, { type: 'summon', uid: u });
+    if (s.winner != null) return;
+  }
+}
+
+// How much better a target this card could still find later this turn. Disruption is worth most
+// against a summon the opponent cannot simply repeat: a Forge summon, one that needed offerings,
+// or one an effect made. A free Normal Summon can be made again and again, so a one-use answer
+// waits for the opponent to commit, unless they have nothing left to play. In battle, an answer
+// that stops one attack waits for the strongest attacker.
+function patience(s, me, event, option) {
+  const o = 1 - me;
+  if (!event || s.active !== o) return 0;
+  const c = s.cards[option.uid], d = CARDS[c.id];
+  const once = c.zone === 'hand' || (d.kind === 'trap' && d.sub !== 'cont') || d.kind === 'spell';
+  if (!once) return 0;
+  const P = s.players[o];
+  if (event.t === 'summon' && event.player === o && s.cards[event.uid]) {
+    const t = s.cards[event.uid], td = CARDS[t.id];
+    let cheap;
+    if (t.how === 'stack' || t.how === 'bond' || t.how === 'ascend') cheap = 0;
+    else if (t.how === 'normal') cheap = offeringsFor(s, o, td) > 0 ? 0 : 1;
+    else if (t.token) cheap = 0.8;
+    else cheap = t.flags.from === 'hand' ? 0.8 : 0.3;
+    if (!cheap) return 0;
+    const forgeReady = P.forge.some((u) => canStack(s, o, u) || canBond(s, o, u));
+    const more = P.hand.length >= 2 ? 1.5 : P.hand.length === 1 || forgeReady ? 0.8 : 0;
+    return cheap * more * (s.phase === 'main2' ? 0.5 : 1);
+  }
+  if (event.t === 'attack' && event.player === o && c.zone === 'hand' && d.fx.some((e) => e.kind === 'flash')) {
+    const av = s.cards[event.uid] ? atkOf(s, event.uid) : 0;
+    const bigger = unitsOf(s, o).some((u) => u !== event.uid && canAttack(s, u) && atkOf(s, u) > av + 300);
+    return bigger ? 0.6 : 0;
+  }
+  return 0;
+}
+
 function aiRespond(s, req, me, L) {
   if (L.skipRespond && rnd(s) < L.skipRespond) return null;
   const base = copy(s, me, L);
   if (!simulate(base, me, L, continueWindow(base, me, req.event, null))) return null;
+  simulate(base, me, L, opponentReplies(base, s, me));
   const baseScore = evaluate(base, me, L);
   let best = null, bestScore = baseScore + 0.35;
   for (const o of req.options) {
     const c = copy(s, me, L);
     if (!simulate(c, me, L, continueWindow(c, me, req.event, o))) continue;
-    const sc = evaluate(c, me, L);
+    simulate(c, me, L, opponentReplies(c, s, me));
+    const fx = CARDS[s.cards[o.uid].id].fx[o.eff];
+    let later = 0;
+    if (fx && fx.aiValue) { try { later = fx.aiValue(makeCtx(s, me, o.uid, { event: req.event })) || 0; } catch { later = 0; } }
+    const sc = evaluate(c, me, L) - patience(s, me, req.event, o) + later;
     if (sc > bestScore) { best = o; bestScore = sc; }
   }
   return best;

@@ -1,14 +1,15 @@
-// Collection and progression tests: packs, crafting, decks, missions and ranks.
+// Collection and progression tests: packs, crafting, decks, the login gift and ranks.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/data/cards.js';
 import { CARDS, DECK_MIN, DECK_MAX, FORGE_MAX } from '../js/engine/core.js';
 import { COLLECTIBLE, RARITY, cardLimit } from '../js/data/cards.js';
 import { STARTERS, MASTER } from '../js/data/decks.js';
-import { PACKS, openPack, SOLO, MISSIONS, RANKS, STARS_PER_RANK } from '../js/data/meta.js';
+import { PACKS, openPack, SOLO, RANKS, STARS_PER_RANK } from '../js/data/meta.js';
 import {
-  freshSave, grant, craft, dismantle, buyPacks, chooseStarter, activeDeck, deckProblems, canAdd, dailyCheck, bump, claimMission, rankResult,
+  freshSave, grant, craft, dismantle, buyPacks, chooseStarter, activeDeck, deckProblems, canAdd, dailyCheck, rankResult,
 } from '../js/meta/save.js';
+import { MEDALS } from '../js/meta/quests.js';
 
 function seeded(seed) {
   let s = seed;
@@ -62,6 +63,7 @@ test('focus packs lean towards their archetypes', () => {
 
 test('buying packs spends crystals; extra copies become fragments', () => {
   const s = freshSave();
+  for (const m of MEDALS) s.quests.medals[m.id] = 1; // medals (a Legendary pulled...) would pay Crystals too
   const packs = buyPacks(s, 'core', 3, seeded(3));
   assert.equal(packs.length, 3);
   assert.equal(s.crystals, 1000 - 300);
@@ -100,19 +102,12 @@ test('canAdd respects ownership, limits and the forge', () => {
   assert.ok(canAdd(s, deck, 'n_titan'));
 });
 
-test('daily missions: three a day, progress and claim once', () => {
+test('the login gift comes once a day', () => {
   const s = freshSave();
   const gift = dailyCheck(s);
   assert.ok(gift >= 100);
   assert.equal(dailyCheck(s), 0);
-  assert.equal(s.missions.list.length, 3);
-  const m = s.missions.list[0];
-  const def = MISSIONS.find((x) => x.id === m.id);
-  bump(s, def.stat, def.goal);
-  const before = s.crystals;
-  assert.equal(claimMission(s, m.id), def.reward);
-  assert.equal(s.crystals, before + def.reward);
-  assert.equal(claimMission(s, m.id), 0);
+  assert.equal(s.quests.life.logins, 1, 'the login counts toward the quests');
 });
 
 test('ranked: stars, promotion rewards and no demotion below a rank', () => {

@@ -34,11 +34,61 @@ function words(id) {
 }
 const elOf = (d) => d.el || (d.arch && ARCHES[d.arch] ? ARCHES[d.arch].el : null);
 
+// ------------------------------------------------------------------ effect tags
+// When an effect works (from the card's effects) and what it does (from its text).
+export const TIMINGS = [
+  ['flash', 'Flash (hand trap)'], ['ambush', 'Ambush'], ['handAct', 'Hand Act'], ['arrive', 'Arrive'], ['fall', 'Fall'],
+  ['act', 'Act'], ['echo', 'Echo (grave)'], ['beyond', 'Beyond (banished)'], ['when', 'Watches others'],
+  ['turn', 'Start / end of turn'], ['battle', 'In battle'], ['lasting', 'Always on'], ['respond', 'Answers the opponent'],
+];
+export const DOES = [
+  ['draw', 'Draw'], ['search', 'Search'], ['summon', 'Summon from zones'], ['destroy', 'Destroy'], ['negate', 'Negate'],
+  ['banish', 'Banish'], ['bounce', 'Return to hand'], ['freeze', 'Freeze'], ['burn', 'Damage'], ['heal', 'Gain LP'],
+  ['hp', 'HP damage / heal'], ['boost', 'ATK / HP boost'], ['token', 'Tokens'], ['charge', 'Charge'], ['mill', 'Deck to grave'],
+  ['stop', 'Stop attacks'], ['lock', 'Rules for both players'],
+];
+export const KWS = [['guard', 'Guard'], ['pierce', 'Pierce'], ['twin', 'Twin'], ['swift', 'Swift'], ['ward', 'Ward'], ['sturdy', 'Sturdy'], ['drain', 'Drain'], ['veil', 'Veil']];
+const TIMING_OF = { flash: 'flash', ambush: 'ambush', handAct: 'handAct', arrive: 'arrive', fall: 'fall', act: 'act', echo: 'echo', beyond: 'beyond', when: 'when', turnStart: 'turn', turnEnd: 'turn', hit: 'battle', kill: 'battle', aura: 'lasting', vanish: 'when', buried: 'when', leave: 'when' };
+const DOES_RE = {
+  draw: /\bdraws? \d|\bdraw (1|2|3|a)\b|\bdraws? cards?\b/i,
+  search: /from your deck to your hand|\badd (1|2|a) [^.\n]*(from your deck|to your hand)/i,
+  summon: /\bsummon[^.\n]*\bfrom (your|their|the|either player's) (deck|grave|hand|banished)|\bsummon (this|that) card\b|\bsummon it\b/i,
+  destroy: /\bdestroy/i, negate: /\bnegate/i, banish: /\bbanish/i,
+  bounce: /\breturns? [^.\n]*to (the|its owner's|their|your) hand/i,
+  freeze: /\bfreeze|\bfrozen\b/i,
+  burn: /\bdeals? \d+[^.\n]*damage|\bdamage to your opponent|\btakes? \d+ damage/i,
+  heal: /\bgains? \d+ LP|\bgain LP/i,
+  hp: /\bdamage to [^.\n]*\bHP\b|\brecovers?\b[^.\n]*\bHP\b|\bloses? \d+ (ATK and \d+ )?HP/i,
+  boost: /\bgains? \d+ ATK|\bgains? \d+ HP|\bgain \d+ ATK/i,
+  token: /\btoken/i, charge: /\bCharge\b/,
+  mill: /from (the top of )?your deck to the grave|\bsend the top/i,
+  stop: /\bnegate the attack|\bend the Battle Phase|\bcannot attack/i,
+};
+const tagCache = {};
+export function effectTags(id) {
+  if (tagCache[id]) return tagCache[id];
+  const d = CARDS[id];
+  const out = new Set();
+  for (const e of d.fx || []) {
+    if (TIMING_OF[e.kind]) out.add(TIMING_OF[e.kind]);
+    if (e.kind === 'cast' && e.when && e.when !== 'any' && e.when !== 'main') out.add('respond');
+    if (e.kind === 'flash' || e.kind === 'ambush') out.add('respond');
+  }
+  if (d.kind === 'spell' && (d.sub === 'cont' || d.sub === 'terrain' || d.sub === 'equip')) out.add('lasting');
+  if (d.kind === 'trap' && d.sub === 'cont') out.add('lasting');
+  const text = d.text || '';
+  for (const [k, re] of Object.entries(DOES_RE)) if (re.test(text)) out.add(k);
+  if (d.lock || d.graveSeal || d.exile || d.shield || d.spellLock) out.add('lock');
+  for (const k of d.kw || []) out.add('kw:' + k);
+  tagCache[id] = out;
+  return out;
+}
+
 export function cardFilter({ onChange: onChangeOuter, owned = null, inDeck = null, isNew = null, defaults = {}, memory = null }) {
-  const f = { q: '', kind: 'all', els: new Set(), arch: 'all', rars: new Set(), tier: 'all', own: false, deck: 'all', fresh: false, sort: 'type', ...defaults };
-  if (memory && memory.f) Object.assign(f, memory.f, { els: new Set(memory.f.els), rars: new Set(memory.f.rars) });
+  const f = { q: '', kind: 'all', els: new Set(), arch: 'all', rars: new Set(), tier: 'all', own: false, deck: 'all', fresh: false, sort: 'type', fx: new Set(), does: new Set(), kws: new Set(), ...defaults };
+  if (memory && memory.f) Object.assign(f, memory.f, { els: new Set(memory.f.els), rars: new Set(memory.f.rars), fx: new Set(memory.f.fx || []), does: new Set(memory.f.does || []), kws: new Set(memory.f.kws || []) });
   let open = !!(memory && memory.open);
-  const remember = () => { if (memory) { memory.f = { ...f, els: [...f.els], rars: [...f.rars] }; memory.open = open; } };
+  const remember = () => { if (memory) { memory.f = { ...f, els: [...f.els], rars: [...f.rars], fx: [...f.fx], does: [...f.does], kws: [...f.kws] }; memory.open = open; } };
   const onChange = () => { remember(); onChangeOuter(); };
   const fire = () => { drawPanel(); drawSummary(); onChange(); };
 
@@ -51,6 +101,7 @@ export function cardFilter({ onChange: onChangeOuter, owned = null, inDeck = nul
   const panel = h('div.cf-panel');
   panel.hidden = !open;
 
+  const flip = (set, k) => { if (set.has(k)) set.delete(k); else set.add(k); };
   const chip = (label, on, onclick, color = null) => h('button', { class: on ? 'on' : '', style: color && !on ? { color } : {}, 'aria-pressed': String(!!on), onclick }, label);
   const line = (label, ...items) => h('div.cf-line', h('span.cf-lbl', label), h('div.filters.cf-chips', ...items));
   const archSel = () => h('select.cf-select', { 'aria-label': 'Archetype', onchange: (e) => { f.arch = e.target.value; fire(); } },
@@ -65,6 +116,10 @@ export function cardFilter({ onChange: onChangeOuter, owned = null, inDeck = nul
       line('Archetype', archSel()),
       line('Rarity', ...Object.entries(RARITY).map(([k, r]) => chip(r.name, f.rars.has(k), () => { if (f.rars.has(k)) f.rars.delete(k); else f.rars.add(k); fire(); }, r.color))),
       line('Tier', ...TIERS.map(([k, l]) => chip(l, f.tier === k, () => { f.tier = k; fire(); }))),
+      line('Effect', ...TIMINGS.map(([k, l]) => chip(l, f.fx.has(k), () => { flip(f.fx, k); fire(); }))),
+      line('Does', ...DOES.map(([k, l]) => chip(l, f.does.has(k), () => { flip(f.does, k); fire(); }))),
+      line('Keyword', ...KWS.map(([k, l]) => chip(l, f.kws.has(k), () => { flip(f.kws, k); fire(); }))),
+      h('p.cf-note', 'Several choices on one line show cards with any of them; choices on different lines must all match.'),
       line('Show',
         owned ? chip('Owned only', f.own, () => { f.own = !f.own; fire(); }) : null,
         inDeck ? chip('In this deck', f.deck === 'in', () => { f.deck = f.deck === 'in' ? 'all' : 'in'; fire(); }) : null,
@@ -81,6 +136,9 @@ export function cardFilter({ onChange: onChangeOuter, owned = null, inDeck = nul
     if (f.arch !== 'all') out.push(f.arch === 'none' ? 'Neutral' : ARCHES[f.arch].name);
     for (const k of f.rars) out.push(RARITY[k].name);
     if (f.tier !== 'all') out.push(`Tier ${TIERS.find(([k]) => k === f.tier)[1]}`);
+    for (const k of f.fx) out.push(TIMINGS.find(([x]) => x === k)[1]);
+    for (const k of f.does) out.push(DOES.find(([x]) => x === k)[1]);
+    for (const k of f.kws) out.push(KWS.find(([x]) => x === k)[1]);
     if (owned && f.own !== (defaults.own ?? false)) out.push(f.own ? 'Owned' : 'All cards');
     if (f.deck === 'in') out.push('In deck');
     if (f.deck === 'out') out.push('Not in deck');
@@ -96,7 +154,7 @@ export function cardFilter({ onChange: onChangeOuter, owned = null, inDeck = nul
     if (!open && a.length) summary.append(h('span', a.join(' · ')), h('button.cf-x', { 'aria-label': 'Clear filters', onclick: () => reset() }, '×'));
   }
   function reset() {
-    Object.assign(f, { kind: 'all', els: new Set(), arch: 'all', rars: new Set(), tier: 'all', own: defaults.own ?? false, deck: 'all', fresh: false });
+    Object.assign(f, { kind: 'all', els: new Set(), arch: 'all', rars: new Set(), tier: 'all', own: defaults.own ?? false, deck: 'all', fresh: false, fx: new Set(), does: new Set(), kws: new Set() });
     search.value = ''; f.q = '';
     fire();
   }
@@ -113,6 +171,12 @@ export function cardFilter({ onChange: onChangeOuter, owned = null, inDeck = nul
     if (f.tier !== 'all') {
       const [lo, hi] = f.tier.split('-').map(Number);
       if (d.kind !== 'unit' || d.tier < lo || d.tier > hi) return false;
+    }
+    if (f.fx.size || f.does.size || f.kws.size) {
+      const tags = effectTags(id);
+      if (f.fx.size && ![...f.fx].some((k) => tags.has(k))) return false;
+      if (f.does.size && ![...f.does].some((k) => tags.has(k))) return false;
+      if (f.kws.size && ![...f.kws].some((k) => tags.has('kw:' + k))) return false;
     }
     if (owned && f.own && owned(id) === 0) return false;
     if (inDeck && f.deck === 'in' && !inDeck(id)) return false;

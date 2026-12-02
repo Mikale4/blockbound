@@ -6,7 +6,8 @@ import { preloadArt } from './gfx/art.js';
 import { STARTERS } from './data/decks.js';
 import { freshSave, activeDeck, deckProblems, grant, recordDuel, rankResult, dailyCheck } from './meta/save.js';
 import { migrateLegacy, lastProfile, loadProfileSave, writeProfileSave, touchProfile, getProfile } from './meta/profiles.js';
-import { MISSIONS, RANKS } from './data/meta.js';
+import { RANKS } from './data/meta.js';
+import { readyCounts, record, deckArch, payText, MEDAL_PAY } from './meta/quests.js';
 import { DuelScreen } from './ui/duel.js';
 import * as S from './ui/screens.js';
 import { h, $, toast } from './ui/dom.js';
@@ -100,9 +101,7 @@ class App {
     return false;
   }
 
-  missionsReady() {
-    return this.save.missions.list.some((m) => !m.claimed && m.progress >= ((MISSIONS.find((x) => x.id === m.id) || {}).goal || Infinity));
-  }
+  missionsReady() { return readyCounts(this.save).total > 0; }
 
   go(name, params = {}) {
     if (name === 'title') name = 'login';
@@ -163,7 +162,10 @@ class App {
   closeAllModals() { for (const m of this.modals.slice()) m._close(); }
 
   cardDetail(id) { S.cardDetailModal(this, id, true); }
-  showRules() { this.modal('How to play', S.rulesBody(), null, { stack: true }); }
+  showRules() {
+    this.modal('How to play', S.rulesBody(), null, { stack: true });
+    if (this.profile) { record(this.save, 'rules'); this.persist(); }
+  }
 
   myDeck() {
     const deck = activeDeck(this.save);
@@ -185,7 +187,7 @@ class App {
     const won = res.winner === 0;
     const s = this.save;
     const rewards = [];
-    recordDuel(s, res.s, won);
+    const medals = recordDuel(s, res.s, won, { mode: cfg.mode, level: cfg.opp.level, arch: deckArch(cfg.me.main), oppArch: deckArch(cfg.opp.main), surrendered: res.surrendered });
     if (cfg.mode === 'solo') {
       if (won) {
         if (!s.solo[cfg.key]) {
@@ -209,7 +211,10 @@ class App {
       rewards.push([won ? 'Win' : 'Played', `${gain} Crystals`]);
     }
     if (!rewards.length) rewards.push([cfg.mode === 'solo' ? 'No reward' : 'Result', cfg.mode === 'solo' ? 'Win to claim this stage' : 'Better luck next time']);
-    if (this.missionsReady()) rewards.push(['Missions', 'A mission is ready to claim']);
+    for (const m of medals.slice(0, 4)) rewards.push([`Medal: ${m.name}`, payText(MEDAL_PAY[m.metal])]);
+    if (medals.length > 4) rewards.push(['Medals', `and ${medals.length - 4} more`]);
+    const ready = readyCounts(s).total;
+    if (ready) rewards.push(['Missions', `${ready} reward${ready > 1 ? 's' : ''} ready to claim`]);
     this.persist();
     this.music(won ? 'win' : 'lose');
     await this.showResult(won, rewards, res, cfg);

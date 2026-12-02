@@ -15,6 +15,9 @@ import { SUPPORT_SET } from './set-support.js';
 import { RALLY_SET } from './set-rally.js';
 import { RELIC_SET } from './set-relic.js';
 import { FIELDS_SET } from './set-fields.js';
+import { HAND_SET } from './set-hand.js';
+import { FORGE_SET } from './set-forge.js';
+import { MD_SET, MD_ARCHES } from './md.js';
 
 // ------------------------------------------------------------------ the cards
 const EMBER = (d) => d.el === 'ember';
@@ -674,7 +677,7 @@ const BASE_SET = [
 ];
 
 // The first set, then the expansions: three new elements and nine new archetypes.
-export const CARD_LIST = [...BASE_SET, ...FROST_SET, ...VOLT_SET, ...AETHER_SET, ...WILDS_SET, ...SUPPORT_SET, ...RALLY_SET, ...RELIC_SET, ...FIELDS_SET];
+export const CARD_LIST = [...BASE_SET, ...FROST_SET, ...VOLT_SET, ...AETHER_SET, ...WILDS_SET, ...SUPPORT_SET, ...RALLY_SET, ...RELIC_SET, ...FIELDS_SET, ...HAND_SET, ...FORGE_SET, ...MD_SET];
 defineCards(CARD_LIST);
 
 export const COLLECTIBLE = CARD_LIST.filter((c) => c.collectible !== false).map((c) => c.id);
@@ -698,6 +701,7 @@ export const ARCHES = {
   corsair: { name: 'Corsair', el: 'tide', blurb: 'A pirate crew that boards from the hand: mid-attack, on summons and when discarded.' },
   relic: { name: 'Reliquary', el: 'lumen', blurb: 'Saints and relic-keepers who rise from the grave again and again.' },
   blink: { name: 'Blink', el: 'volt', blurb: 'Teleporting machines that vanish, phase out and come back.' },
+  ...MD_ARCHES,
 };
 export const ELEMENTS = {
   ember: { name: 'Ember', color: '#ff6a3d', dark: '#8c2a1f' },

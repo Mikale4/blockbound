@@ -2,9 +2,10 @@
 import { CARDS, DECK_MIN, DECK_MAX, FORGE_MAX } from '../engine/core.js';
 import { COLLECTIBLE, ARCHES, ELEMENTS, RARITY, cardLimit } from '../data/cards.js';
 import { STARTERS, MASTER } from '../data/decks.js';
-import { PACKS, SPOTLIGHT, packById, PACK_COST, KIT_COST, SOLO, RANKS, STARS_PER_RANK, MISSIONS, RIVAL_NAMES } from '../data/meta.js';
+import { PACKS, SPOTLIGHT, packById, PACK_COST, KIT_COST, SOLO, RANKS, STARS_PER_RANK, RIVAL_NAMES } from '../data/meta.js';
+import { board, claim, claimAll, readyCounts, resets, checkMedals, record, payText, firstStepsLeft, CHAIN_CATS, MEDAL_CATS, MEDAL_PAY, TIER_PAY } from '../meta/quests.js';
 import {
-  owned, craft, dismantle, buyPacks, buyKit, spotlightOpen, chooseStarter, activeDeck, deckProblems, canAdd, newDeckId, claimMission, level, freshSave, fillDeck,
+  owned, craft, dismantle, buyPacks, usePackTicket, buyKit, spotlightOpen, chooseStarter, activeDeck, deckProblems, canAdd, newDeckId, level, freshSave, fillDeck,
 } from '../meta/save.js';
 import {
   listProfiles, lastProfile, createProfile, checkPassword, deleteProfile, renameProfile, setPassword, passProblem, loadProfileSave,
@@ -17,12 +18,27 @@ import { cardFilter, typeKey } from './cardfilter.js';
 import { sfx } from '../audio.js';
 
 const img = (id, cls = '') => { const el = h('img' + cls, { alt: '' }); withArt(id, (u) => { el.src = u; }, true); return el; };
+
+// Long lists of archetypes are split by Element. Tabs for the Elements that have archetypes;
+// `note(el)` adds a small count to a tab (like "2/5 cleared").
+const ARCH_ELS = Object.keys(ELEMENTS).filter((el) => Object.values(ARCHES).some((a) => a.el === el));
+const archesOf = (el) => Object.keys(ARCHES).filter((k) => ARCHES[k].el === el);
+function elTabs(current, pick, note = null) {
+  return h('div.filters.eltabs', ARCH_ELS.map((el) => h('button', {
+    class: el === current ? 'on' : '', style: { '--elc': ELEMENTS[el].color }, onclick: () => pick(el),
+  }, h('i.dot'), ELEMENTS[el].name, note ? h('small', note(el)) : null)));
+}
+// Section tabs (like the Shop's Packs / Spotlight / Deck Kits).
+function sectTabs(list, current, pick) {
+  return h('div.seg.wide', list.map(([k, l]) => h('button', { class: k === current ? 'on' : '', onclick: () => pick(k) }, l)));
+}
 // Crystals and Fragments in the top bar.
 export function updateMoney(app) {
   const old = $('#screen .topbar .money');
   if (old) old.replaceWith(money(app));
 }
-const money = (app) => h('div.money', h('span.cur.crys', h('i'), fmt(app.save.crystals)), h('span.cur.frag', h('i'), fmt(app.save.fragments)));
+const money = (app) => h('div.money', h('span.cur.crys', h('i'), fmt(app.save.crystals)), h('span.cur.frag', h('i'), fmt(app.save.fragments)),
+  app.save.tickets ? h('span.cur.tix', { title: 'Pack Tickets' }, h('i'), fmt(app.save.tickets)) : null);
 
 function frame(app, { title, back = null, nav = null, noscroll = false, transparent = false }) {
   const scr = clear($('#screen'));
@@ -183,15 +199,24 @@ export function starterScreen(app) {
     sfx('win');
     app.go('home', { welcome: true });
   } }, 'Take this deck');
-  for (const [k, st] of Object.entries(STARTERS)) {
-    const el = h('button.starter', { onclick: () => { pick = k; sfx('click'); for (const x of grid.children) x.classList.toggle('on', x === el); go.disabled = false; go.textContent = `Take ${st.name}`; } },
-      img(st.mascot), h('b', st.name), h('span', st.blurb),
-      h('span', { style: { color: ELEMENTS[ARCHES[k].el].color, fontWeight: 700 } }, ELEMENTS[ARCHES[k].el].name));
-    grid.append(el);
-  }
+  // Split by Element, like the other archetype lists.
+  let el0 = ARCH_ELS[0];
+  const tabs = h('div');
+  const draw = () => {
+    clear(tabs).append(elTabs(el0, (el) => { el0 = el; draw(); }));
+    clear(grid);
+    for (const k of archesOf(el0).filter((a) => STARTERS[a])) {
+      const st = STARTERS[k];
+      const el = h('button.starter', { class: pick === k ? 'on' : '', onclick: () => { pick = k; sfx('click'); for (const x of grid.children) x.classList.toggle('on', x === el); go.disabled = false; go.textContent = `Take ${st.name}`; } },
+        img(st.mascot), h('b', st.name), h('span', st.blurb),
+        h('span', { style: { color: ELEMENTS[ARCHES[k].el].color, fontWeight: 700 } }, ELEMENTS[ARCHES[k].el].name));
+      grid.append(el);
+    }
+  };
+  draw();
   c.append(h('div.wrap',
     h('p', { style: { margin: 0 } }, `Welcome to Blockbound, ${app.save.name}. Pick the deck you start with. You can earn the others in Solo and from packs, and every deck can be changed later.`),
-    h('div.sect', 'Starter decks'), grid, go));
+    h('div.sect', 'Starter decks'), tabs, grid, go));
 }
 
 // ================================================================== home
@@ -201,7 +226,7 @@ export function homeScreen(app, params = {}) {
   const c = frame(app, { title: `${s.name} · Lv ${level(s)}`, nav: 'home' });
   const deck = activeDeck(s);
   const R = s.ranked;
-  const doneMissions = s.missions.list.filter((m) => !m.claimed && m.progress >= (MISSIONS.find((x) => x.id === m.id) || {}).goal).length;
+  const doneMissions = readyCounts(s).total;
   c.append(h('div.wrap',
     h('button.tile.hero', { onclick: () => app.go('duel') },
       h('div.art', img(s.avatar || 'e_wyvern')),
@@ -209,7 +234,7 @@ export function homeScreen(app, params = {}) {
       h('span.go', '▶')),
     h('div.row2',
       h('button.tile', { onclick: () => app.go('solo') }, h('div.tx', h('b', 'Solo'), h('span', `${Object.keys(SOLO).length} paths of story duels with card rewards.`))),
-      h('button.tile', { onclick: () => app.go('missions') }, h('div.tx', h('b', 'Missions'), h('span', 'Daily goals for Crystals.')), doneMissions ? h('span.badge', doneMissions) : null)),
+      h('button.tile', { onclick: () => app.go('missions') }, h('div.tx', h('b', 'Missions'), h('span', 'Daily and weekly quests, tasks and medals.')), doneMissions ? h('span.badge', doneMissions) : null)),
     h('div.row2',
       h('button.tile', { onclick: () => app.go('shop') }, h('div.tx', h('b', 'Packs'), h('span', `${Math.floor(s.crystals / PACK_COST)} affordable now.`))),
       h('button.tile', { onclick: () => app.go('decks') }, h('div.tx', h('b', 'Deck'), h('span', deck ? deck.name : 'None'), h('span', deck ? `${deck.main.length} cards` : '')))),
@@ -234,26 +259,39 @@ export function soloScreen(app) {
   app.board.showcase(null);
   const c = frame(app, { title: 'Solo', nav: 'solo' });
   const s = app.save;
-  const wrap = h('div.wrap', h('p.muted', { style: { margin: 0 } }, 'Each path ends with a champion. First clears award Crystals and a card from that path.'));
-  for (const [arch, path] of Object.entries(SOLO)) {
-    const stages = h('div.stages');
-    path.stages.forEach((st, i) => {
-      const key = `${arch}-${i}`;
-      const done = !!s.solo[key];
-      const open = i === 0 || s.solo[`${arch}-${i - 1}`];
-      const next = open && !done;
-      const el = h('button.stage', {
-        class: [done ? 'done' : '', next ? 'next' : '', open ? '' : 'lock', i === 3 ? 'boss' : ''].join(' '),
-        onclick: () => { if (!open) { toast('Win the duel before this one first.'); return; } stageInfo(app, arch, i); },
-      }, h('span.n', i === 3 ? '★' : String(i + 1)), h('span', st.name));
-      stages.append(el);
-    });
-    const cleared = path.stages.filter((_, i) => s.solo[`${arch}-${i}`]).length;
-    wrap.append(h('div.path',
-      h('header', img(path.mascot), h('div.tx', h('b', path.name), h('span', `${ARCHES[arch].name} · ${cleared}/4 cleared`))),
-      stages));
-  }
-  c.append(wrap);
+  const mem = (app.uiMemory.solo ||= {});
+  const cleared = (arch) => SOLO[arch].stages.filter((_, i) => s.solo[`${arch}-${i}`]).length;
+  const paths = (el) => archesOf(el).filter((a) => SOLO[a]);
+  // Start on the first Element with a path still to finish.
+  if (!mem.el) mem.el = ARCH_ELS.find((el) => paths(el).some((a) => cleared(a) < 4)) || ARCH_ELS[0];
+  const total = Object.keys(SOLO).length;
+  const done = Object.keys(SOLO).filter((a) => cleared(a) === 4).length;
+  const list = h('div.wrap.tight');
+  const draw = () => {
+    clear(list);
+    list.append(elTabs(mem.el, (el) => { mem.el = el; draw(); }, (el) => `${paths(el).filter((a) => cleared(a) === 4).length}/${paths(el).length}`));
+    for (const arch of paths(mem.el)) {
+      const path = SOLO[arch];
+      const stages = h('div.stages');
+      path.stages.forEach((st, i) => {
+        const key = `${arch}-${i}`;
+        const won = !!s.solo[key];
+        const open = i === 0 || s.solo[`${arch}-${i - 1}`];
+        const next = open && !won;
+        stages.append(h('button.stage', {
+          class: [won ? 'done' : '', next ? 'next' : '', open ? '' : 'lock', i === 3 ? 'boss' : ''].join(' '),
+          onclick: () => { if (!open) { toast('Win the duel before this one first.'); return; } stageInfo(app, arch, i); },
+        }, h('span.n', i === 3 ? '★' : String(i + 1)), h('span', st.name)));
+      });
+      list.append(h('div.path',
+        h('header', img(path.mascot), h('div.tx', h('b', path.name), h('span', `${ARCHES[arch].name} · ${cleared(arch)}/4 cleared`))),
+        stages));
+    }
+  };
+  draw();
+  c.append(h('div.wrap',
+    h('p.muted', { style: { margin: 0 } }, `Each path ends with a champion. First clears award Crystals and a card from that path. ${done} of ${total} paths finished.`),
+    list));
 }
 
 function stageInfo(app, arch, i) {
@@ -325,14 +363,17 @@ function rankedDuel(app) {
 }
 
 function freeDuelPanel(app) {
-  let arch = 'cinder', strong = false, level = 'normal';
+  const mem = (app.uiMemory.free ||= { el: ARCH_ELS[0], arch: archesOf(ARCH_ELS[0])[0], strong: false, level: 'normal' });
+  let { arch, strong, level } = mem;
   const box = h('div.path');
   const draw = () => {
     clear(box);
+    Object.assign(mem, { arch, strong, level });
     const seg = (opts, cur, set) => h('div.seg', opts.map(([k, l]) => h('button', { class: k === cur ? 'on' : '', onclick: () => { set(k); draw(); } }, l)));
     box.append(
       h('div.muted', { style: { fontSize: '12px' } }, 'Practice against any deck. Small rewards, no rank change.'),
-      h('div.filters', Object.entries(ARCHES).map(([k, a]) => h('button', { class: k === arch ? 'on' : '', onclick: () => { arch = k; draw(); } }, a.name))),
+      elTabs(mem.el, (el) => { mem.el = el; if (ARCHES[arch].el !== el) arch = archesOf(el)[0]; draw(); }),
+      h('div.filters.cf-chips', archesOf(mem.el).map((k) => h('button', { class: k === arch ? 'on' : '', onclick: () => { arch = k; draw(); } }, ARCHES[k].name))),
       h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
         seg([['starter', 'Starter list'], ['master', 'Champion list']], strong ? 'master' : 'starter', (k) => { strong = k === 'master'; }),
         seg([['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, (k) => { level = k; })),
@@ -364,12 +405,14 @@ export function decksScreen(app) {
   wrap.append(h('div.row2',
     h('button.btn.wide', { onclick: () => {
       const d = { id: newDeckId(), name: `Deck ${s.decks.length + 1}`, main: [], forge: [] };
+      record(s, 'deck');
       s.decks.push(d); app.persist(); app.go('editor', { id: d.id });
     } }, 'New deck'),
     h('button.btn.ghost.wide', { onclick: () => {
       const base = activeDeck(s);
       if (!base) return;
       const d = { id: newDeckId(), name: `${base.name} copy`.slice(0, 24), main: base.main.slice(), forge: base.forge.slice() };
+      record(s, 'deck');
       s.decks.push(d); app.persist(); app.go('editor', { id: d.id });
     } }, 'Copy active')));
   wrap.append(h('p.muted', { style: { fontSize: '12px', margin: 0 } }, `A deck needs ${DECK_MIN} to ${DECK_MAX} cards, with up to 3 copies of a card (1 for Legendaries and some others). Monoliths and Bond units go in the Forge, up to ${FORGE_MAX}.`));
@@ -508,28 +551,20 @@ export function shopScreen(app) {
   app.board.showcase(null);
   const c = frame(app, { title: 'Shop', nav: 'shop' });
   const s = app.save;
-  const wrap = h('div.wrap', h('p.muted', { style: { margin: 0, fontSize: '12px' } }, `Each pack holds 8 cards and costs ${PACK_COST} Crystals. The last card is Rare or better. Copies beyond the deck limit turn into Fragments for crafting.`));
+  const mem = (app.uiMemory.shop ||= { tab: 'packs', el: ARCH_ELS[0] });
   const packRow = (p) => {
     const box = h('div.box', { style: { background: `linear-gradient(160deg, ${p.color[0]}, ${p.color[1]})` } }, img(p.cover));
     return h('div.pack', box,
       h('div.tx', h('b', p.name), h('span', p.blurb),
         h('div.buy',
           h('button.btn.small', { disabled: s.crystals < PACK_COST, onclick: () => buy(app, p.id, 1) }, `1 pack · ${PACK_COST}`),
-          h('button.btn.small.cyan', { disabled: s.crystals < PACK_COST * 10, onclick: () => buy(app, p.id, 10) }, `10 packs · ${PACK_COST * 10}`))));
+          h('button.btn.small.cyan', { disabled: s.crystals < PACK_COST * 10, onclick: () => buy(app, p.id, 10) }, `10 packs · ${PACK_COST * 10}`),
+          s.tickets ? h('button.btn.small.gold', { onclick: () => buy(app, p.id, 1, true) }, 'Use a Pack Ticket') : null)));
   };
-  for (const p of PACKS) wrap.append(packRow(p));
-  // Spotlight packs: one per archetype, unlocked by owning a card from it.
-  const open = SPOTLIGHT.filter((p) => spotlightOpen(s, p.spotlight));
-  wrap.append(h('div.sect', `Spotlight packs · ${open.length} of ${SPOTLIGHT.length} unlocked`),
-    h('p.muted', { style: { margin: 0, fontSize: '12px' } }, 'Each Spotlight pack is mostly one archetype. A new one unlocks when you own any card from that archetype.'));
-  for (const p of open) wrap.append(packRow(p));
-  // Deck Kits: a ready-made deck.
-  wrap.append(h('div.sect', 'Deck Kits'),
-    h('p.muted', { style: { margin: 0, fontSize: '12px' } }, `Every card of an archetype's starter deck for ${KIT_COST} Crystals. The first kit of each archetype also adds the ready-made deck to your Decks.`));
-  const kits = h('div.kits');
-  for (const [arch, st] of Object.entries(STARTERS)) {
+  const kitTile = (arch) => {
+    const st = STARTERS[arch];
     const has = s.decks.some((d) => d.kit === arch);
-    kits.append(h('button.kit', {
+    return h('button.kit', {
       disabled: s.crystals < KIT_COST,
       onclick: () => {
         const close = app.modal(`${st.name} Deck Kit`, h('div.howto',
@@ -548,17 +583,43 @@ export function shopScreen(app) {
           } }, `Buy · ${KIT_COST}`),
         ]);
       },
-    }, img(st.mascot), h('b', st.name), h('span', ARCHES[arch].name), has ? h('span.pill', 'Owned') : null));
-  }
-  wrap.append(kits);
-  wrap.append(h('div.sect', 'Earning Crystals'), h('div.howto',
-    h('ul', h('li', 'Log in each day (more for a streak).'), h('li', 'Daily missions on the Home screen.'), h('li', 'Win Ranked duels and climb ranks.'), h('li', 'First clears in Solo.'))));
-  c.append(wrap);
+    }, img(st.mascot), h('b', st.name), h('span', ARCHES[arch].name), has ? h('span.pill', 'Owned') : null);
+  };
+  const open = SPOTLIGHT.filter((p) => spotlightOpen(s, p.spotlight));
+  const body = h('div.wrap.tight');
+  const draw = () => {
+    clear(body);
+    if (mem.tab === 'packs') {
+      body.append(h('p.muted', { style: { margin: 0, fontSize: '12px' } }, `Each pack holds 8 cards and costs ${PACK_COST} Crystals. The last card is Rare or better. Copies beyond the deck limit turn into Fragments for crafting.`));
+      if (s.tickets) body.append(h('div.stat', h('b', `${s.tickets} Pack Ticket${s.tickets > 1 ? 's' : ''}`), h('span', 'From quests and medals. Each one opens any pack (Spotlight packs too) for free.')));
+      for (const p of PACKS) body.append(packRow(p));
+    } else if (mem.tab === 'spot') {
+      body.append(h('p.muted', { style: { margin: 0, fontSize: '12px' } }, `Each Spotlight pack is mostly one archetype. A new one unlocks when you own any card from that archetype. ${open.length} of ${SPOTLIGHT.length} unlocked.`),
+        elTabs(mem.el, (el) => { mem.el = el; draw(); }, (el) => `${open.filter((p) => ARCHES[p.spotlight].el === el).length}/${archesOf(el).length}`));
+      const here = SPOTLIGHT.filter((p) => ARCHES[p.spotlight].el === mem.el);
+      for (const p of here) {
+        if (open.includes(p)) body.append(packRow(p));
+        else body.append(h('div.pack.locked', h('div.box', img(p.cover)), h('div.tx', h('b', p.name), h('span', `Locked: own any ${ARCHES[p.spotlight].name} card to open it.`))));
+      }
+    } else if (mem.tab === 'kits') {
+      body.append(h('p.muted', { style: { margin: 0, fontSize: '12px' } }, `Every card of an archetype's starter deck for ${KIT_COST} Crystals. The first kit of each archetype also adds the ready-made deck to your Decks.`),
+        elTabs(mem.el, (el) => { mem.el = el; draw(); }, (el) => `${archesOf(el).filter((a) => s.decks.some((d) => d.kit === a)).length}/${archesOf(el).filter((a) => STARTERS[a]).length}`));
+      body.append(h('div.kits', archesOf(mem.el).filter((a) => STARTERS[a]).map(kitTile)));
+    } else {
+      body.append(h('div.howto',
+        h('ul', h('li', 'Log in each day (more for a streak).'), h('li', 'Missions: daily and weekly quests, tasks and medals (some pay Pack Tickets, a free pack each).'), h('li', 'Win Ranked duels and climb ranks.'), h('li', 'First clears in Solo.'))));
+    }
+  };
+  const tabs = h('div');
+  const drawTabs = () => { clear(tabs); tabs.append(sectTabs([['packs', 'Packs'], ['spot', 'Spotlight'], ['kits', 'Deck Kits'], ['earn', 'Crystals']], mem.tab, (k) => { mem.tab = k; drawTabs(); draw(); })); };
+  drawTabs();
+  draw();
+  c.append(h('div.wrap', tabs, body));
 }
 
-function buy(app, packId, n) {
-  const packs = buyPacks(app.save, packId, n);
-  if (!packs) { toast('Not enough Crystals.'); return; }
+function buy(app, packId, n, ticket = false) {
+  const packs = ticket ? usePackTicket(app.save, packId) : buyPacks(app.save, packId, n);
+  if (!packs) { toast(ticket ? 'No Pack Tickets left.' : 'Not enough Crystals.'); return; }
   app.persist();
   openingScreen(app, packId, packs);
 }
@@ -675,20 +736,96 @@ export function cardDetailModal(app, id, crafting = false) {
 }
 
 // ================================================================== missions and settings
+// The Missions board: Daily, Weekly, Tasks (first steps and chains) and Medals. Each tab shows how
+// many rewards wait on it; Claim all takes only the tab in front of you.
+const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+const ago = (ms) => { const hh = Math.floor(ms / 3600000), mm = Math.floor((ms % 3600000) / 60000); return hh >= 24 ? `${Math.floor(hh / 24)}d ${hh % 24}h` : `${hh}h ${mm}m`; };
 export function missionsScreen(app) {
   const c = frame(app, { title: 'Missions', back: () => app.go('home') });
   const s = app.save;
-  const wrap = h('div.wrap', h('p.muted', { style: { margin: 0, fontSize: '12px' } }, 'Three new missions every day. Progress counts from every kind of duel.'));
-  for (const m of s.missions.list) {
-    const def = MISSIONS.find((x) => x.id === m.id);
-    if (!def) continue;
-    const ready = m.progress >= def.goal && !m.claimed;
-    wrap.append(h('div.mission', { class: m.claimed ? 'done' : '' },
-      h('div.tx', h('b', def.text), h('div.prog', h('i', { style: { width: `${(100 * m.progress) / def.goal}%` } })), h('span.muted', { style: { fontSize: '11px' } }, `${fmt(m.progress)} / ${fmt(def.goal)}`)),
-      h('button.btn.small', { disabled: !ready, onclick: () => { const got = claimMission(s, m.id); if (got) { sfx('coin'); app.persist(); toast(`+${got} Crystals`); app.go('missions'); } } }, m.claimed ? 'Done' : `+${def.reward}`)));
-  }
-  wrap.append(h('div.sect', 'Login streak'), h('div.stat', h('b', `${s.login.streak} day${s.login.streak === 1 ? '' : 's'}`), h('span', 'Each day in a row adds 20 Crystals to the login gift, up to +120.')));
-  c.append(wrap);
+  const mem = (app.uiMemory.missions ||= { tab: 'daily', cat: 'all', show: 'all' });
+  checkMedals(s);
+  const body = h('div.wrap.tight');
+  const tabs = h('div');
+  const celebrate = (got) => {
+    if (!got) return;
+    sfx('coin');
+    app.persist();
+    updateMoney(app);
+    toast(`+${payText(got)}`);
+    for (const m of (got.medals || []).slice(0, 3)) toast(`Medal: ${m.name}`, 2600);
+  };
+  const row = (r, name) => h('div.mission', { class: r.claimed ? 'done' : r.ready ? 'ready' : '' },
+    h('div.tx', h('b', r.def.text),
+      h('div.prog', h('i', { style: { width: `${(100 * r.have) / r.goal}%` } })),
+      h('span.muted', { style: { fontSize: '11px' } }, `${fmt(r.have)} / ${fmt(r.goal)} · ${payText(r.def.pay)}`)),
+    h('button.btn.small', { disabled: !r.ready, onclick: () => { celebrate(claim(s, name, r.def.id)); draw(); } }, r.claimed ? 'Done' : 'Claim'));
+  const claimBar = (tab, n) => h('div.claimbar',
+    h('span.muted', n ? `${n} reward${n > 1 ? 's' : ''} waiting` : 'Nothing to claim yet'),
+    h('button.btn.small', { disabled: !n, onclick: () => { const got = claimAll(s, tab); celebrate(got); draw(); } }, 'Claim all'));
+  const draw = () => {
+    const ready = readyCounts(s);
+    const earned = board(s, 'medals').filter((m) => m.earned).length;
+    clear(tabs).append(sectTabs([
+      ['daily', `Daily${ready.daily ? ` (${ready.daily})` : ''}`], ['weekly', `Weekly${ready.weekly ? ` (${ready.weekly})` : ''}`],
+      ['tasks', `Tasks${ready.tasks ? ` (${ready.tasks})` : ''}`], ['medals', `Medals ${earned}`],
+    ], mem.tab, (k) => { mem.tab = k; draw(); }));
+    clear(body);
+    const t = resets();
+    if (mem.tab === 'daily') {
+      body.append(h('p.muted.small', `New daily quests in ${ago(t.day)}. Progress counts from every kind of duel.`), claimBar('daily', ready.daily));
+      for (const r of board(s, 'daily')) body.append(row(r, 'daily'));
+      body.append(h('div.stat', h('b', `${s.login.streak} day${s.login.streak === 1 ? '' : 's'}`), h('span', 'Login streak: each day in a row adds 20 Crystals to the login gift, up to +120.')));
+    } else if (mem.tab === 'weekly') {
+      body.append(h('p.muted.small', `New weekly quests in ${ago(t.week)} (every Monday).`), claimBar('weekly', ready.weekly));
+      for (const r of board(s, 'weekly')) body.append(row(r, 'weekly'));
+    } else if (mem.tab === 'tasks') {
+      body.append(claimBar('tasks', ready.tasks));
+      if (firstStepsLeft(s)) {
+        body.append(h('div.sect', 'First steps'));
+        for (const r of board(s, 'first')) body.append(row(r, 'first'));
+      }
+      const chains = board(s, 'chains');
+      for (const cat of CHAIN_CATS) {
+        const list = chains.filter((r) => r.def.cat === cat.id);
+        if (!list.length) continue;
+        body.append(h('div.sect', cat.name));
+        for (const r of list) {
+          const tier = r.def.tiers[Math.min(r.claimedTiers, r.def.tiers.length - 1)];
+          const prev = r.claimedTiers > 0 ? r.def.tiers[r.claimedTiers - 1] : 0;
+          const pct = r.maxed ? 100 : Math.max(0, Math.min(100, (100 * (r.value - prev)) / Math.max(1, tier - prev)));
+          const nextPay = r.maxed ? null : { ...TIER_PAY[r.claimedTiers], crystals: Math.round((TIER_PAY[r.claimedTiers].crystals * r.def.weight) / 10) * 10 };
+          body.append(h('div.mission', { class: r.maxed ? 'done' : r.ready ? 'ready' : '' },
+            h('div.tiers', ROMAN.map((x, i) => h('i', { class: i < r.claimedTiers ? 'on' : i < r.reached ? 'ready' : '' }, x))),
+            h('div.tx', h('b', `${r.def.name}${r.maxed ? '' : ` ${ROMAN[r.claimedTiers]}`}`), h('span', r.maxed ? 'Every tier claimed.' : r.def.text(tier)),
+              h('div.prog', h('i', { style: { width: `${pct}%` } })),
+              h('span.muted', { style: { fontSize: '11px' } }, r.maxed ? fmt(r.value) : `${fmt(Math.min(r.value, tier))} / ${fmt(tier)} · ${payText(nextPay)}`)),
+            h('button.btn.small', { disabled: !r.ready, onclick: () => { celebrate(claim(s, 'chains', r.def.id)); draw(); } }, r.ready && r.reached - r.claimedTiers > 1 ? `Claim ${r.reached - r.claimedTiers}` : 'Claim')));
+        }
+      }
+    } else {
+      const all = board(s, 'medals');
+      body.append(h('p.muted.small', 'Medals pay the moment you earn them: Bronze 150 Crystals, Silver 400, Gold 1000 and a Pack Ticket.'));
+      body.append(h('div.filters.eltabs', [['all', 'All', all], ...MEDAL_CATS.map((k) => [k.id, k.name, all.filter((m) => m.def.cat === k.id)])].map(([k, l, list]) =>
+        h('button', { class: mem.cat === k ? 'on' : '', onclick: () => { mem.cat = k; draw(); } }, l, h('small', `${list.filter((m) => m.earned).length}/${list.length}`)))));
+      body.append(sectTabs([['all', 'All'], ['todo', 'To earn'], ['done', 'Earned']], mem.show, (k) => { mem.show = k; draw(); }));
+      const grid = h('div.medals');
+      for (const m of all) {
+        if (mem.cat !== 'all' && m.def.cat !== mem.cat) continue;
+        if (mem.show === 'todo' && m.earned) continue;
+        if (mem.show === 'done' && !m.earned) continue;
+        const secret = m.def.hidden && !m.earned;
+        grid.append(h('div.medal', { class: `${m.def.metal} ${m.earned ? 'earned' : ''}` },
+          h('i.coin'),
+          h('div.tx', h('b', secret ? '???' : m.def.name), h('span', secret ? m.def.hint : m.def.desc),
+            !m.earned && m.goal ? h('div.prog', h('i', { style: { width: `${(100 * m.goal[0]) / Math.max(1, m.goal[1])}%` } })) : null,
+            h('span.muted', { style: { fontSize: '11px' } }, m.earned ? `Earned ${new Date(m.when).toLocaleDateString()}` : `${m.def.metal[0].toUpperCase()}${m.def.metal.slice(1)} · ${payText(MEDAL_PAY[m.def.metal])}${m.goal ? ` · ${fmt(m.goal[0])} / ${fmt(m.goal[1])}` : ''}`))));
+      }
+      body.append(grid);
+    }
+  };
+  draw();
+  c.append(h('div.wrap', tabs, body));
 }
 
 export function settingsScreen(app) {
@@ -806,8 +943,19 @@ export function rulesBody() {
     h('p', 'Bond units also wait in your Forge. Each lists exact materials, like "1 Rime unit + 1 Beast". In your Main Phase, send units you control that match every listed material to the grave to summon it. Some Spells let you use cards from your hand as materials too.'),
     h('h3', 'Ascend Summons'),
     h('p', 'Some units say "Ascend: from a face-up ... unit". Summon one from your hand in place of a matching unit you control, which goes to the grave. It needs no offerings.'),
+    h('p', 'A few Forge units Ascend straight from your Forge onto a matching unit you control, with no Stack or Bond needed. Some units can also be used as Stack Summon material while they are still in your hand.'),
+    h('h3', 'Rite Summons'),
+    h('p', 'Rite units cannot be Normal Summoned. A Rite Spell or effect summons one by offering units from your hand or field (some let you use your grave) whose Tiers add up to the Rite unit\'s Tier or more.'),
+    h('h3', 'The back row'),
+    h('p', 'Some units can be put face-up in your back row, where they act like Lasting cards. A "Back Act" is used from there in your Main Phase, and a "Back Quick" answers your opponent from there like a Trap. Either can bring the unit back out onto the field.'),
+    h('p', 'Units with a Scale go in your back row too. With 2 Scales there, once per turn you can summon up to 2 units from your hand whose Tiers are between the two Scale numbers.'),
+    h('h3', 'Forge Ambush'),
+    h('p', 'Some Forge units summon themselves from your Forge when your opponent does the named thing, even on their turn. They still need their Stack or Bond materials.'),
+    h('h3', 'Sealed pieces'),
+    h('p', 'There are five Sealed pieces: the Head, both Arms and both Legs. Hold all five in your hand at the same time and you win the duel.'),
     h('h3', 'Flash'),
     h('p', 'Cards with a Flash effect can be used from your hand when your opponent does the named thing, like summoning a unit or declaring an attack. Discard the card to use the effect. You are asked when it is possible.'),
+    h('p', 'Flash and Ambush cards are often called hand traps. In Cards and the deck builder, the Effect filter finds them (Flash, Ambush, Forge Ambush, Back Quick and more).'),
     h('h3', 'Summoning from anywhere'),
     h('p', 'Besides Normal Summons, effects can Summon units straight from your deck, hand, grave or banished pile, and often without offerings. A unit remembers where it came from while it stays on the field (some cards care).'),
     h('ul',
@@ -819,13 +967,17 @@ export function rulesBody() {
       h('li', h('b', 'Once per turn by name: '), 'only one copy of that card can use the effect each turn. Once per duel: only once in the whole duel.'),
       h('li', h('b', 'Negated: '), 'some summons come with their effects negated; they do nothing while the unit stays on the field.')),
     h('h3', 'Terrains'),
-    h('p', 'One Terrain is in play at a time, shared by both duelists; its name is shown above the phase strip. Tap it to read it or use its effects. Many Terrains change the rules for both players: who can summon, who takes damage, what happens to the grave. Some let either player use them on their own turn.'),
+    h('p', 'One Terrain is in play at a time, shared by both duelists; its name is shown above the phase strip. Tap it to read it or use its effects. Many Terrains change the rules for both players: who can summon, who takes damage, what happens to the grave. Some let either player use them on their own turn. The Terrain card sits in the Terrain zone at the left end of the board.'),
+    h('h3', 'The board'),
+    h('p', 'Each side has its units in front and its back row (Spells, Traps and back-row units) behind. On your side, the Terrain zone and your Forge are at the left end, and your deck, grave and banished pile are at the right end. The opponent\'s side is the mirror image. Tap a pile to look through it (a deck shows only its count).'),
     h('h3', 'Keywords'),
     h('ul', h('li', h('b', 'Guard: '), 'must be attacked first.'), h('li', h('b', 'Pierce: '), 'deals double damage to units\' HP in battle.'), h('li', h('b', 'Twin: '), 'attacks twice.'), h('li', h('b', 'Swift: '), 'can attack directly.'), h('li', h('b', 'Ward: '), 'your opponent\'s effects cannot target it.'), h('li', h('b', 'Sturdy: '), 'once per turn, battle cannot destroy it: it holds on with 1 HP.'), h('li', h('b', 'Drain: '), 'battle damage it deals is also gained as LP.'), h('li', h('b', 'Veil: '), 'cannot be attacked while its controller has a unit without Veil.'), h('li', h('b', 'Arrive / Fall: '), 'happens when the unit is summoned / sent from the field to the grave.')),
     h('h3', 'Freeze, Charge and Banish'),
     h('ul', h('li', h('b', 'Freeze: '), 'a Frozen unit (❄ on its label) cannot attack until the end of its controller\'s next turn.'), h('li', h('b', 'Charge: '), 'counters on a card (⚡ on its label). Effects add them and spend them; they are lost when the card leaves the field.'), h('li', h('b', 'Banish: '), 'the card leaves play for the banished pile, not the grave, so Fall effects do not happen. Banished cards are listed under the grave.')),
+    h('h3', 'Missions and medals'),
+    h('p', 'Open Missions from the menu. Daily and Weekly missions reset on their own; Tasks are steps that grow harder each time you finish one; Medals are paid as soon as you earn them (some are secret until then). Rewards are Crystals, Fragments and Pack Tickets. A Pack Ticket opens one pack of your choice in the Shop for free.'),
     h('h3', 'Who goes first'),
     h('p', 'A coin toss starts each duel. The winner chooses to go first (no draw and no attacks on turn 1) or second.'),
     h('h3', 'Controls'),
-    h('ul', h('li', 'Tap a glowing card to see what it can do.'), h('li', 'Long-press any card to read it in full.'), h('li', 'Tap the Grave and Forge counters to look through them. A glowing Grave has an Echo or Beyond effect ready.'), h('li', 'Tap the Terrain name to read the Terrain or use it.'), h('li', 'In battle, tap your unit, then tap the enemy to attack.'), h('li', 'With a mouse, right-click (or press Escape) to cancel or go back.'), h('li', 'Tap Auto in a duel (or press A) to let the AI play for you; tap it again to take over.')));
+    h('ul', h('li', 'Tap a glowing card to see what it can do.'), h('li', 'Long-press any card to read it in full.'), h('li', 'Tap the Grave, Forge or banished pile on the board to look through it. A glowing Grave has an Echo or Beyond effect ready.'), h('li', 'Tap the Terrain name to read the Terrain or use it.'), h('li', 'In battle, tap your unit, then tap the enemy to attack.'), h('li', 'With a mouse, right-click (or press Escape) to cancel or go back.'), h('li', 'Tap Auto in a duel (or press A) to let the AI play for you; tap it again to take over.')));
 }

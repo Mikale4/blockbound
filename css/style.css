@@ -158,6 +158,7 @@ h1, h2, h3 { margin: 0; }
 .lbl { position: absolute; transform: translate(-50%, 0); font-size: 11px; font-weight: 800; background: rgba(7, 8, 22, 0.88); border: 1.5px solid #070816; border-radius: 5px; padding: 1px 4px; white-space: nowrap; display: flex; gap: 3px; }
 .lbl .a { color: var(--atk); } .lbl .h { color: var(--hpc); } .lbl .d { color: var(--defc); } .lbl .up { color: var(--green); } .lbl .down { color: var(--red); }
 .lbl { flex-wrap: wrap; justify-content: center; }
+.lbl.pile { font-size: 9px; font-weight: 700; color: #c9d3e0; padding: 0 4px; opacity: 0.9; pointer-events: none; }
 .lbl .hpbar { flex-basis: 100%; height: 3px; background: rgba(255, 255, 255, 0.15); border-radius: 2px; overflow: hidden; display: block; }
 .lbl .hpbar > i { display: block; height: 100%; background: var(--hpc); }
 .lbl.can { box-shadow: 0 0 0 2px var(--gold); }
@@ -394,6 +395,7 @@ h1, h2, h3 { margin: 0; }
 .cf-lbl { flex: none; width: 66px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .filters.cf-chips { flex-wrap: wrap; overflow: visible; padding-bottom: 0; flex: 1; min-width: 0; }
 .filters.cf-chips button { padding: 5px 9px; }
+.cf-note { margin: 0; font-size: 11px; color: var(--muted); }
 .split { display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; }
 .split .pool { flex: 1; overflow-y: auto; min-height: 120px; -webkit-overflow-scrolling: touch; }
 .split .mine { flex: none; }
@@ -464,12 +466,35 @@ h1, h2, h3 { margin: 0; }
 .mission .tx { flex: 1; display: flex; flex-direction: column; gap: 5px; }
 .mission .tx b { font-size: 14px; }
 .mission.done { opacity: 0.6; }
+.mission.ready { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.mission .tx span { font-size: 12px; }
+.muted.small { margin: 0; font-size: 12px; }
+.claimbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tiers { display: grid; grid-template-columns: repeat(5, 18px); gap: 2px; align-self: center; }
+.tiers i { font-style: normal; font-size: 9px; font-weight: 800; text-align: center; border-radius: 3px; padding: 2px 0; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+.tiers i.ready { background: var(--gold); color: var(--ink); } .tiers i.on { background: var(--green); color: var(--ink); }
+.medals { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.medal { display: flex; gap: 10px; align-items: center; padding: 10px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; opacity: 0.72; }
+.medal.earned { opacity: 1; }
+.medal .tx { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; } .medal .tx b { font-size: 14px; } .medal .tx span { font-size: 12px; }
+.medal .coin { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); background: #3a3f55; filter: grayscale(1); }
+.medal.bronze .coin { background: radial-gradient(circle at 35% 30%, #f3c08a, #a0602c); } .medal.silver .coin { background: radial-gradient(circle at 35% 30%, #ffffff, #8f9bb0); }
+.medal.gold .coin { background: radial-gradient(circle at 35% 30%, #fff3b0, #d9a03c); } .medal.earned .coin { filter: none; box-shadow: 0 0 10px rgba(255, 210, 74, 0.5); }
+.money .cur.tix i { background: linear-gradient(135deg, #7cf0ff, #3a7fd8); border-radius: 2px; transform: rotate(-8deg); }
+.btn.gold { background: var(--gold); color: var(--ink); }
 
 /* settings */
 .setrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; background: var(--panel); border: 2px solid var(--line); border-radius: 8px; }
 .seg { display: flex; border: 2px solid var(--line); border-radius: 6px; overflow: hidden; }
 .seg button { padding: 7px 10px; font-size: 12px; font-weight: 700; background: var(--panel-2); }
 .seg button.on { background: var(--cyan); color: var(--ink); }
+.seg.wide { width: 100%; } .seg.wide button { flex: 1; }
+.wrap.tight { padding: 0; gap: 8px; }
+.eltabs { flex-wrap: wrap; overflow: visible; padding-bottom: 0; }
+.eltabs button { display: flex; align-items: center; gap: 5px; padding: 5px 9px; }
+.eltabs button .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--elc); border: 1.5px solid var(--line); }
+.eltabs button small { font-size: 10px; opacity: 0.75; font-weight: 600; }
+.pack.locked { opacity: 0.55; } .pack.locked .box { background: var(--panel-2); filter: grayscale(1); }
 .howto { display: flex; flex-direction: column; gap: 10px; }
 .howto h3 { font-family: var(--display); font-size: 13px; color: var(--gold); margin-top: 4px; }
 .howto p, .howto li { margin: 0; line-height: 1.45; color: var(--text); }

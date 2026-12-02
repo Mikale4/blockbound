@@ -77,7 +77,9 @@ export function createDuel({ players, seed = (Math.random() * 2 ** 31) | 0, firs
 }
 
 function newStats() {
-  return { summons: 0, spells: 0, traps: 0, destroyed: 0, damage: 0, stacks: 0, offerings: 0, attacks: 0, bonds: 0, ascends: 0, freezes: 0, banishes: 0, flashes: 0, fromDeck: 0, fromGrave: 0, fromBanished: 0, fromHand: 0 };
+  // burn: damage dealt by effects. maxHit / maxTurn: the most damage dealt at once / in one turn.
+  // maxUnits: the most units controlled at once.
+  return { summons: 0, spells: 0, traps: 0, destroyed: 0, damage: 0, stacks: 0, offerings: 0, attacks: 0, bonds: 0, ascends: 0, freezes: 0, banishes: 0, flashes: 0, fromDeck: 0, fromGrave: 0, fromBanished: 0, fromHand: 0, burn: 0, maxHit: 0, maxTurn: 0, turnDmg: 0, dmgTurn: 0, maxUnits: 0 };
 }
 
 // ------------------------------------------------------------------ lookups
@@ -142,6 +144,8 @@ export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } 
     if (zone === 'unit') {
       const k = slot ?? P.units.indexOf(null);
       P.units[k] = uid; c.slot = k;
+      const st = s.stats && s.stats[c.side];
+      if (st) st.maxUnits = Math.max(st.maxUnits || 0, P.units.filter((u) => u != null).length);
       // Units are always face-up and attacking: there are no positions. A unit arriving from off the field is unhurt.
       c.faceUp = true; c.pos = 'atk';
       if (!wasField) c.dmg = 0;
@@ -164,15 +168,22 @@ export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } 
 }
 
 // ------------------------------------------------------------------ stats
+// Effects negated: for good (`mute`, like a summon "with its effects negated") or for one turn (`muteTurn`).
+export const isMuted = (s, c) => !!c && (!!c.flags.mute || c.flags.muteTurn === s.turn);
+// Locks on a player until the end of this turn: 'noSearch', 'noDeckSummon', 'noGraveSummon', 'noSpecial', 'noBurn'.
+export const turnLock = (s, p, key) => !!(s.locks && s.locks[p] && s.locks[p][key] === s.turn);
+
 // Auras are continuous effects on face-up field cards: fn(s, srcCard, targetCard) -> { atk, hp, kw: [], noAttack }
 function auras(s, target) {
   const out = [];
   for (const u of fieldCards(s)) {
     const src = s.cards[u];
-    if (!src.faceUp || src.flags.mute) continue;
+    if (!src.faceUp || isMuted(s, src)) continue;
     const d = CARDS[src.id];
+    // A unit kept in the back row (as a Lasting card) uses its back-row auras instead.
+    const inBack = src.zone === 'back' && d.kind === 'unit';
     for (const e of d.fx) {
-      if (e.kind !== 'aura') continue;
+      if (e.kind !== (inBack ? 'backAura' : 'aura')) continue;
       const r = e.aura(s, src, target);
       if (r) out.push(r);
     }
@@ -233,7 +244,8 @@ export function restricted(s, uid, key) {
 export function ruleActive(s, key, ...args) {
   for (const u of fieldCards(s)) {
     const src = s.cards[u];
-    if (!src || !src.faceUp || src.flags.mute) continue;
+    if (!src || !src.faceUp || isMuted(s, src)) continue;
+    if (src.zone === 'back' && CARDS[src.id].kind === 'unit') continue;
     const r = CARDS[src.id][key];
     if (!r) continue;
     if (typeof r !== 'function' || r(s, src, ...args)) return true;
@@ -352,6 +364,8 @@ export function stackValid(s, monoDef, set) {
 }
 
 export function offeringsFor(s, p, d) {
-  if (d.offer != null) return typeof d.offer === 'function' ? d.offer(s, p) : d.offer;
-  return d.tier >= 7 ? 2 : d.tier >= 5 ? 1 : 0;
+  let n = d.offer != null ? (typeof d.offer === 'function' ? d.offer(s, p) : d.offer) : d.tier >= 7 ? 2 : d.tier >= 5 ? 1 : 0;
+  // easyOffer: a rule on the field that lets a player offer 1 unit fewer.
+  if (n > 0 && ruleActive(s, 'easyOffer', { p, d })) n -= 1;
+  return n;
 }

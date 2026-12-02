@@ -7,8 +7,15 @@ import { modelGroup, animateModel, cardTexture, backTexture, VOXEL, modelInfo } 
 
 export const CARD_W = 0.96, CARD_H = 1.34, CARD_T = 0.05;
 export const GAP = 1.44;
-const ROW = { unit: 1.02, back: 2.66 };
+const ROW = { unit: 1.02, back: 2.66, mid: 0 };
 const MARGIN = 0.42;
+// Piles beside the rows, as in Master Duel: the Terrain zone and the Forge on the left, the grave
+// and the deck on the right, and the banished pile lying sideways on the centre line by the grave.
+// The opponent's side is the same turned round. [column, row, scale]
+export const PILES = { terrain: [-3, 'unit', 1], forge: [-3, 'back', 1], grave: [3, 'unit', 1], deck: [3, 'back', 1], banished: [3, 'mid', 0.6] };
+const PILE_LIST = ['deck', 'forge', 'grave', 'banished'];
+// Half the size of a zone's floor tile.
+const pileHalf = (zone) => (zone === 'banished' ? [(CARD_H * 0.6) / 2 + 0.05, (CARD_W * 0.6) / 2 + 0.05] : [(GAP - 0.14) / 2, (GAP - 0.14) / 2]);
 
 const THEMES = {
   plain: { top: [0x3b4a6e, 0x34405f], mine: 0x2f5fa8, theirs: 0xa83f4f, rim: 0x1c2238, bg: ['#24305c', '#0d1020'], deco: 'pillars', accent: 0x8fb8ff },
@@ -76,6 +83,11 @@ export class Board {
   // -------------------------------------------------------------- layout
   // Screen side: 0 = bottom (human), 1 = top (opponent).
   slotPos(side, zone, slot) {
+    if (PILES[zone]) {
+      const [col, row] = PILES[zone];
+      const k = side === 0 ? 1 : -1;
+      return new THREE.Vector3(col * GAP * k, 0.12, ROW[row] * k);
+    }
     const x = (slot - 2) * GAP;
     const z = side === 0 ? ROW[zone] : -ROW[zone];
     return new THREE.Vector3(x, 0.12, z);
@@ -99,7 +111,7 @@ export class Board {
     const portrait = H > W * 1.1;
     const tilt = portrait ? 0.5 : 0.62; // radians from straight down
     const target = new THREE.Vector3(0, 0, 0.15);
-    const half = 2.5 * GAP + MARGIN, deep = ROW.back + GAP / 2 + MARGIN * 0.6;
+    const half = 3.5 * GAP + MARGIN, deep = ROW.back + GAP / 2 + MARGIN * 0.6;
     const pts = [];
     for (const x of [-half, half]) for (const z of [-deep, deep]) { pts.push(new THREE.Vector3(x, 0, z)); pts.push(new THREE.Vector3(x * 0.8, 1.1, z)); }
     const safe = { top: this.insets.top, bottom: H - this.insets.bottom, left: 6, right: W - 6 };
@@ -152,6 +164,18 @@ export class Board {
       this.root.add(m);
       this.picks.push(m);
     }
+    for (const side of [0, 1]) for (const zone of Object.keys(PILES)) {
+      const [hx, hz] = pileHalf(zone);
+      const g2 = new THREE.PlaneGeometry(hx * 2, hz * 2);
+      g2.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(g2, new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const p = this.slotPos(side, zone, 0);
+      m.position.set(p.x, 0.135, p.z);
+      m.userData = { side, zone, slot: 0 };
+      m.renderOrder = 2;
+      this.root.add(m);
+      this.picks.push(m);
+    }
   }
 
   buildBase(theme) {
@@ -160,7 +184,7 @@ export class Board {
     const T = THEMES[theme];
     const v = new Vox();
     const S = 0.125; // metres per voxel
-    const W = 5 * GAP + 2 * MARGIN, D = 2 * (ROW.back + GAP / 2 + MARGIN);
+    const W = 7 * GAP + 2 * MARGIN, D = 2 * (ROW.back + GAP / 2 + MARGIN);
     const nx = Math.ceil(W / S), nz = Math.ceil(D / S);
     const tileHalf = (GAP - 0.14) / 2;
     const zone = (x, z) => {
@@ -174,6 +198,13 @@ export class Board {
           if (dx <= tileHalf) return { side, zn, edge: dx > tileHalf - S * 1.01 || dz > tileHalf - S * 1.01 };
         }
       }
+      // The pile zones: darker tiles with a bright rim.
+      for (const side of [0, 1]) for (const pz of Object.keys(PILES)) {
+        const p = this.slotPos(side, pz, 0);
+        const [hx, hz] = pileHalf(pz);
+        const dx = Math.abs(wx - p.x), dz = Math.abs(wz - p.z);
+        if (dx <= hx && dz <= hz) return { side, zn: 'pile', edge: dx > hx - S * 1.01 || dz > hz - S * 1.01 };
+      }
       return null;
     };
     const midZ = Math.floor(nz / 2);
@@ -185,7 +216,8 @@ export class Board {
       if (zn) {
         const col = zn.side === 0 ? T.mine : T.theirs;
         v.set(x, -1, z, T.top[1]);
-        v.set(x, 0, z, zn.edge ? shade(col, 1.35) : shade(col, ((x >> 1) + (z >> 1)) & 1 ? 0.92 : 1));
+        if (zn.zn === 'pile') v.set(x, 0, z, zn.edge ? shade(col, 1.2) : shade(col, ((x >> 1) + (z >> 1)) & 1 ? 0.5 : 0.56));
+        else v.set(x, 0, z, zn.edge ? shade(col, 1.35) : shade(col, ((x >> 1) + (z >> 1)) & 1 ? 0.92 : 1));
       } else if (Math.abs(z - midZ + 0.5) < 1) {
         v.set(x, -1, z, T.accent);
       } else {
@@ -284,9 +316,17 @@ export class Board {
       }
     }
     if (s.terrain != null) {
-      const theme = CARDS[s.cards[s.terrain].id].theme || 'plain';
+      const tc = s.cards[s.terrain];
+      const theme = CARDS[tc.id].theme || 'plain';
       this.setTheme(theme);
+      seen.add(s.terrain);
+      let rec = this.cards.get(s.terrain);
+      const fresh = !rec;
+      if (!rec) rec = this.makeCard(s.terrain, tc.id);
+      this.placeCard(rec, tc.side, 'terrain', 0, true, 'atk', instant || (!fresh && rec.busy));
+      if (fresh && !instant) this.enterCard(rec, tc.side);
     } else this.setTheme('plain');
+    this.syncPiles(s);
     for (const [uid, rec] of this.cards) {
       if (!seen.has(uid)) this.removeCard(uid);
     }
@@ -328,6 +368,49 @@ export class Board {
       this.tween(rec.group.rotation, { y: rotY }, 0.3, ease.out);
       this.tween(rec.slab.rotation, { z: rotZ }, 0.3, ease.out);
     }
+  }
+
+  // Deck, Forge, grave and banished piles: a stack as thick as the pile, showing the top card of the
+  // grave and the banished pile, and card backs for the deck and the Forge.
+  syncPiles(s) {
+    if (!this.piles) this.piles = new Map();
+    for (const side of [0, 1]) {
+      const P = s.players[side];
+      for (const zone of PILE_LIST) {
+        const list = P[zone] || [];
+        let pile = this.piles.get(side + zone);
+        if (!pile) { pile = this.makePile(side, zone); this.piles.set(side + zone, pile); }
+        const n = list.length;
+        pile.group.visible = n > 0;
+        const h = Math.min(0.36, 0.03 + n * 0.006);
+        pile.slab.scale.y = h / CARD_T;
+        pile.slab.position.y = h / 2;
+        const top = (zone === 'grave' || zone === 'banished') && n && s.cards[list[n - 1]] ? s.cards[list[n - 1]].id : null;
+        if (top !== pile.top) { pile.top = top; pile.face.map = top ? cardTexture(top) : backTexture(); pile.face.needsUpdate = true; }
+      }
+    }
+  }
+
+  makePile(side, zone) {
+    const sc = PILES[zone][2];
+    const group = new THREE.Group();
+    const sideMat = new THREE.MeshLambertMaterial({ color: zone === 'banished' ? 0x5a3d8f : 0x15171f });
+    const face = new THREE.MeshLambertMaterial({ map: backTexture() });
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(CARD_W * sc, CARD_T, CARD_H * sc), [sideMat, sideMat, face, sideMat, sideMat, sideMat]);
+    group.add(slab);
+    group.position.copy(this.slotPos(side, zone, 0));
+    if (zone === 'banished') group.rotation.y = Math.PI / 2;
+    this.root.add(group);
+    return { group, slab, face, top: undefined };
+  }
+
+  // Screen position at the inner edge of a pile (towards the middle of the field), for its count.
+  pileAnchor(side, zone) {
+    const p = this.slotPos(side, zone, 0);
+    const sc = PILES[zone][2];
+    const depth = zone === 'banished' ? CARD_W * sc : CARD_H * sc;
+    p.z += (side === 0 ? -1 : 1) * (depth / 2 + 0.02);
+    return this.toScreen(p);
   }
 
   enterCard(rec, side) {
@@ -376,6 +459,7 @@ export class Board {
 
   clear() {
     this.showcase(null);
+    if (this.piles) for (const p of this.piles.values()) p.group.visible = false;
     for (const uid of [...this.cards.keys()]) {
       const rec = this.cards.get(uid);
       this.root.remove(rec.group);

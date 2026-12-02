@@ -150,6 +150,7 @@ export class DuelScreen {
     clear(this.root);
     this.root.hidden = true;
     this.labels.clear();
+    if (this.pileLabels) { for (const el of this.pileLabels.values()) el.remove(); this.pileLabels.clear(); }
     this.board.highlight([]);
   }
 
@@ -312,6 +313,21 @@ export class DuelScreen {
       }
     }
     for (const [uid, el] of this.labels) if (!seen.has(uid)) { el.remove(); this.labels.delete(uid); }
+    // How many cards each pile holds, on the pile itself.
+    this.pileLabels ||= new Map();
+    for (const side of [0, 1]) for (const zone of ['deck', 'forge', 'grave', 'banished']) {
+      const key = side + zone;
+      let el = this.pileLabels.get(key);
+      if (!el) { el = h('div.lbl.pile'); this.ui.labels.append(el); this.pileLabels.set(key, el); }
+      const n = (s.players[side][zone] || []).length;
+      const at = this.board.pileAnchor(side, zone);
+      el.hidden = !at || (!n && zone === 'banished');
+      if (el.hidden) continue;
+      el.style.left = `${at.x}px`;
+      el.style.top = `${at.y}px`;
+      const txt = `${{ deck: 'Deck', forge: 'Forge', grave: 'Grave', banished: 'Banished' }[zone]} ${n}`;
+      if (el.textContent !== txt) el.textContent = txt;
+    }
   }
 
   // -------------------------------------------------------------- events
@@ -643,12 +659,23 @@ export class DuelScreen {
   uidAt(x, y) {
     const hit = this.board.pick(x, y);
     if (!hit) return null;
+    if (hit.zone === 'terrain') return this.s.terrain;
+    if (hit.zone !== 'unit' && hit.zone !== 'back') return null;
     const P = this.s.players[hit.side];
     const arr = hit.zone === 'unit' ? P.units : P.back;
     return arr[hit.slot];
   }
 
   onBoardTap(x, y) {
+    const hit = this.board.pick(x, y);
+    // The piles: tap to look through them (the deck only says how many cards are left).
+    if (!this.pickMode && hit && ['grave', 'banished', 'forge', 'deck', 'terrain'].includes(hit.zone)) {
+      if (hit.zone === 'deck') { toast(`${hit.side === 0 ? 'Your' : 'Opponent\'s'} deck: ${this.s.players[hit.side].deck.length} cards`); return; }
+      if (hit.zone === 'terrain') { if (this.s.terrain != null) this.showTerrain(); return; }
+      this.closeSheet();
+      this.showPile(hit.side, hit.zone);
+      return;
+    }
     const uid = this.uidAt(x, y);
     if (this.pickMode) return this.pickMode(uid);
     const req = this.req;
