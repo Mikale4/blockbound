@@ -153,7 +153,7 @@ export function handPlayable(s, p) {
 }
 
 // Units that can be offered to Normal Summon d: your own, and with offerOpp your opponent's too.
-const offerOptions = (s, p, d) => [...unitsOf(s, p), ...(d.offerOpp ? unitsOf(s, 1 - p) : [])].filter((u) => !d.offerFilter || d.offerFilter(s, u));
+const offerOptions = (s, p, d) => [...unitsOf(s, p), ...(d.offerOpp ? unitsOf(s, 1 - p) : []), ...(d.offerBack ? backOf(s, p).filter((u) => s.cards[u].faceUp && def(s, u).kind !== 'unit' && def(s, u).sub === 'cont') : [])].filter((u) => !d.offerFilter || d.offerFilter(s, u));
 
 export function canNormal(s, p, uid) {
   const d = def(s, uid);
@@ -205,7 +205,7 @@ export function mainActions(s, p) {
   const sp = stackPool(s, p);
   for (const uid of Pl.forge) {
     if (summonLocked(s, p, uid, 'forge')) continue;
-    if (canStack(s, p, uid, def(s, uid).stackHand ? stackPool(s, p, uid) : sp)) out.push({ type: 'stack', uid });
+    if (canStack(s, p, uid, def(s, uid).stackGrave ? stackPool(s, p, uid) : sp)) out.push({ type: 'stack', uid });
     if (canBond(s, p, uid)) out.push({ type: 'bond', uid });
     // Ascend straight from the Forge onto a matching unit.
     if (def(s, uid).ascend && ascendBases(s, p, uid).length) out.push({ type: 'ascend', uid });
@@ -278,9 +278,22 @@ function* afterSummon(s, p, uid, window, extra = {}) {
   }
 }
 
-// What a Stack Summon may use: units on the field, and hand units that say they can be (`handStack`).
-// A Monolith with stackHand may use any unit in the hand.
-export const stackPool = (s, p, mono = null) => [...unitsOf(s, p), ...P(s, p).hand.filter((u) => CARDS[s.cards[u].id].kind === 'unit' && (CARDS[s.cards[u].id].handStack || (mono && CARDS[s.cards[mono].id].stackHand)))];
+// What a Stack Summon may use: units on the field, and grave units that say they can be (`graveStack`).
+// A Monolith with stackGrave may use any unit in the grave. (Hand units would add nothing: Normal
+// Summons are unlimited, so they could just be summoned first.) Grave materials are banished.
+export const stackPool = (s, p, mono = null) => [...unitsOf(s, p), ...(ruleActive(s, 'graveSeal') ? [] : P(s, p).grave.filter((u) => CARDS[s.cards[u].id].kind === 'unit' && (CARDS[s.cards[u].id].graveStack || (mono && CARDS[s.cards[mono].id].stackGrave))))];
+
+// Materials that are not on the field leave first: grave cards are banished, hand and deck cards go to the grave.
+function* matsAway(s, p, picks) {
+  const off = picks.filter((u) => !onField(s, u));
+  const fromGrave = off.filter((u) => s.cards[u].zone === 'grave');
+  for (const u of off) {
+    if (s.cards[u].zone === 'grave') continue;
+    const from = s.cards[u].zone;
+    place(s, u, 'grave'); yield ev({ t: 'toGrave', uid: u, from });
+  }
+  if (fromGrave.length) yield* banish(s, fromGrave, p);
+}
 
 export function canStack(s, p, monoUid, pool = unitsOf(s, p)) {
   const d = def(s, monoUid);
@@ -303,8 +316,7 @@ export function* stackSummon(s, p, monoUid, pool = null, { cancel = true } = {})
   log(s, `${P(s, p).name} stacks ${picks.map((u) => nameOf(s, u)).join(', ')} into ${d.name}.`);
   yield ev({ t: 'stack', uid: monoUid, p, mats: picks.slice() });
   const fromField = picks.filter((u) => onField(s, u));
-  const fromHand = picks.filter((u) => !onField(s, u));
-  for (const u of fromHand) { place(s, u, 'grave'); yield ev({ t: 'toGrave', uid: u, from: 'hand' }); }
+  yield* matsAway(s, p, picks);
   yield* toGrave(s, fromField, 'stack');
   if (freeUnit(s, p) < 0) return false;
   place(s, monoUid, 'unit', { side: p });
@@ -319,7 +331,7 @@ export function* stackSummon(s, p, monoUid, pool = null, { cancel = true } = {})
 }
 
 // Bond Summon: send units that meet each of a Bond unit's listed requirements to the grave.
-// From the field only, unless an effect (`pool`) lets hand cards be used too.
+// From the field only, unless an effect (`pool`) lets grave (or deck) cards be used too.
 export function canBond(s, p, uid, pool = unitsOf(s, p)) {
   const d = def(s, uid);
   if (!d.bond || (freeUnit(s, p) < 0 && !pool.some((u) => onField(s, u)))) return false;
@@ -341,8 +353,7 @@ export function* bondSummon(s, p, uid, pool = null, { cancel = true } = {}) {
   log(s, `${P(s, p).name} bonds ${picks.map((u) => nameOf(s, u)).join(', ')} into ${d.name}.`);
   yield ev({ t: 'bond', uid, p, mats: picks.slice() });
   const fromField = picks.filter((u) => onField(s, u));
-  const fromHand = picks.filter((u) => !onField(s, u));
-  for (const u of fromHand) { place(s, u, 'grave'); yield ev({ t: 'toGrave', uid: u, from: 'hand' }); }
+  yield* matsAway(s, p, picks);
   yield* toGrave(s, fromField, 'bond');
   if (s.winner != null || freeUnit(s, p) < 0) return false;
   place(s, uid, 'unit', { side: p });
@@ -412,7 +423,7 @@ export function canCast(s, p, uid, from) {
   if (i < 0) return false;
   const e = d.fx[i];
   if (d.kind === 'trap') {
-    if (from !== 'set' || (c.setTurn >= s.turn && !ruleActive(s, 'quickTraps', { p }))) return false;
+    if (from !== 'set' || (c.setTurn >= s.turn && !ruleActive(s, 'quickTraps', { p, d }))) return false;
   }
   if (d.kind === 'spell' && from === 'hand') {
     if (s.active !== p) return false;
@@ -488,7 +499,7 @@ export function canEffect(s, p, uid, i) {
   if (isMuted(s, c) && isField(c.zone)) return false;
   if (e.kind === 'backAct' && c.zone !== 'back') return false;
   if (e.kind === 'act' && c.zone === 'back' && d.kind === 'unit') return false;
-  if (MAIN_KINDS.has(e.kind) && !(s.active === p && (s.phase === 'main1' || s.phase === 'main2'))) return false;
+  if (MAIN_KINDS.has(e.kind) && !(s.active === p && (s.phase === 'main1' || s.phase === 'main2' || (e.battle && s.phase === 'battle')))) return false;
   if (e.kind === 'echo' && (c.zone !== 'grave' || ruleActive(s, 'graveSeal'))) return false;
   if (e.kind === 'beyond' && c.zone !== 'banished') return false;
   return effectReady(s, p, uid, e, null);
@@ -503,7 +514,7 @@ export function targetOptions(s, p, uid, spec, ctx) {
     let pool = [];
     if (zone === 'unit' || zone === 'field') pool.push(...Pl.units.filter((u) => u != null));
     if (zone === 'back' || zone === 'field') pool.push(...Pl.back.filter((u) => u != null));
-    if (zone === 'field' && s.terrain != null && s.cards[s.terrain].side === side) pool.push(s.terrain);
+    if ((zone === 'field' || zone === 'back') && s.terrain != null && s.cards[s.terrain].side === side) pool.push(s.terrain);
     if (zone === 'grave' && !ruleActive(s, 'graveSeal')) pool.push(...Pl.grave);
     if (zone === 'hand') pool.push(...Pl.hand);
     if (zone === 'banished') pool.push(...Pl.banished);
@@ -629,7 +640,7 @@ export function responseOptions(s, p, event) {
     if (i < 0) return;
     const e = d.fx[i];
     if (d.kind === 'spell' && d.sub !== 'quick') return;
-    if (from === 'set' && c.setTurn >= s.turn && !(d.kind === 'trap' && ruleActive(s, 'quickTraps', { p }))) return;
+    if (from === 'set' && c.setTurn >= s.turn && !(d.kind === 'trap' && ruleActive(s, 'quickTraps', { p, d }))) return;
     if (from === 'hand' && (s.active !== p || freeBack(s, p) < 0)) return;
     if (d.kind === 'spell' && ruleActive(s, 'spellLock', { p })) return;
     if (d.kind === 'trap' && ruleActive(s, 'trapLock', { p })) return;
@@ -753,7 +764,8 @@ function* battlePhase(s, p) {
   for (let guard = 0; guard < 60 && s.winner == null; guard++) {
     if (s.endBattle === s.turn) return 'main2';
     const attacks = attackOptions(s, p);
-    const actions = mainActions(s, p).filter((a) => a.type === 'activate' && (def(s, a.uid).kind === 'trap' || def(s, a.uid).sub === 'quick'));
+    // Traps, Quick Spells, and unit Acts marked `battle` (usable in the Battle Phase).
+    const actions = mainActions(s, p).filter((a) => (a.type === 'activate' && (def(s, a.uid).kind === 'trap' || def(s, a.uid).sub === 'quick')) || (a.type === 'act' && def(s, a.uid).fx[a.eff] && def(s, a.uid).fx[a.eff].battle));
     for (const uid of P(s, p).hand) {
       const d = def(s, uid);
       if (d.kind === 'spell' && d.sub === 'quick' && canCast(s, p, uid, 'hand')) actions.push({ type: 'cast', uid });
@@ -763,6 +775,7 @@ function* battlePhase(s, p) {
     if (a.type === 'end') return 'end';
     if (a.type === 'attack') yield* attack(s, p, a.uid, a.target ?? null);
     else if (a.type === 'activate' || a.type === 'cast') yield* activateCard(s, p, a.uid);
+    else if (a.type === 'act') yield* doAction(s, p, a);
     yield* hpCheck(s);
     yield* summonWindows(s);
   }
@@ -1346,7 +1359,9 @@ export function makeCtx(s, me, uid, extra = {}) {
     get target() { return this.targets[0]; },
     d: (u) => CARDS[s.cards[u].id],
     units: (p, f) => unitsOf(s, p).filter((u) => !f || match(s, u, f)),
-    backs: (p, f) => backOf(s, p).filter((u) => !f || match(s, u, f)),
+    // A player's Spells and Traps include the Terrain they control: it is as open to removal as the back row.
+    backs: (p, f) => [...backOf(s, p), ...(s.terrain != null && s.cards[s.terrain].side === p ? [s.terrain] : [])].filter((u) => !f || match(s, u, f)),
+    freeBack: (p) => s.players[p].back.filter((u) => u == null).length,
     hand: (p, f) => P(s, p).hand.filter((u) => !f || match(s, u, f)),
     grave: (p, f) => P(s, p).grave.filter((u) => !f || match(s, u, f)),
     deck: (p, f) => P(s, p).deck.filter((u) => !f || match(s, u, f)),
@@ -1383,7 +1398,7 @@ export function makeCtx(s, me, uid, extra = {}) {
       if (!options.length) return [];
       const min = Math.min(options.length, o.min ?? o.count ?? 1);
       const max = Math.min(options.length, o.max ?? o.count ?? 1);
-      const picks = yield { decide: 'choose', player: o.player ?? me, kind: o.kind || 'pick', source: uid, options, min, max, ai: o.ai || 'high', prompt: o.prompt || 'Choose' };
+      const picks = yield { decide: 'choose', player: o.player ?? me, kind: o.kind || 'pick', source: uid, options, min, max, ai: o.ai || 'high', prompt: o.prompt || 'Choose', ...(o.need != null ? { need: o.need } : {}) };
       return picks || options.slice(0, min);
     },
     // Deck -> hand. `f` filters cards; the player picks.
@@ -1468,19 +1483,34 @@ export function makeCtx(s, me, uid, extra = {}) {
       }
       return picks;
     },
-    // Bond Summon one Bond unit from the Forge; `hand` lets hand cards be materials too.
-    *bondFromForge({ hand = true, cancel = false } = {}) {
-      const Pl = P(s, me);
-      const pool = [...unitsOf(s, me), ...(hand ? Pl.hand.filter((u) => u !== uid && CARDS[s.cards[u].id].kind === 'unit') : [])];
-      const ready = Pl.forge.filter((u) => canBond(s, me, u, pool));
+    // Bond Summon one Bond unit from the Forge. Besides your units, `grave` lets grave units be
+    // materials (they are banished) and `deck` lets deck units be (they go to the grave).
+    *bondFromForge({ grave = true, deck = false, f = {}, cancel = false } = {}) {
+      const pool = ctx.forgePool({ grave, deck });
+      const ready = P(s, me).forge.filter((u) => match(s, u, f) && canBond(s, me, u, pool));
       if (!ready.length) return false;
       const [m] = yield* ctx.choose(ready, { kind: 'pick', prompt: 'Choose a Bond unit to summon', ai: (st, u) => CARDS[st.cards[u].id].atk + CARDS[st.cards[u].id].hp / 5 });
-      return yield* bondSummon(s, me, m, pool.filter((u) => s.cards[u] && (s.cards[u].zone === 'hand' || s.cards[u].zone === 'unit')), { cancel });
+      return yield* bondSummon(s, me, m, ctx.forgePool({ grave, deck }), { cancel });
     },
-    canBondFromForge(hand = true) {
-      const Pl = P(s, me);
-      const pool = [...unitsOf(s, me), ...(hand ? Pl.hand.filter((u) => u !== uid && CARDS[s.cards[u].id].kind === 'unit') : [])];
-      return Pl.forge.some((u) => canBond(s, me, u, pool));
+    canBondFromForge(grave = true, deck = false, f = {}) {
+      const pool = ctx.forgePool({ grave, deck });
+      return P(s, me).forge.some((u) => match(s, u, f) && canBond(s, me, u, pool));
+    },
+    // Stack Summon one Monolith from the Forge, with the same extra materials.
+    *stackFromForgeWith({ grave = true, deck = false, f = {} } = {}) {
+      const pool = ctx.forgePool({ grave, deck });
+      const ready = P(s, me).forge.filter((u) => match(s, u, f) && def(s, u).stack && canStack(s, me, u, pool));
+      if (!ready.length) return false;
+      const [m] = yield* ctx.choose(ready, { kind: 'pick', prompt: 'Choose a Monolith to Stack Summon', ai: (st, u) => CARDS[st.cards[u].id].atk + CARDS[st.cards[u].id].hp / 5 });
+      return yield* stackSummon(s, me, m, ctx.forgePool({ grave, deck }), { cancel: false });
+    },
+    canStackFromForgeWith(grave = true, deck = false, f = {}) {
+      const pool = ctx.forgePool({ grave, deck });
+      return P(s, me).forge.some((u) => match(s, u, f) && def(s, u).stack && canStack(s, me, u, pool));
+    },
+    forgePool({ grave = false, deck = false } = {}) {
+      const Pl = P(s, me), isUnit = (u) => u !== uid && CARDS[s.cards[u].id].kind === 'unit';
+      return [...unitsOf(s, me), ...(grave && !ruleActive(s, 'graveSeal') ? Pl.grave.filter(isUnit) : []), ...(deck ? Pl.deck.filter(isUnit) : [])];
     },
     // Ascend Summon a unit (from the hand or the deck) onto a matching unit you control.
     *ascend(u) { return yield* ascendSummon(s, me, u, { cancel: false }); },

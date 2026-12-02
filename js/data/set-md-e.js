@@ -22,21 +22,22 @@ const isRaye = { fn: (s, u, card, d) => d.id === 'sa_raye' };
 const inDoodle = (s) => s.terrain != null && s.cards[s.terrain] && s.cards[s.terrain].id === 'dd_world';
 const DOODLE = (o = {}) => ({ ...dd(), summonCond: (s) => inDoodle(s), ...o });
 // Arcanum Scales: units that can be put in the back row; with two there, units between them come out together.
-const scales = (c) => c.backs(c.me).filter((u) => c.d(u).scale != null);
+const scales = (c) => c.backs(c.me).filter((u) => c.d(u).kind === 'unit' && c.d(u).scale != null);
 const between = (c) => {
   const sc = scales(c).map((u) => c.d(u).scale);
   if (sc.length < 2) return null;
   const lo = Math.min(...sc), hi = Math.max(...sc);
   return { kind: 'unit', mono: false, fn: (s, u, card, d) => d.tier > lo && d.tier < hi };
 };
+const NONE = { fn: () => false };
 const scaleFx = () => [
   handAct(function* (c) { yield* c.toBack(c.uid); }, { cond: (c) => backSlot(c) && scales(c).length < 2 }),
   backAct(function* (c) {
     c.lock(c.me, 'scaled');
-    yield* c.summonFrom('hand', between(c), { count: 2, min: 1 });
-  }, { cond: (c) => !c.locked(c.me, 'scaled') && !!between(c) && c.canSummonFrom('hand', between(c)) }),
+    yield* c.summonFrom(['hand', 'grave'], between(c) || NONE, { count: 2, min: 1 });
+  }, { cond: (c) => !c.locked(c.me, 'scaled') && !!between(c) && c.canSummonFrom(['hand', 'grave'], between(c)) }),
 ];
-const scaleText = (n) => `Scale ${n}.\nHand Act: Put this card face-up in your back row.\nBack Act (once per turn for all your Scales): If you have 2 Scales in your back row, summon up to 2 units from your hand whose Tiers are between them.`;
+const scaleText = (n) => `Scale ${n}.\nHand Act: Put this card face-up in your back row.\nBack Act (once per turn for all your Scales): If you have 2 Scales in your back row, summon up to 2 units from your hand and/or grave whose Tiers are between them (no offerings needed).`;
 
 const LIST = [
   U('tok_drone', 'Sky Ace Drone', 'volt', 'Machine', 1, 0, 1500, 'common', {
@@ -97,10 +98,8 @@ const LIST = [
     art: ['beast', pal('volt', { c: 0x3b4a1a, c2: 0x7cf0ff, horns: true, bulk: 2, size: 0.95 })],
   }),
   S('cw_link', 'Code Link', 'normal', 'common', {
-    ...cw(), text: 'Bond Summon 1 Codeweave Forge unit, using units from your hand and field as materials.',
-    fx: [cast(function* (c) { yield* c.bondUsing([...c.units(c.me), ...c.hand(c.me, { kind: 'unit' })], { arch: 'codeweave', mono: true }); }, {
-      cond: (c) => c.canBondUsing([...c.units(c.me), ...c.hand(c.me, { kind: 'unit' })], { arch: 'codeweave', mono: true }),
-    })],
+    ...cw(), text: 'Bond Summon 1 Codeweave Forge unit, using units from your field and/or grave as materials (grave materials are banished).',
+    fx: [cast(function* (c) { yield* c.bondFromForge({ grave: true, f: { arch: 'codeweave' } }); }, { cond: (c) => c.canBondFromForge(true, false, { arch: 'codeweave' }) })],
     art: ['icon', { i: 'plug', c: 0x7cf0ff, c2: 0x2f5fa8, a: 0xd8ff3a }],
   }),
   S('cw_world', 'Ignis World', 'terrain', 'rare', {
@@ -382,22 +381,22 @@ const LIST = [
 
   // ================================================================ MELODY (Aether musicians who Stack from the hand)
   U('ml_cue', 'Melody Cue', 'aether', 'Fairy', 2, 800, 1250, 'common', {
-    ...ml(), handStack: true, value: 0.3, text: 'It can be used as a Stack material from your hand.\nArrive: Add 1 Melody card from your deck to your hand. Once per turn by name.',
+    ...ml(), graveStack: true, value: 0.3, text: 'It can be used as a Stack material from your grave (it is banished).\nArrive: Add 1 Melody card from your deck to your hand. Once per turn by name.',
     fx: [arrive(function* (c) { yield* c.search({ arch: 'melody', notId: 'ml_cue' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'melody', notId: 'ml_cue' }).length > 0 })],
     art: ['spirit', pal('aether', { c: 0xff86dd, c2: 0x9ff7ff })],
   }),
   U('ml_mix', 'Melody Mix', 'aether', 'Fairy', 3, 1200, 2000, 'common', {
-    ...ml(), handStack: true, text: 'It can be used as a Stack material from your hand.\nArrive: Summon 1 Tier 2 or lower Melody unit from your grave.',
+    ...ml(), graveStack: true, text: 'It can be used as a Stack material from your grave (it is banished).\nArrive: Summon 1 Tier 2 or lower Melody unit from your grave.',
     fx: [arrive(function* (c) { yield* c.summonFrom('grave', { arch: 'melody', maxTier: 2, mono: false }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', { arch: 'melody', maxTier: 2, mono: false }) })],
     art: ['spirit', pal('aether', { c: 0x9ff7ff, c2: 0xff86dd, twin: true })],
   }),
   U('ml_harp', 'Elfnote Harp', 'aether', 'Fairy', 4, 1600, 2500, 'rare', {
-    ...ml(), handStack: true, text: 'It can be used as a Stack material from your hand.\nFall: If this card was used as a Stack material, draw 1 card.',
+    ...ml(), graveStack: true, text: 'It can be used as a Stack material from your grave (it is banished).\nFall: If this card was used as a Stack material, draw 1 card.',
     fx: [fall(function* (c) { yield* c.draw(1); }, { nameOnce: true, cond: (c) => c.extra.reason === 'stack' })],
     art: ['mage', pal('aether', { c: 0xffd6f4, c2: 0xffe066, hat: 'hood', size: 0.9 })],
   }),
   U('ml_drummer', 'Prank-Kid Drummer', 'aether', 'Fiend', 1, 400, 750, 'common', {
-    ...ml(), handStack: true, text: 'It can be used as a Stack material from your hand.\nFall: If this card was used as a Stack or Bond material, add 1 Melody card from your deck to your hand.',
+    ...ml(), graveStack: true, text: 'It can be used as a Stack material from your grave (it is banished).\nFall: If this card was used as a Stack or Bond material, add 1 Melody card from your deck to your hand.',
     fx: [fall(function* (c) { yield* c.search({ arch: 'melody', notId: 'ml_drummer' }); }, { nameOnce: true, cond: (c) => ['stack', 'bond'].includes(c.extra.reason) && c.deck(c.me, { arch: 'melody', notId: 'ml_drummer' }).length > 0 })],
     art: ['imp', pal('aether', { c: 0xff9838, c2: 0x3a1f5f, size: 0.55 })],
   }),
@@ -412,8 +411,8 @@ const LIST = [
     art: ['mage', pal('aether', { c: 0xffe066, c2: 0xff86dd, hat: 'hood', lantern: true, size: 0.8 })],
   }),
   U('ml_singer', 'Mannadium Singer', 'aether', 'Fairy', 5, 2000, 3500, 'rare', {
-    ...ml(), handStack: true, text: 'It can be used as a Stack material from your hand.\nArrive: Summon 1 Melody unit from your hand.',
-    fx: [arrive(function* (c) { yield* c.summonFrom('hand', { arch: 'melody', mono: false }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('hand', { arch: 'melody', mono: false }) })],
+    ...ml(), graveStack: true, text: 'It can be used as a Stack material from your grave (it is banished).\nArrive: Summon 1 Tier 4 or lower Melody unit from your grave.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('grave', { arch: 'melody', maxTier: 4, mono: false }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', { arch: 'melody', maxTier: 4, mono: false }) })],
     art: ['mage', pal('aether', { c: 0xff86dd, c2: 0xffffff, hat: 'crown', staff: true, size: 1.05 })],
   }),
   S('ml_track', 'Melody Track', 'normal', 'common', {

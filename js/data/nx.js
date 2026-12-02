@@ -1,0 +1,28 @@
+// The newest archetypes (set 'nx'), gathered from their set files by Element: the cards, the
+// archetype list, the starter and champion decks, and the Solo paths.
+import { NX_EMBER_SET, ARCHES_EMBER, DECKS_EMBER, SOLO_EMBER } from './set-nx-ember.js';
+import { NX_TIDE_SET, ARCHES_TIDE, DECKS_TIDE, SOLO_TIDE } from './set-nx-tide.js';
+import { NX_GROVE_SET, ARCHES_GROVE, DECKS_GROVE, SOLO_GROVE } from './set-nx-grove.js';
+import { NX_STONE_SET, ARCHES_STONE, DECKS_STONE, SOLO_STONE } from './set-nx-stone.js';
+import { NX_LUMEN_SET, ARCHES_LUMEN, DECKS_LUMEN, SOLO_LUMEN } from './set-nx-lumen.js';
+import { NX_UMBRA_SET, ARCHES_UMBRA, DECKS_UMBRA, SOLO_UMBRA } from './set-nx-umbra.js';
+import { NX_FROST_SET, ARCHES_FROST, DECKS_FROST, SOLO_FROST } from './set-nx-frost.js';
+import { NX_VOLT_SET, ARCHES_VOLT, DECKS_VOLT, SOLO_VOLT } from './set-nx-volt.js';
+import { NX_AETHER_SET, ARCHES_AETHER, DECKS_AETHER, SOLO_AETHER } from './set-nx-aether.js';
+
+const PARTS = [
+  { set: NX_EMBER_SET, arches: ARCHES_EMBER, decks: DECKS_EMBER, solo: SOLO_EMBER },
+  { set: NX_TIDE_SET, arches: ARCHES_TIDE, decks: DECKS_TIDE, solo: SOLO_TIDE },
+  { set: NX_GROVE_SET, arches: ARCHES_GROVE, decks: DECKS_GROVE, solo: SOLO_GROVE },
+  { set: NX_STONE_SET, arches: ARCHES_STONE, decks: DECKS_STONE, solo: SOLO_STONE },
+  { set: NX_LUMEN_SET, arches: ARCHES_LUMEN, decks: DECKS_LUMEN, solo: SOLO_LUMEN },
+  { set: NX_UMBRA_SET, arches: ARCHES_UMBRA, decks: DECKS_UMBRA, solo: SOLO_UMBRA },
+  { set: NX_FROST_SET, arches: ARCHES_FROST, decks: DECKS_FROST, solo: SOLO_FROST },
+  { set: NX_VOLT_SET, arches: ARCHES_VOLT, decks: DECKS_VOLT, solo: SOLO_VOLT },
+  { set: NX_AETHER_SET, arches: ARCHES_AETHER, decks: DECKS_AETHER, solo: SOLO_AETHER },
+];
+
+export const NX_SET = PARTS.flatMap((p) => p.set);
+export const NX_ARCHES = Object.assign({}, ...PARTS.map((p) => p.arches));
+export const NX_DECKS = Object.assign({}, ...PARTS.map((p) => p.decks));
+export const NX_SOLO = Object.assign({}, ...PARTS.map((p) => p.solo));

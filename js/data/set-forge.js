@@ -83,8 +83,8 @@ const LIST = [
     fx: [arrive(function* (c) { yield* c.summonFrom('grave', { kind: 'unit', maxTier: 4, mono: false }); }, { cond: (c) => c.canSummonFrom('grave', { kind: 'unit', maxTier: 4, mono: false }) })],
     art: ['mage', pal('umbra', { c: 0xe8e4dc, c2: 0x3d2466, bone: true, staff: true, size: 1.2 })],
   }),
-  M('fg_handforge', 'Handforge Warden', 'lumen', 'Golem', 4, 1600, 4000, 'rare', { min: 2, max: 2 }, {
-    stackHand: true, text: 'Stack: 2 units with Tiers totalling 4. Units in your hand can be used as materials.\nArrive: Draw 1 card.',
+  M('fg_handforge', 'Graveforge Warden', 'lumen', 'Golem', 4, 1600, 4000, 'rare', { min: 2, max: 2 }, {
+    stackGrave: true, text: 'Stack: 2 units with Tiers totalling 4. Units in your grave can be used as materials (they are banished).\nArrive: Draw 1 card.',
     fx: [arrive(function* (c) { yield* c.draw(1); })],
     art: ['golem', pal('lumen', { c: 0xe9e4d4, c2: 0xd9a03c, round: true, size: 1.0 })],
   }),

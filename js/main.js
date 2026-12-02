@@ -187,6 +187,20 @@ class App {
     const won = res.winner === 0;
     const s = this.save;
     const rewards = [];
+    // CPU vs CPU: nothing to record or pay; a tournament may still need the result.
+    if (cfg.spectate) {
+      if (cfg.onEnd && res.winner != null) cfg.onEnd(res);
+      this.persist();
+      if (res.winner != null) {
+        this.music('win');
+        const name = res.winner === 0 ? cfg.me.name : cfg.opp.name;
+        await this.showResult(true, [['Winner', name], ['Turns', String(res.s.turn)]], res, cfg, `${name} wins`);
+      }
+      this.duel.teardown();
+      this.board.clear();
+      this.go(back.name, back.params);
+      return;
+    }
     const medals = recordDuel(s, res.s, won, { mode: cfg.mode, level: cfg.opp.level, arch: deckArch(cfg.me.main), oppArch: deckArch(cfg.opp.main), surrendered: res.surrendered });
     if (cfg.mode === 'solo') {
       if (won) {
@@ -205,6 +219,9 @@ class App {
       const rr = rankResult(s, won);
       if (rr.promoted) rewards.push(['Promoted', `${RANKS[s.ranked.tier].name} · +${rr.reward} Crystals`]);
       else rewards.push(['Rank', `${RANKS[s.ranked.tier].name} · ${s.ranked.stars} star${s.ranked.stars === 1 ? '' : 's'}`]);
+    } else if (cfg.mode === 'tourney') {
+      // The bracket pays: a win advances and earns Crystals, the title earns more (see onEnd).
+      if (cfg.onEnd) for (const r of cfg.onEnd(res) || []) rewards.push(r);
     } else {
       const gain = won ? 30 : 10;
       s.crystals += gain;
@@ -223,11 +240,11 @@ class App {
     this.go(back.name, back.params);
   }
 
-  showResult(won, rewards, res, cfg) {
+  showResult(won, rewards, res, cfg, title = null) {
     return new Promise((resolve) => {
       const box = h('div.result', { class: won ? 'win' : 'lose' },
         h('div.box.panel',
-          h('h1', won ? 'Victory' : 'Defeat'),
+          h('h1', title || (won ? 'Victory' : 'Defeat')),
           h('div.muted', res.surrendered ? 'You surrendered.' : `${cfg.opp.name} · turn ${res.s.turn}`),
           h('div.rewards', rewards.map(([a, b]) => h('div.rw', a, h('b', b)))),
           h('button.btn.big.wide', { onclick: () => { box.remove(); resolve(); } }, 'Continue')));

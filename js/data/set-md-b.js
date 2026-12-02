@@ -105,7 +105,7 @@ const LIST = [
       const d = c.deck(c.me, { arch: 'thornwood', kind: 'trap' });
       const [u] = yield* c.choose(d, { kind: 'pick', ai: 'best', prompt: 'Set 1 Thornwood Trap from your deck' });
       if (u != null) yield* c.setCard(u);
-    }, { cond: (c) => c.deck(c.me, { arch: 'thornwood', kind: 'trap' }).length > 0 && c.backs(c.me).length < 5 })],
+    }, { cond: (c) => c.deck(c.me, { arch: 'thornwood', kind: 'trap' }).length > 0 && c.freeBack(c.me) > 0 })],
     art: ['drake', pal('grove', { c: 0x4f9a3e, c2: 0xff9ec8, wings: true, horns: true, size: 1.25 })],
   }),
   M('th_elder', 'Elder Thornwood', 'grove', 'Plant', 9, 3200, 7000, 'legendary', { min: 2, some: (d) => d.arch === 'thornwood' }, {
@@ -182,8 +182,8 @@ const LIST = [
     art: ['icon', { i: 'nest', c: 0x6e4a28, c2: 0x4f9a3e, a: 0xffe066 }],
   }),
   B('pw_ferrijit', 'Tri-Plume Ferrijit', 'grove', 'Beast', 4, 1800, 3500, 'rare', [WING, WING], '2 Beasts or Birds', {
-    ...pw(), text: 'Bond: 2 Beasts or Birds.\nArrive: Summon 1 Tier 3 or lower Beast or Bird from your hand.',
-    fx: [arrive(function* (c) { yield* c.summonFrom('hand', { ...WING, maxTier: 3, mono: false }); }, { cond: (c) => c.canSummonFrom('hand', { ...WING, maxTier: 3, mono: false }) })],
+    ...pw(), text: 'Bond: 2 Beasts or Birds.\nArrive: Summon 1 Tier 3 or lower Beast or Bird from your deck.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('deck', { ...WING, maxTier: 3, mono: false }); }, { cond: (c) => c.canSummonFrom('deck', { ...WING, maxTier: 3, mono: false }) })],
     art: ['beast', pal('grove', { c: 0x9a6a3c, c2: 0xd9a03c, ears: 'point', tail: 'bushy', wings: true, size: 0.95 })],
   }),
   B('pw_shuraig', 'Tri-Plume Shuraig', 'grove', 'Beast', 7, 2700, 5500, 'epic', [{ arch: 'plumewild' }, WING, WING], '1 Plumewild unit + 2 Beasts or Birds', {
@@ -242,10 +242,10 @@ const LIST = [
     art: ['beast', pal('grove', { c: 0x5a4030, c2: 0xd8ff3a, horns: true, size: 0.65 })],
   }),
   S('pr_call', 'Call of the Wild', 'normal', 'common', {
-    ...pr(), text: 'Add 1 unit with no effects from your deck to your hand, then you may summon 1 unit with no effects from your hand.',
+    ...pr(), text: 'Add 1 unit with no effects from your deck to your hand, then you may summon 1 Tier 6 or lower unit with no effects from your grave.',
     fx: [cast(function* (c) {
       yield* c.search(PLAIN);
-      if (c.canSummonFrom('hand', { ...PLAIN, maxTier: 6 }) && (yield* c.ask('Summon a unit with no effects from your hand?'))) yield* c.summonFrom('hand', { ...PLAIN, maxTier: 6 });
+      if (c.canSummonFrom('grave', { ...PLAIN, maxTier: 6 }) && (yield* c.ask('Summon a unit with no effects from your grave?'))) yield* c.summonFrom('grave', { ...PLAIN, maxTier: 6 });
     }, { cond: (c) => c.deck(c.me, PLAIN).length > 0 })],
     art: ['icon', { i: 'paw', c: 0x9a6a3c, c2: 0x4f9a3e, a: 0xffd23c }],
   }),
@@ -452,8 +452,8 @@ const LIST = [
 
   // ================================================================ MAGNETRON (Stone magnet warriors)
   U('mt_alpha', 'Magnetron Alpha', 'stone', 'Machine', 4, 1400, 3500, 'common', {
-    ...mt(), text: 'Arrive: Summon 1 Magnetron unit from your hand. Once per turn by name.',
-    fx: [arrive(function* (c) { yield* c.summonFrom('hand', { arch: 'magnetron', mono: false }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('hand', { arch: 'magnetron', mono: false }) })],
+    ...mt(), text: 'Arrive: Summon 1 Tier 4 or lower Magnetron unit from your deck. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('deck', { arch: 'magnetron', maxTier: 4, mono: false }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', { arch: 'magnetron', maxTier: 4, mono: false }) })],
     art: ['bot', pal('stone', { c: 0xd8432f, c2: 0x5f645e, type: 'mech', size: 0.9 })],
   }),
   U('mt_beta', 'Magnetron Beta', 'stone', 'Machine', 4, 1700, 2500, 'common', {
@@ -495,10 +495,8 @@ const LIST = [
     art: ['bot', pal('stone', { c: 0x2b2f3a, c2: 0xffe066, type: 'mech', charge: true, size: 1.15 })],
   }),
   S('mt_link', 'Magnet Link', 'normal', 'common', {
-    ...mt(), text: 'Bond Summon 1 Magnetron Forge unit, using units from your hand and field as materials.',
-    fx: [cast(function* (c) { yield* c.bondUsing([...c.units(c.me), ...c.hand(c.me, { kind: 'unit' })], { arch: 'magnetron', mono: true }); }, {
-      cond: (c) => c.canBondUsing([...c.units(c.me), ...c.hand(c.me, { kind: 'unit' })], { arch: 'magnetron', mono: true }),
-    })],
+    ...mt(), text: 'Bond Summon 1 Magnetron Forge unit, using units from your field and/or grave as materials (grave materials are banished).',
+    fx: [cast(function* (c) { yield* c.bondFromForge({ grave: true, f: { arch: 'magnetron' } }); }, { cond: (c) => c.canBondFromForge(true, false, { arch: 'magnetron' }) })],
     art: ['icon', { i: 'chain', c: 0xd8432f, c2: 0x2f7fd8, a: 0xffe066 }],
   }),
   S('mt_field', 'Polarity Field', 'terrain', 'rare', {

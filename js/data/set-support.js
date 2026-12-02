@@ -86,8 +86,8 @@ export const SUPPORT_SET = [
     art: ['icon', { i: 'cloud', c: 0xffffff, c2: 0x8fb8d8, a: 0xffe066, sun: true }],
   }),
   S('n_kinship', 'Kinship Rite', 'normal', 'rare', {
-    value: 0.3, text: 'Bond Summon 1 Bond unit from your Forge, using units from your hand and/or field as materials.',
-    fx: [cast(function* (c) { yield* c.bondFromForge({ hand: true }); }, { cond: (c) => c.canBondFromForge(true) })],
+    value: 0.3, text: 'Bond Summon 1 Bond unit from your Forge, using units from your field and/or grave as materials (grave materials are banished).',
+    fx: [cast(function* (c) { yield* c.bondFromForge({ grave: true }); }, { cond: (c) => c.canBondFromForge(true) })],
     art: ['icon', { i: 'rings', c: 0xf2c14e, c2: 0xb98a22, a: 0x8ff3ff }],
   }),
   S('n_crown', 'Champion\'s Crown', 'equip', 'epic', {

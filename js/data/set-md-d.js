@@ -81,9 +81,9 @@ const LIST = [
     art: ['spirit', pal('umbra', { c: 0xd9a03c, c2: 0x2e1f4a })],
   }),
   S('br_branding', 'Ashmark Branding', 'normal', 'rare', {
-    ...br(), text: 'Bond Summon 1 Ashmark Forge unit, using units from your hand, your field and your opponent\'s field as materials.',
-    fx: [cast(function* (c) { yield* c.bondUsing([...c.units(c.me), ...c.hand(c.me, { kind: 'unit' }), ...c.units(c.opp)], { arch: 'ashmark', mono: true }); }, {
-      cond: (c) => c.canBondUsing([...c.units(c.me), ...c.hand(c.me, { kind: 'unit' }), ...c.units(c.opp)], { arch: 'ashmark', mono: true }),
+    ...br(), text: 'Bond Summon 1 Ashmark Forge unit, using units from your field, your grave (banish them) and your opponent\'s field as materials.',
+    fx: [cast(function* (c) { yield* c.bondUsing([...c.forgePool({ grave: true }), ...c.units(c.opp)], { arch: 'ashmark', mono: true }); }, {
+      cond: (c) => c.canBondUsing([...c.forgePool({ grave: true }), ...c.units(c.opp)], { arch: 'ashmark', mono: true }),
     })],
     art: ['icon', { i: 'seal', c: 0xd9a03c, c2: 0x2e1f4a, a: 0xff4fd8 }],
   }),
@@ -162,11 +162,11 @@ const LIST = [
     art: ['knight', pal('umbra', { c: 0x2b2f3a, c2: 0xffffff, weapon: 'staff', helm: 'halo', cape: 0x9b8ac0, size: 1.15 })],
   }),
   S('pp_fusion', 'Puppet Fusion', 'normal', 'epic', {
-    ...pp(), text: 'Bond Summon 1 Puppet Forge unit, using units from your hand and field as materials. If your opponent controls a unit summoned from their Forge, you can use units from your deck too.',
+    ...pp(), text: 'Bond Summon 1 Puppet Forge unit, using units from your field and/or grave as materials (grave materials are banished). If your opponent controls a unit summoned from their Forge, you can use units from your deck too.',
     fx: [cast(function* (c) {
-      const deck = c.units(c.opp).some((u) => ['stack', 'bond', 'ascend'].includes(c.how(u))) ? c.deck(c.me, { kind: 'unit' }) : [];
-      yield* c.bondUsing([...c.units(c.me), ...c.hand(c.me, { kind: 'unit' }), ...deck], { arch: 'puppet', mono: true });
-    }, { cond: (c) => c.canBondUsing([...c.units(c.me), ...c.hand(c.me, { kind: 'unit' }), ...(c.units(c.opp).some((u) => ['stack', 'bond', 'ascend'].includes(c.how(u))) ? c.deck(c.me, { kind: 'unit' }) : [])], { arch: 'puppet', mono: true }) })],
+      const deck = c.units(c.opp).some((u) => ['stack', 'bond', 'ascend'].includes(c.how(u)));
+      yield* c.bondFromForge({ grave: true, deck, f: { arch: 'puppet' } });
+    }, { cond: (c) => c.canBondFromForge(true, c.units(c.opp).some((u) => ['stack', 'bond', 'ascend'].includes(c.how(u))), { arch: 'puppet' }) })],
     art: ['icon', { i: 'chain', c: 0x9b8ac0, c2: 0x2b2f3a, a: 0xffffff }],
   }),
   T('pp_strings', 'Puppet Strings', 'normal', 'rare', {
@@ -292,8 +292,8 @@ const LIST = [
 
   // ================================================================ RANKBREAKER (Umbra knights and raptors that climb)
   U('rk_raptor', 'Rankbreaker Vanishing Raptor', 'umbra', 'Bird', 4, 1700, 2500, 'common', {
-    ...rk(), text: 'Arrive: Summon 1 Tier 4 Rankbreaker unit from your hand. Once per turn by name.',
-    fx: [arrive(function* (c) { yield* c.summonFrom('hand', { arch: 'rankbreaker', minTier: 4, maxTier: 4, mono: false }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('hand', { arch: 'rankbreaker', minTier: 4, maxTier: 4, mono: false }) })],
+    ...rk(), text: 'Arrive: Summon 1 Tier 4 Rankbreaker unit from your grave. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('grave', { arch: 'rankbreaker', minTier: 4, maxTier: 4, mono: false }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', { arch: 'rankbreaker', minTier: 4, maxTier: 4, mono: false }) })],
     art: ['bird', pal('umbra', { c: 0x2b2f3a, c2: 0xd8432f, kind: 'hawk', size: 0.85 })],
   }),
   U('rk_phantom', 'Phantom Knight of Rank', 'umbra', 'Warrior', 3, 1300, 2000, 'common', {
@@ -360,8 +360,8 @@ const LIST = [
     art: ['bird', pal('umbra', { c: 0x15101f, c2: 0xd8432f, a: 0xffe066, kind: 'roc', crest: true, crown: true, size: 1.5 })],
   }),
   M('rk_duodrive', 'Ryzeal Duo Drive', 'umbra', 'Warrior', 8, 2700, 5000, 'rare', { min: 2, max: 2, each: (d) => d.tier === 4 }, {
-    ...rk(), text: 'Stack: 2 Tier 4 units.\nAct (once per turn): Summon 1 Tier 4 unit from your hand.',
-    fx: [act(function* (c) { yield* c.summonFrom('hand', { kind: 'unit', minTier: 4, maxTier: 4, mono: false }); }, { once: true, cond: (c) => c.canSummonFrom('hand', { kind: 'unit', minTier: 4, maxTier: 4, mono: false }) })],
+    ...rk(), text: 'Stack: 2 Tier 4 units.\nAct (once per turn): Summon 1 Tier 4 unit from your grave.',
+    fx: [act(function* (c) { yield* c.summonFrom('grave', { kind: 'unit', minTier: 4, maxTier: 4, mono: false }); }, { once: true, cond: (c) => c.canSummonFrom('grave', { kind: 'unit', minTier: 4, maxTier: 4, mono: false }) })],
     art: ['knight', pal('umbra', { c: 0x2e1f4a, c2: 0xff4fd8, weapon: 'sword', helm: 'crown', wings: true, size: 1.25 })],
   }),
 
@@ -418,11 +418,11 @@ const LIST = [
     art: ['icon', { i: 'spark', c: 0xd8ff3a, c2: 0x2f5fa8, a: 0xffffff }],
   }),
   S('sl_garden', 'Sprightling Garden', 'terrain', 'rare', {
-    ...sl(), theme: 'storm', text: 'Tier 2 units gain 400 ATK.\nOnce per turn (Act): Summon 1 Tier 2 unit from your hand.',
+    ...sl(), theme: 'storm', text: 'Tier 2 units gain 400 ATK.\nOnce per turn (Act): Summon 1 Tier 2 unit from your grave.',
     fx: [
       cast(function* () {}),
       aura((s, src, t) => (unitUp(t) && CARDS[t.id].tier === 2 ? { atk: 400 } : null)),
-      act(function* (c) { yield* c.summonFrom('hand', T2); }, { once: true, cond: (c) => c.canSummonFrom('hand', T2) }),
+      act(function* (c) { yield* c.summonFrom('grave', T2); }, { once: true, cond: (c) => c.canSummonFrom('grave', T2) }),
     ],
     art: ['icon', { i: 'flower', c: 0xd8ff3a, c2: 0x2f5fa8, a: 0xff86dd }],
   }),

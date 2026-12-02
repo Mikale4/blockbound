@@ -332,7 +332,7 @@ const LIST = [
   }),
   S('bg_standard', 'Raise the Standard', 'normal', 'common', {
     ...bg(), text: 'Put up to 2 Bannerguard units from your deck face-up in your back row.',
-    fx: [cast(function* (c) { yield* rally(c, 2); }, { cond: (c) => c.backs(c.me).length < 4 && c.deck(c.me, { arch: 'banner', kind: 'unit', mono: false }).length > 0 })],
+    fx: [cast(function* (c) { yield* rally(c, 2); }, { cond: (c) => c.freeBack(c.me) > 1 && c.deck(c.me, { arch: 'banner', kind: 'unit', mono: false }).length > 0 })],
     art: ['icon', { i: 'banner', c: 0x2f5fa8, c2: 0xffd95a, a: 0xffffff }],
   }),
   S('bg_citadel', 'Bannerguard Citadel', 'terrain', 'rare', {
@@ -462,7 +462,7 @@ const LIST = [
     art: ['knight', pal('frost', { c: 0xdff4ff, c2: 0x2f6f8f, c3: 0xf2d0b0, weapon: 'spear', helm: 'hood', size: 0.95 })],
   }),
   U('fz_tenyi', 'Tenyi Frostspirit', 'frost', 'Wyrm', 2, 0, 1000, 'rare', {
-    ...fz(), handStack: true, text: 'It can be used as a Stack material from your hand.\nHand Act: If you control no units, summon this card.',
+    ...fz(), graveStack: true, text: 'It can be used as a Stack material from your grave (it is banished).\nHand Act: If you control no units, summon this card.',
     fx: [{ kind: 'handAct', run: function* (c) { yield* c.summon(c.uid); }, nameOnce: true, cond: (c) => c.units(c.me).length === 0 && canSelf(c) }],
     art: ['serpent', pal('frost', { c: 0xffffff, c2: 0x9ff7ff, size: 0.55 })],
   }),

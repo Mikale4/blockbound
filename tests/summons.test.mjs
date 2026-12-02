@@ -311,7 +311,7 @@ test('Mage Quarter stops the opponent\'s Spells while only you have a Mage', () 
 });
 
 // ------------------------------------------------------------------ fuzz
-const NEW = COLLECTIBLE.filter((id) => /^(wb_|cs_|rl_|bl_|tr_)/.test(id) || [
+const NEW = COLLECTIBLE.filter((id) => (/^(wb_|cs_|rl_|bl_|tr_)/.test(id) && CARDS[id].set !== 'legacy') || [
   'n_salamander', 'n_tidecrab', 'n_sprite', 'n_grinimp', 'n_wayfinder', 'n_usurper', 'n_gong', 'n_puffseed', 'n_trooper', 'n_rabbit', 'n_colossus',
   'n_bulb', 'n_borrowed', 'n_breach', 'n_bargain', 'n_bonetoss', 'n_draft', 'n_exchange', 'n_surge', 'n_gate', 'n_wish', 'n_gravecall', 'n_reinforce', 'n_graveside',
 ].includes(id));

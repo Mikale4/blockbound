@@ -112,8 +112,8 @@ const LIST = [
     art: ['icon', { i: 'volcano', c: 0x8c2a1f, c2: 0x3a201c, a: 0xff7a2c }],
   }),
   B('wy_linkfire', 'Linkfire Wyrm', 'ember', 'Dragon', 6, 2500, 4500, 'rare', [DRAGON, DRAGON], '2 Dragons', {
-    ...wy(), text: 'Bond: 2 Dragons.\nArrive: Summon 1 Tier 4 or lower Dragon from your hand or grave.',
-    fx: [arrive(function* (c) { yield* c.summonFrom(['hand', 'grave'], { ...DRAGON, maxTier: 4, mono: false }); }, { cond: (c) => c.canSummonFrom(['hand', 'grave'], { ...DRAGON, maxTier: 4, mono: false }) })],
+    ...wy(), text: 'Bond: 2 Dragons.\nArrive: Summon 1 Tier 4 or lower Dragon from your deck or grave.',
+    fx: [arrive(function* (c) { yield* c.summonFrom(['deck', 'grave'], { ...DRAGON, maxTier: 4, mono: false }); }, { cond: (c) => c.canSummonFrom(['deck', 'grave'], { ...DRAGON, maxTier: 4, mono: false }) })],
     art: ['drake', pal('ember', { c: 0x2b2f3a, c2: 0xff7a2c, a: 0x7cf0ff, wings: true, armor: true, size: 1.15 })],
   }),
   B('wy_tenpai', 'Tenpai Battlewyrm', 'ember', 'Dragon', 8, 3000, 6000, 'epic', [DRAGON, { kind: 'unit', minTier: 5 }], '1 Dragon + 1 Tier 5 or higher unit', {
@@ -137,7 +137,7 @@ const LIST = [
         const [u] = yield* c.choose(opts, { kind: 'pick', ai: 'best', prompt: 'Put 1 Pyreborn unit in your back row' });
         if (u != null) yield* c.toBack(u);
         yield* c.shuffleDeck();
-      }, { nameOnce: true, cond: (c) => c.backs(c.me).length < 5 }),
+      }, { nameOnce: true, cond: (c) => c.freeBack(c.me) > 0 }),
       backAct(function* (c) { yield* c.summon(c.uid); }, { nameOnce: true, cond: canSelf }),
     ],
     art: ['lizard', pal('ember', { c: 0x5a4a4a, c2: 0xff7a2c, size: 0.55 })],
@@ -216,7 +216,7 @@ const LIST = [
         const h = c.hand(c.me, { arch: 'pyreborn', kind: 'unit', mono: false });
         const [u] = yield* c.choose(h, { kind: 'pick', ai: 'low', prompt: 'Put 1 Pyreborn unit in your back row' });
         if (u != null && (yield* c.toBack(u))) yield* c.draw(1);
-      }, { once: true, cond: (c) => c.hand(c.me, { arch: 'pyreborn', kind: 'unit', mono: false }).length > 0 && c.backs(c.me).length < 5 }),
+      }, { once: true, cond: (c) => c.hand(c.me, { arch: 'pyreborn', kind: 'unit', mono: false }).length > 0 && c.freeBack(c.me) > 0 }),
     ],
     art: ['icon', { i: 'temple', c: 0x8c2a1f, c2: 0x3a201c, a: 0xff7a2c }],
   }),
@@ -234,7 +234,7 @@ const LIST = [
       const g = c.grave(c.me, { arch: 'pyreborn', kind: 'unit', mono: false });
       const picks = yield* c.choose(g, { kind: 'pick', count: 2, min: 1, ai: 'best', prompt: 'Put up to 2 Pyreborn units in your back row' });
       for (const u of picks) yield* c.toBack(u);
-    }, { cond: (c) => c.grave(c.me, { arch: 'pyreborn', kind: 'unit', mono: false }).length > 0 && c.backs(c.me).length < 5 })],
+    }, { cond: (c) => c.grave(c.me, { arch: 'pyreborn', kind: 'unit', mono: false }).length > 0 && c.freeBack(c.me) > 0 })],
     art: ['lizard', pal('ember', { c: 0xff7a2c, c2: 0x8c2a1f, a: 0x7cf0ff, size: 1.1 })],
   }),
   B('py_serpent', 'Serpent of the Pyre', 'ember', 'Reptile', 7, 2800, 5500, 'epic', [{ arch: 'pyreborn' }, { kind: 'unit', fn: (s, u, card, d) => ['Fiend', 'Reptile'].includes(d.kin) }], '1 Pyreborn unit + 1 Fiend or Reptile', {
@@ -283,8 +283,8 @@ const LIST = [
     art: ['bot', pal('ember', { c: 0xd8432f, c2: 0xc9d3e0, type: 'crane', size: 1.05 })],
   }),
   U('rs_ladder', 'Rescue Ladder ACE', 'ember', 'Machine', 4, 1700, 3000, 'epic', {
-    ...rs(), text: 'Arrive: Summon 1 Rescue unit from your hand. Once per turn by name.',
-    fx: [arrive(function* (c) { yield* c.summonFrom('hand', { arch: 'rescue', mono: false }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('hand', { arch: 'rescue', mono: false }) })],
+    ...rs(), text: 'Arrive: Summon 1 Tier 4 or lower Rescue unit from your deck. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('deck', { arch: 'rescue', maxTier: 4, mono: false }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', { arch: 'rescue', maxTier: 4, mono: false }) })],
     art: ['bot', pal('ember', { c: 0xd8432f, c2: 0xffe066, type: 'crane', charge: true, size: 0.95 })],
   }),
   S('rs_hq', 'Rescue HQ', 'terrain', 'rare', {
@@ -563,8 +563,8 @@ function maidwyrms() {
       art: ['knight', pal('tide', { c: 0x1d2030, c2: 0xd9a03c, c3: 0xf2d0b0, hair: 0x5a4030, size: 0.65 })],
     }),
     S('mw_tea', 'Maidwyrm Tea Party', 'normal', 'common', {
-      ...mw(), text: 'Summon 1 Tier 4 or lower Maidwyrm from your hand or deck.',
-      fx: [cast(function* (c) { yield* c.summonFrom(['hand', 'deck'], { arch: 'maidwyrm', maxTier: 4, mono: false }); }, { cond: (c) => c.canSummonFrom(['hand', 'deck'], { arch: 'maidwyrm', maxTier: 4, mono: false }) })],
+      ...mw(), text: 'Summon 1 Tier 4 or lower Maidwyrm from your deck or grave.',
+      fx: [cast(function* (c) { yield* c.summonFrom(['deck', 'grave'], { arch: 'maidwyrm', maxTier: 4, mono: false }); }, { cond: (c) => c.canSummonFrom(['deck', 'grave'], { arch: 'maidwyrm', maxTier: 4, mono: false }) })],
       art: ['icon', { i: 'goblet', c: 0xffffff, c2: 0x9fe3ff, a: 0xff9fb8 }],
     }),
     S('mw_manor', 'Maidwyrm Manor', 'terrain', 'rare', {

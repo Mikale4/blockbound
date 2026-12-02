@@ -187,8 +187,8 @@ export const FROST_SET = [
     art: ['knight', { c: 0xeefaff, c2: 0x7fe9ff, c3: 0xf2e0d8, a: 0xffffff, weapon: 'staff', helm: 'crown', wings: true, crystal: true, size: 1.4 }],
   }),
   S('sh_crystallize', 'Crystallize', 'normal', 'rare', {
-    arch: 'shard', value: 0.4, text: 'Bond Summon 1 Bond unit from your Forge, using units from your hand and/or field as materials.',
-    fx: [cast(function* (c) { yield* c.bondFromForge({ hand: true }); }, { cond: (c) => c.canBondFromForge(true) })],
+    arch: 'shard', value: 0.4, text: 'Bond Summon 1 Bond unit from your Forge, using units from your field and/or grave as materials (grave materials are banished).',
+    fx: [cast(function* (c) { yield* c.bondFromForge({ grave: true }); }, { cond: (c) => c.canBondFromForge(true) })],
     art: ['icon', { i: 'crystal', c: 0xcff4ff, c2: 0x5fa8cf, a: 0xffffff }],
   }),
   S('sh_polish', 'Facet Polish', 'equip', 'common', {

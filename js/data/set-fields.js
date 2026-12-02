@@ -125,13 +125,13 @@ const LIST = [
     art: ['icon', { i: 'scroll', c: 0xf2e6c8, c2: 0x9a6a3c, a: 0xd8432f }],
   }),
   S('n_exchange', 'Fair Exchange', 'normal', 'rare', {
-    text: 'Discard 1 unit; Summon 1 Tier 1 unit from your hand or deck.',
+    text: 'Discard 1 unit; Summon 1 Tier 1 unit from your deck or grave.',
     fx: [cast(function* (c) {
       const [u] = yield* c.choose(c.hand(c.me, unit()), { prompt: 'Discard 1 unit', ai: 'low' });
       if (u == null) return;
       yield* c.discardCards(u);
-      yield* c.summonFrom(['hand', 'deck'], unit({ maxTier: 1, mono: false }));
-    }, { cond: (c) => c.hand(c.me, unit()).length > 0 && c.canSummonFrom(['hand', 'deck'], unit({ maxTier: 1, mono: false })) })],
+      yield* c.summonFrom(['deck', 'grave'], unit({ maxTier: 1, mono: false }));
+    }, { cond: (c) => c.hand(c.me, unit()).length > 0 && c.canSummonFrom(['deck', 'grave'], unit({ maxTier: 1, mono: false })) })],
     art: ['icon', { i: 'scale', c: 0xd9a03c, c2: 0x6e4a28, a: 0xffe066 }],
   }),
   S('n_surge', 'Revival Surge', 'normal', 'legendary', {

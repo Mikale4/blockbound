@@ -335,13 +335,21 @@ export function stackTiers(d) { return d.stackAs ? [d.tier, ...d.stackAs] : [d.t
 // Does some subset of `pool` (uids) meet the monolith's stack requirement? Returns the subsets.
 export function stackSets(s, monoDef, pool, limit = 64) {
   const req = monoDef.stack;
-  const out = [];
-  const n = pool.length;
-  for (let mask = 1; mask < 1 << n && out.length < limit; mask++) {
-    const set = [];
-    for (let i = 0; i < n; i++) if (mask & (1 << i)) set.push(pool[i]);
-    if (stackValid(s, monoDef, set)) out.push(set);
-  }
+  if (!req) return [];
+  // Only units that could be part of a set, smallest Tier first so the sum can stop the search early.
+  const cand = pool.filter((u) => { const d = CARDS[s.cards[u].id]; return d.kind === 'unit' && !d.mono && (!req.each || req.each(d)); });
+  const low = cand.map((u) => Math.min(...stackTiers(CARDS[s.cards[u].id])));
+  const min = req.min || 2, max = Math.min(req.max || 5, cand.length);
+  const out = [], set = [];
+  const walk = (start, sum) => {
+    if (set.length >= min && stackValid(s, monoDef, set)) out.push(set.slice());
+    if (set.length >= max) return;
+    for (let i = start; i < cand.length && out.length < limit; i++) {
+      if (sum + low[i] > monoDef.tier) continue;
+      set.push(cand[i]); walk(i + 1, sum + low[i]); set.pop();
+    }
+  };
+  walk(0, 0);
   return out;
 }
 

@@ -12,6 +12,7 @@ import {
   MAX_PROFILES, NAME_MAX, PASS_MIN,
 } from '../meta/profiles.js';
 import { withArt } from '../gfx/art.js';
+import { newTourney, setResult, simulate, entrantDeck, myMatch, pendingCPU, matchesOf, roundName, stillIn, ROUND_NAMES, TOURNEY_PAY } from '../meta/tourney.js';
 import { h, $, clear, press, toast, fmt } from './dom.js';
 import { cardEl, detailEl } from './card.js';
 import { cardFilter, typeKey } from './cardfilter.js';
@@ -227,6 +228,7 @@ export function homeScreen(app, params = {}) {
   const deck = activeDeck(s);
   const R = s.ranked;
   const doneMissions = readyCounts(s).total;
+  const freeTab = (k) => { const m = (app.uiMemory.duel ||= { tab: 'free', free: k }); m.tab = 'free'; m.free = k; app.go('duel'); };
   c.append(h('div.wrap',
     h('button.tile.hero', { onclick: () => app.go('duel') },
       h('div.art', img(s.avatar || 'e_wyvern')),
@@ -234,6 +236,9 @@ export function homeScreen(app, params = {}) {
       h('span.go', '▶')),
     h('div.row2',
       h('button.tile', { onclick: () => app.go('solo') }, h('div.tx', h('b', 'Solo'), h('span', `${Object.keys(SOLO).length} paths of story duels with card rewards.`))),
+      h('button.tile', { onclick: () => freeTab('pvc') }, h('div.tx', h('b', 'Free Duel'), h('span', 'Player vs CPU, CPU vs CPU and tournaments.')))),
+    h('div.row2',
+      h('button.tile', { onclick: () => freeTab('tourney') }, h('div.tx', h('b', 'Tournament'), h('span', s.tourney && !s.tourney.closed ? (s.tourney.champion != null ? 'Finished: see the champion.' : `${s.tourney.size}-player bracket in progress.`) : '8 or 16-player knockout brackets.'))),
       h('button.tile', { onclick: () => app.go('missions') }, h('div.tx', h('b', 'Missions'), h('span', 'Daily and weekly quests, tasks and medals.')), doneMissions ? h('span.badge', doneMissions) : null)),
     h('div.row2',
       h('button.tile', { onclick: () => app.go('shop') }, h('div.tx', h('b', 'Packs'), h('span', `${Math.floor(s.crystals / PACK_COST)} affordable now.`))),
@@ -326,25 +331,39 @@ function stageInfo(app, arch, i) {
 }
 
 // ================================================================== duel: ranked and free
-export function duelScreen(app) {
+export function duelScreen(app, params = {}) {
   app.board.showcase(null);
   const c = frame(app, { title: 'Duel', nav: 'duel' });
+  const mem = (app.uiMemory.duel ||= { tab: 'ranked', free: 'pvc' });
+  if (params.tab) mem.tab = params.tab;
+  const wrap = h('div.wrap');
+  const draw = () => {
+    clear(wrap).append(sectTabs([['ranked', 'Ranked'], ['free', 'Free Duel']], mem.tab, (k) => { mem.tab = k; draw(); }));
+    if (mem.tab === 'ranked') wrap.append(rankedPanel(app));
+    else {
+      wrap.append(
+        h('div.seg.wide.sub', [['pvc', 'Player vs CPU'], ['cvc', 'CPU vs CPU'], ['tourney', 'Tournament']].map(([k, l]) => h('button', { class: k === mem.free ? 'on' : '', onclick: () => { mem.free = k; draw(); } }, l))),
+        mem.free === 'pvc' ? freeDuelPanel(app) : mem.free === 'cvc' ? cpuDuelPanel(app) : tourneyPanel(app, draw));
+    }
+  };
+  draw();
+  c.append(wrap);
+}
+
+function rankedPanel(app) {
   const s = app.save;
   const R = s.ranked;
   const rank = RANKS[R.tier];
   const top = R.tier === RANKS.length - 1;
   const stars = h('div.stars', Array.from({ length: STARS_PER_RANK }, (_, i) => h('i', { class: i < R.stars ? 'on' : '' })));
   const deck = activeDeck(s);
-  c.append(h('div.wrap',
-    h('div.rankbox',
-      h('div.rankgem', { style: { background: rank.color } }, h('span', rank.name[0])),
-      h('div.rankname', rank.name),
-      top ? h('div.muted', `${R.stars} wins at Obsidian`) : stars,
-      h('div.muted', { style: { fontSize: '12px' } }, `Best: ${RANKS[R.best].name} · ${R.wins} wins · ${R.losses} losses`),
-      h('button.btn.big', { onclick: () => rankedDuel(app) }, 'Find a rival'),
-      h('div.muted', { style: { fontSize: '12px', textAlign: 'center' } }, `Deck: ${deck ? deck.name : 'none'}. Rivals are AI duelists; win streaks earn extra stars in the lower ranks.`)),
-    h('div.sect', 'Free duel'),
-    freeDuelPanel(app)));
+  return h('div.rankbox',
+    h('div.rankgem', { style: { background: rank.color } }, h('span', rank.name[0])),
+    h('div.rankname', rank.name),
+    top ? h('div.muted', `${R.stars} wins at Obsidian`) : stars,
+    h('div.muted', { style: { fontSize: '12px' } }, `Best: ${RANKS[R.best].name} · ${R.wins} wins · ${R.losses} losses`),
+    h('button.btn.big', { onclick: () => rankedDuel(app) }, 'Find a rival'),
+    h('div.muted', { style: { fontSize: '12px', textAlign: 'center' } }, `Deck: ${deck ? deck.name : 'none'}. Rivals are AI duelists; win streaks earn extra stars in the lower ranks.`));
 }
 
 function rankedDuel(app) {
@@ -357,32 +376,209 @@ function rankedDuel(app) {
   const pool = rank.pool === 'mix' ? (Math.random() < 0.5 ? STARTERS : MASTER) : rank.pool === 'master' ? MASTER : STARTERS;
   const deck = pool[arch];
   const name = RIVAL_NAMES[Math.floor(Math.random() * RIVAL_NAMES.length)];
-  const level = R.tier === RANKS.length - 1 || (R.tier >= 3 && Math.random() < 0.5) ? 'hard' : rank.level;
+  // Champion lists are always played by the Master AI.
+  const level = pool === MASTER ? 'master' : R.tier === RANKS.length - 1 || (R.tier >= 3 && Math.random() < 0.5) ? 'hard' : rank.level;
   const mascot = STARTERS[arch].mascot;
   app.startDuel({ me: { ...me, avatar: app.save.avatar }, opp: { name: `${name} (${rank.name})`, main: deck.main, forge: deck.forge, level, avatar: mascot }, mode: 'ranked' });
 }
 
+const LEVEL_OPTS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['master', 'Master']];
+const segOf = (opts, cur, set, redraw) => h('div.seg', opts.map(([k, l]) => h('button', { class: k === cur ? 'on' : '', onclick: () => { set(k); redraw(); } }, l)));
+
+// Pick a CPU deck: Element tabs, the archetypes of that Element, Starter or Champion list, AI level.
+// The choice is kept in `mem` ({ el, arch, list, level }). Champion lists default to the Master AI.
+function cpuPicker(mem, title = null) {
+  mem.el ||= ARCH_ELS[0];
+  if (!mem.arch || !ARCHES[mem.arch]) mem.arch = archesOf(mem.el)[0];
+  mem.list ||= 'starter';
+  mem.level ||= 'normal';
+  const box = h('div.picker');
+  const draw = () => {
+    const d = (mem.list === 'master' ? MASTER : STARTERS)[mem.arch];
+    clear(box).append(
+      title ? h('div.pk-h', h('b', title), h('span', `${d.name} · ${LEVEL_OPTS.find(([k]) => k === mem.level)[1]} AI`)) : null,
+      elTabs(mem.el, (el) => { mem.el = el; if (ARCHES[mem.arch].el !== el) mem.arch = archesOf(el)[0]; draw(); }),
+      h('div.filters.cf-chips', archesOf(mem.el).map((k) => h('button', { class: k === mem.arch ? 'on' : '', onclick: () => { mem.arch = k; draw(); } }, ARCHES[k].name))),
+      h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+        segOf([['starter', 'Starter list'], ['master', 'Champion list']], mem.list, (k) => { mem.list = k; if (k === 'master') mem.level = 'master'; }, draw),
+        segOf(LEVEL_OPTS, mem.level, (k) => { mem.level = k; }, draw)));
+  };
+  draw();
+  return {
+    el: box,
+    random() { const all = Object.keys(STARTERS); mem.arch = all[Math.floor(Math.random() * all.length)]; mem.el = ARCHES[mem.arch].el; draw(); },
+    deck() { const d = (mem.list === 'master' ? MASTER : STARTERS)[mem.arch]; return { name: d.name, main: d.main.slice(), forge: (d.forge || []).slice(), level: mem.level, avatar: STARTERS[mem.arch].mascot }; },
+  };
+}
+
 function freeDuelPanel(app) {
-  const mem = (app.uiMemory.free ||= { el: ARCH_ELS[0], arch: archesOf(ARCH_ELS[0])[0], strong: false, level: 'normal' });
-  let { arch, strong, level } = mem;
+  const s = app.save;
+  const mem = (app.uiMemory.free ||= {});
+  mem.opp ||= {};
+  if (!mem.deck || !s.decks.some((d) => d.id === mem.deck)) mem.deck = s.active;
+  const pick = cpuPicker(mem.opp);
+  const mine = h('select.cf-select', { 'aria-label': 'Your deck', onchange: (e) => { mem.deck = e.target.value; } },
+    s.decks.map((d) => h('option', { value: d.id, selected: d.id === mem.deck }, `${d.name}${deckProblems(s, d).length ? ' (not ready)' : ''}`)));
+  return h('div.path',
+    h('div.muted', { style: { fontSize: '12px' } }, 'Practice against any deck. Small rewards, no rank change.'),
+    h('div.pk-row', h('span.cf-lbl', 'Your deck'), mine),
+    h('div.pk-h', h('b', 'Opponent')),
+    pick.el,
+    h('div.row2',
+      h('button.btn.ghost', { onclick: () => pick.random() }, 'Random opponent'),
+      h('button.btn', { onclick: () => {
+        const deck = s.decks.find((d) => d.id === mem.deck) || activeDeck(s);
+        const probs = deckProblems(s, deck);
+        if (probs.length) { toast(`${deck.name} is not ready: ${probs[0]}`, 3200); return; }
+        const d = pick.deck();
+        app.startDuel({ me: { name: s.name, main: deck.main.slice(), forge: deck.forge.slice(), avatar: s.avatar }, opp: { name: `${d.name} AI`, main: d.main, forge: d.forge, level: d.level, avatar: d.avatar }, mode: 'free' });
+      } }, 'Duel')));
+}
+
+// CPU vs CPU: pick two decks and watch the AI play both.
+function cpuDuelPanel(app) {
+  const mem = (app.uiMemory.cvc ||= { a: {}, b: { el: ARCH_ELS[1] } });
+  const A = cpuPicker(mem.a, 'Bottom CPU'), B = cpuPicker(mem.b, 'Top CPU');
+  return h('div.path',
+    h('div.muted', { style: { fontSize: '12px' } }, 'Choose two decks and watch the AI duel itself. No rewards; open the menu to stop watching.'),
+    A.el, B.el,
+    h('div.row2',
+      h('button.btn.ghost', { onclick: () => { A.random(); B.random(); } }, 'Random matchup'),
+      h('button.btn', { onclick: () => {
+        const a = A.deck(), b = B.deck();
+        app.startDuel({ spectate: true, mode: 'cpu', first: Math.random() < 0.5 ? 0 : 1, me: { ...a, name: `${a.name} (${a.level})` }, opp: { ...b, name: `${b.name} (${b.level})` } });
+      } }, 'Watch')));
+}
+
+// ------------------------------------------------------------------ tournaments
+function tourneyPanel(app, redraw) {
+  const s = app.save;
+  const t = s.tourney;
+  if (!t || t.closed) return tourneySetup(app, redraw);
+  const box = h('div.path.tourney');
+  let busy = false;
+  const status = h('div.muted', { style: { fontSize: '12px' } });
+  const me = t.entrants.findIndex((e) => e.me);
+  const label = (i) => { const e = t.entrants[i]; return e.me ? `${e.name} (you)` : `${e.name} · ${e.deckName}`; };
+  const finish = () => {
+    // The title: paid once, when the player wins the final.
+    const rows = [];
+    if (t.champion != null && !t.paid) {
+      t.paid = true;
+      if (t.champion === me) {
+        const p = TOURNEY_PAY[t.size];
+        s.crystals += p.crystals || 0; s.tickets = (s.tickets || 0) + (p.tickets || 0);
+        rows.push(['Champion', payText(p)]);
+      }
+      if (t.playing) for (const m of record(s, 'tourney', { size: t.size, won: t.champion === me })) rows.push([`Medal: ${m.name}`, payText(MEDAL_PAY[m.metal])]);
+    }
+    return rows;
+  };
+  const play = (m) => {
+    const myDeck = app.myDeck();
+    if (!myDeck) return;
+    const oi = m.a === me ? m.b : m.a, o = t.entrants[oi], d = entrantDeck(o);
+    app.startDuel({
+      me: { ...myDeck, avatar: s.avatar }, opp: { name: `${o.name} (${o.deckName})`, main: d.main, forge: d.forge, level: o.level, avatar: o.avatar }, mode: 'tourney',
+      onEnd: (res) => {
+        const iWon = res.winner === 0;
+        setResult(t, m, (m.a === me) === iWon ? 0 : 1);
+        const rows = [];
+        if (iWon) { s.crystals += TOURNEY_PAY.match.crystals; rows.push([`${roundName(t, t.rounds.indexOf(t.rounds.find((r) => r.includes(m))))} won`, payText(TOURNEY_PAY.match)]); } else rows.push(['Knocked out', 'The bracket plays on without you']);
+        return [...rows, ...finish()];
+      },
+    });
+  };
+  const watch = (m) => {
+    const A = t.entrants[m.a], B = t.entrants[m.b];
+    app.startDuel({ spectate: true, mode: 'cpu', first: Math.random() < 0.5 ? 0 : 1,
+      me: { ...entrantDeck(A), name: `${A.name} (${A.deckName})`, level: A.level, avatar: A.avatar },
+      opp: { ...entrantDeck(B), name: `${B.name} (${B.deckName})`, level: B.level, avatar: B.avatar },
+      onEnd: (res) => { setResult(t, m, res.winner); finish(); } });
+  };
+  // Simulate the CPU matches one by one, with a pause between so the screen keeps up.
+  const simAll = () => {
+    if (busy) return;
+    const todo = pendingCPU(t);
+    if (!todo.length) return;
+    busy = true;
+    let i = 0;
+    const step = () => {
+      const m = todo[i];
+      status.textContent = `Simulating match ${i + 1} of ${todo.length}…`;
+      setTimeout(() => {
+        setResult(t, m, simulate(t, m));
+        i++;
+        if (i < todo.length && t.champion == null) step();
+        else {
+          busy = false;
+          const rows = finish();
+          app.persist();
+          redraw();
+          if (rows.length) toast(rows.map((r) => `${r[0]}: ${r[1]}`).join(' · '), 4000);
+        }
+      }, 30);
+    };
+    step();
+  };
+  const mine = myMatch(t);
+  const cpu = pendingCPU(t);
+  const champ = t.champion != null ? t.entrants[t.champion] : null;
+  status.textContent = champ ? (champ.me ? 'You won the tournament!' : `${champ.name} won with ${champ.deckName}.`)
+    : t.playing && !stillIn(t) ? 'You are out. Simulate or watch the rest to see who wins.'
+      : `${roundName(t)}: ${matchesOf(t).filter((m) => m.w == null).length} match${matchesOf(t).filter((m) => m.w == null).length === 1 ? '' : 'es'} left.`;
+  box.append(...[
+    h('div.pk-h', h('b', `${t.size}-player tournament`), h('span', t.playing ? 'You are in the bracket' : 'CPU bracket')),
+    status,
+    champ ? h('div.champ', h('b', '🏆 ' + (champ.me ? `${champ.name} (you)` : champ.name)), h('span', champ.me ? 'Champion' : `Champion · ${champ.deckName}`)) : null,
+    h('div.row2',
+      mine ? h('button.btn', { onclick: () => play(mine) }, `Play your match vs ${t.entrants[mine.a === me ? mine.b : mine.a].name}`) : null,
+      cpu.length ? h('button.btn.ghost', { onclick: simAll }, `Simulate ${cpu.length} CPU match${cpu.length === 1 ? '' : 'es'}`) : null),
+    bracketEl(t, label, (m) => watch(m)),
+    h('div.row2',
+      h('button.btn.ghost.small', { onclick: () => {
+        if (champ) { t.closed = true; app.persist(); redraw(); return; }
+        const close = app.modal('Leave this tournament?', h('p', 'The bracket will be thrown away.'), [
+          h('button.btn.ghost', { onclick: () => close() }, 'Keep it'),
+          h('button.btn.red', { onclick: () => { close(); t.closed = true; app.persist(); redraw(); } }, 'Leave')]);
+      } }, champ ? 'New tournament' : 'Leave tournament'))].filter(Boolean));
+  return box;
+}
+
+// The bracket: one column per round. Unplayed CPU matches can be watched.
+function bracketEl(t, label, watch) {
+  const cols = [];
+  const rounds = ROUND_NAMES[t.size];
+  for (let r = 0; r < rounds.length; r++) {
+    const ms = t.rounds[r] || Array.from({ length: t.size / 2 ** (r + 1) }, () => null);
+    cols.push(h('div.br-col', h('div.br-h', rounds[r]), ms.map((m) => {
+      if (!m) return h('div.br-m.tbd', h('span', '—'), h('span', '—'));
+      const side = (i, k) => h('span', { class: `${m.w == null ? '' : m.w === k ? 'win' : 'lose'}${t.entrants[i].me ? ' me' : ''}` }, label(i));
+      const cpuOnly = !t.entrants[m.a].me && !t.entrants[m.b].me;
+      return h('div.br-m', side(m.a, 0), side(m.b, 1),
+        m.w == null && cpuOnly && r === t.round ? h('button.btn.ghost.small', { onclick: () => watch(m) }, 'Watch') : null);
+    })));
+  }
+  return h('div.bracket', cols);
+}
+
+function tourneySetup(app, redraw) {
+  const s = app.save;
+  const mem = (app.uiMemory.tsetup ||= { size: 8, playing: true, list: 'master', level: 'mix' });
   const box = h('div.path');
   const draw = () => {
-    clear(box);
-    Object.assign(mem, { arch, strong, level });
-    const seg = (opts, cur, set) => h('div.seg', opts.map(([k, l]) => h('button', { class: k === cur ? 'on' : '', onclick: () => { set(k); draw(); } }, l)));
-    box.append(
-      h('div.muted', { style: { fontSize: '12px' } }, 'Practice against any deck. Small rewards, no rank change.'),
-      elTabs(mem.el, (el) => { mem.el = el; if (ARCHES[arch].el !== el) arch = archesOf(el)[0]; draw(); }),
-      h('div.filters.cf-chips', archesOf(mem.el).map((k) => h('button', { class: k === arch ? 'on' : '', onclick: () => { arch = k; draw(); } }, ARCHES[k].name))),
-      h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-        seg([['starter', 'Starter list'], ['master', 'Champion list']], strong ? 'master' : 'starter', (k) => { strong = k === 'master'; }),
-        seg([['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], level, (k) => { level = k; })),
-      h('button.btn.wide', { onclick: () => {
-        const me = app.myDeck();
-        if (!me) return;
-        const d = (strong ? MASTER : STARTERS)[arch];
-        app.startDuel({ me: { ...me, avatar: app.save.avatar }, opp: { name: `${d.name} AI`, main: d.main, forge: d.forge, level, avatar: STARTERS[arch].mascot }, mode: 'free' });
-      } }, `Duel ${(strong ? MASTER : STARTERS)[arch].name}`));
+    clear(box).append(
+      h('div.muted', { style: { fontSize: '12px' } }, `A knockout bracket against CPU duelists. Win a match for ${payText(TOURNEY_PAY.match)}; win it all for ${payText(TOURNEY_PAY[8])} (8 players) or ${payText(TOURNEY_PAY[16])} (16 players). Or leave yourself out and watch a CPU bracket.`),
+      h('div.pk-row', h('span.cf-lbl', 'Players'), segOf([[8, '8 players'], [16, '16 players']], mem.size, (k) => { mem.size = k; }, draw)),
+      h('div.pk-row', h('span.cf-lbl', 'You'), segOf([[true, 'I am playing'], [false, 'CPU only']], mem.playing, (k) => { mem.playing = k; }, draw)),
+      h('div.pk-row', h('span.cf-lbl', 'CPU decks'), segOf([['master', 'Champion'], ['starter', 'Starter'], ['mix', 'Mixed']], mem.list, (k) => { mem.list = k; }, draw)),
+      h('div.pk-row', h('span.cf-lbl', 'CPU level'), segOf([...LEVEL_OPTS, ['mix', 'Mixed']], mem.level, (k) => { mem.level = k; }, draw)),
+      h('button.btn.big.wide', { onclick: () => {
+        if (mem.playing && !app.myDeck()) return;
+        s.tourney = newTourney({ ...mem, me: { name: s.name, avatar: s.avatar } });
+        app.persist();
+        redraw();
+      } }, 'Start tournament'));
   };
   draw();
   return box;
@@ -437,7 +633,17 @@ export function editorScreen(app, { id }) {
   const menuBtn = h('button.btn.small.ghost', { 'aria-label': 'More deck options', onclick: () => openMenu() }, '•••');
   const stats = h('div.dk-stats');
   const list = h('div.decklist');
-  const toggle = h('button.dk-toggle', { onclick: () => { deckExpanded = !deckExpanded; drawDeck(); } });
+  // Preview: an EDOPro-style view of the whole deck (every copy as its own card, Main Deck and Forge
+  // apart) with a panel that shows the card under the pointer. The strip is the compact view.
+  const toggle = h('button.dk-toggle', { onclick: () => { deckExpanded = !deckExpanded; layout(); drawDeck(); } });
+  const info = h('div.edo-info');
+  let infoId = null;
+  const showInfo = (cid) => {
+    if (!deckExpanded || cid === infoId) return;
+    infoId = cid;
+    clear(info).append(detailEl(cid));
+  };
+  const hoverInfo = (el, cid) => el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') showInfo(cid); });
   const pool = h('div.grid', { style: { '--gcw': '72px' } });
   const counts = () => { const m = {}; for (const x of [...deck.main, ...deck.forge]) m[x] = (m[x] || 0) + 1; return m; };
   const mem = (app.uiMemory.editor ||= {});
@@ -449,12 +655,32 @@ export function editorScreen(app, { id }) {
     defaults: { own: true },
     memory: mem,
   });
+  const byType = (a, b) => typeKey(a) - typeKey(b) || CARDS[a].name.localeCompare(CARDS[b].name);
+  const drawPreview = (focus) => {
+    const tile = (cid, i, arr) => {
+      const el = cardEl(cid, { size: 's' });
+      press(el, { tap: () => { removeOne(cid); }, hold: () => app.cardDetail(cid) });
+      hoverInfo(el, cid);
+      if (cid === focus && arr[i + 1] !== cid) el.classList.add('pulse');
+      return el;
+    };
+    const main = deck.main.slice().sort(byType), forge = deck.forge.slice().sort(byType);
+    const n = (k) => deck.main.filter((x) => CARDS[x].kind === k).length;
+    list.append(
+      h('div.edo-h', h('b', 'Main Deck'), h('span.n', String(main.length)), h('span', `${n('unit')} units · ${n('spell')} spells · ${n('trap')} traps`)),
+      h('div.edo-grid', main.length ? main.map(tile) : h('p.muted.dk-empty', 'Tap cards in the list to add them.')),
+      h('div.edo-h', h('b', 'Forge'), h('span.n', `${forge.length}/${FORGE_MAX}`), h('span', 'Monoliths and Bond units')),
+      h('div.edo-grid.forge', forge.length ? forge.map(tile) : h('p.muted.dk-empty', 'No Forge cards yet.')));
+    if (focus) requestAnimationFrame(() => { const el = list.querySelector('.pulse'); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    if (infoId == null || !CARDS[infoId]) { const first = main[0] || forge[0]; if (first) showInfo(first); else clear(info).append(h('p.muted', 'Point at a card to read it here.')); }
+  };
   const drawDeck = (focus = null) => {
     clear(list);
-    list.className = `decklist ${deckExpanded ? 'open' : 'strip'}`;
+    list.className = `decklist ${deckExpanded ? 'edo-deck' : 'strip'}`;
     const m = counts();
     const order = Object.keys(m).sort((a, b) => typeKey(a) - typeKey(b));
-    for (const cid of order) {
+    if (deckExpanded) drawPreview(focus);
+    else for (const cid of order) {
       const el = cardEl(cid, { size: 's', count: `×${m[cid]}` });
       press(el, { tap: () => { removeOne(cid); }, hold: () => app.cardDetail(cid) });
       list.append(el);
@@ -463,9 +689,8 @@ export function editorScreen(app, { id }) {
         requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }));
       }
     }
-    if (!order.length) list.append(h('p.muted.dk-empty', 'Your deck is empty. Tap cards below to add them.'));
-    toggle.textContent = deckExpanded ? 'Show less ▴' : `Show all ${order.length ? '▾' : ''}`;
-    toggle.hidden = order.length < 6 && !deckExpanded;
+    if (!order.length && !deckExpanded) list.append(h('p.muted.dk-empty', 'Your deck is empty. Tap cards below to add them.'));
+    toggle.textContent = deckExpanded ? 'Close preview ▴' : 'Preview ▾';
     const probs = deckProblems(s, deck);
     const nU = deck.main.filter((x) => CARDS[x].kind === 'unit').length;
     const nS = deck.main.filter((x) => CARDS[x].kind === 'spell').length;
@@ -482,32 +707,56 @@ export function editorScreen(app, { id }) {
   const removeOne = (cid) => {
     const listArr = CARDS[cid].mono ? deck.forge : deck.main;
     const i = listArr.lastIndexOf(cid);
-    if (i >= 0) { listArr.splice(i, 1); sfx('set'); app.persist(); drawDeck(); drawPool(); }
+    if (i >= 0) { listArr.splice(i, 1); sfx('set'); app.persist(); drawDeck(); afterChange(cid); }
   };
+  // The card list keeps one element per card and only repaints what changed: rebuilding hundreds of
+  // cards on every tap made big collections lag.
+  const poolEls = new Map();
+  let shown = [];
+  const paint = (cid, m = counts()) => {
+    const el = poolEls.get(cid);
+    if (!el) return;
+    const have = owned(s, cid), used = m[cid] || 0;
+    const max = Math.min(have, cardLimit(cid));
+    el.classList.toggle('dim', have === 0 || used >= max);
+    el.classList.toggle('indeck', used > 0);
+    const cnt = el.querySelector('.c-count');
+    cnt.textContent = have ? `${used}/${max}` : ''; // copies in this deck / copies you can put in it
+    cnt.hidden = !have;
+  };
+  const tileFor = (cid) => {
+    let el = poolEls.get(cid);
+    if (el) return el;
+    el = cardEl(cid, { size: 's', count: '' });
+    press(el, {
+      tap: () => {
+        const have = owned(s, cid), used = counts()[cid] || 0;
+        if (have === 0) { app.cardDetail(cid); return; }
+        if (!canAdd(s, deck, cid)) { toast(used >= cardLimit(cid) ? `Limit ${cardLimit(cid)} per deck.` : used >= have ? 'No more copies owned.' : 'That part of the deck is full.'); return; }
+        (CARDS[cid].mono ? deck.forge : deck.main).push(cid);
+        sfx('draw'); app.persist(); showInfo(cid); drawDeck(cid); afterChange(cid);
+      },
+      hold: () => app.cardDetail(cid),
+    });
+    hoverInfo(el, cid);
+    poolEls.set(cid, el);
+    return el;
+  };
+  // After one card goes in or out, repaint just that card unless the "in deck" filter may now hide or show it.
+  const afterChange = (cid) => { if (cf.state.deck !== 'all' || cf.state.sort === 'owned') drawPool(); else paint(cid); };
   const drawPool = () => {
     const y = poolWrap.scrollTop;
-    clear(pool);
     const m = counts();
     const ids = cf.apply(COLLECTIBLE);
     cf.setCount(ids.length);
-    for (const cid of ids) {
-      const have = owned(s, cid), used = m[cid] || 0;
-      const max = Math.min(have, cardLimit(cid));
-      // Badge: copies in this deck / copies you can put in it.
-      const el = cardEl(cid, { size: 's', dim: have === 0 || used >= max, count: have ? `${used}/${max}` : null });
-      if (used) el.classList.add('indeck');
-      press(el, {
-        tap: () => {
-          if (have === 0) { app.cardDetail(cid); return; }
-          if (!canAdd(s, deck, cid)) { toast(used >= cardLimit(cid) ? `Limit ${cardLimit(cid)} per deck.` : used >= have ? 'No more copies owned.' : 'That part of the deck is full.'); return; }
-          (CARDS[cid].mono ? deck.forge : deck.main).push(cid);
-          sfx('draw'); app.persist(); drawDeck(cid); drawPool();
-        },
-        hold: () => app.cardDetail(cid),
-      });
-      pool.append(el);
+    if (ids.length !== shown.length || ids.some((x, i) => x !== shown[i])) {
+      const frag = document.createDocumentFragment();
+      for (const cid of ids) frag.append(tileFor(cid));
+      clear(pool).append(frag);
+      if (!ids.length) pool.append(h('p.muted', cf.state.own ? 'No owned cards match. Try "Owned only" off to see every card.' : 'No cards match.'));
+      shown = ids;
     }
-    if (!ids.length) pool.append(h('p.muted', cf.state.own ? 'No owned cards match. Try "Owned only" off to see every card.' : 'No cards match.'));
+    for (const cid of ids) paint(cid, m);
     poolWrap.scrollTop = y;
   };
   const openMenu = () => {
@@ -525,12 +774,22 @@ export function editorScreen(app, { id }) {
       h('p.muted', { style: { margin: '4px 0 0', fontSize: '12px' } }, 'Tap a card below to add a copy; tap a card in your deck to take one out. Long-press any card to read it. The numbers on cards below show copies in this deck / copies you can use.')));
   };
   const poolWrap = h('div.pool', pool);
-  c.append(h('div.split',
-    h('div.dk-row', name, useBtn, menuBtn),
-    stats,
-    h('div.mine', h('div.dk-head', h('span.sect', 'Your deck'), toggle), list),
-    cf.el,
-    poolWrap));
+  const head = h('div.dk-row', name, useBtn, menuBtn);
+  const mine = h('div.mine', h('div.dk-head', h('span.sect', 'Your deck'), toggle), list);
+  const side = h('div.edo-side');
+  const body = h('div.edo-body');
+  const split = h('div.split');
+  // The same elements, arranged as the strip view or the preview (info | deck | card list).
+  function layout() {
+    const y = poolWrap.scrollTop;
+    split.classList.toggle('edo', deckExpanded);
+    clear(split);
+    if (deckExpanded) { side.append(cf.el, poolWrap); clear(body).append(info, mine, side); split.append(head, stats, body); }
+    else split.append(head, stats, mine, cf.el, poolWrap);
+    poolWrap.scrollTop = y;
+  }
+  c.append(split);
+  layout();
   drawUse(); drawDeck(); drawPool();
   // Keep the place in the card list across redraws and visits; crafting redraws only the lists.
   if (mem.y) requestAnimationFrame(() => { poolWrap.scrollTop = mem.y; });
@@ -698,17 +957,35 @@ export function cardsScreen(app) {
   const mem = (app.uiMemory.cards ||= {});
   const cf = cardFilter({ onChange: () => draw(), owned: (id) => owned(s, id), isNew: (id) => s.seen[id] === false, memory: mem });
   const poolEl = h('div.pool', grid);
+  // One element per card, kept across redraws; a redraw only reorders them and repaints counts.
+  const tiles = new Map();
+  let shown = [];
+  const tileFor = (id) => {
+    let el = tiles.get(id);
+    if (el) return el;
+    el = cardEl(id, { size: 's', count: '', badge: 'NEW' });
+    press(el, { tap: () => { s.seen[id] = true; paint(id); app.cardDetail(id, true); }, hold: () => app.cardDetail(id, true) });
+    tiles.set(id, el);
+    return el;
+  };
+  const paint = (id) => {
+    const el = tiles.get(id), n = owned(s, id);
+    el.classList.toggle('dim', n === 0);
+    const cnt = el.querySelector('.c-count');
+    cnt.textContent = n ? `×${n}` : ''; cnt.hidden = !n;
+    el.querySelector('.c-badge').hidden = s.seen[id] !== false;
+  };
   const draw = () => {
     const y = poolEl.scrollTop;
-    clear(grid);
     const ids = cf.apply(COLLECTIBLE);
     cf.setCount(ids.length, COLLECTIBLE.length);
-    for (const id of ids) {
-      const n = owned(s, id);
-      const el = cardEl(id, { size: 's', dim: n === 0, count: n ? `×${n}` : null, badge: s.seen[id] === false ? 'NEW' : null });
-      press(el, { tap: () => { s.seen[id] = true; app.cardDetail(id, true); }, hold: () => app.cardDetail(id, true) });
-      grid.append(el);
+    if (ids.length !== shown.length || ids.some((x, i) => x !== shown[i])) {
+      const frag = document.createDocumentFragment();
+      for (const id of ids) frag.append(tileFor(id));
+      clear(grid).append(frag);
+      shown = ids;
     }
+    for (const id of ids) paint(id);
     const have = COLLECTIBLE.filter((id) => owned(s, id) > 0).length;
     count.textContent = `${have} of ${COLLECTIBLE.length} cards found · ${fmt(s.fragments)} Fragments. Tap a card to craft or dismantle it.`;
     poolEl.scrollTop = y;
@@ -943,12 +1220,12 @@ export function rulesBody() {
     h('p', 'Bond units also wait in your Forge. Each lists exact materials, like "1 Rime unit + 1 Beast". In your Main Phase, send units you control that match every listed material to the grave to summon it. Some Spells let you use cards from your hand as materials too.'),
     h('h3', 'Ascend Summons'),
     h('p', 'Some units say "Ascend: from a face-up ... unit". Summon one from your hand in place of a matching unit you control, which goes to the grave. It needs no offerings.'),
-    h('p', 'A few Forge units Ascend straight from your Forge onto a matching unit you control, with no Stack or Bond needed. Some units can also be used as Stack Summon material while they are still in your hand.'),
+    h('p', 'A few Forge units Ascend straight from your Forge onto a matching unit you control, with no Stack or Bond needed. Some units can also be used as Stack Summon material from your grave (they are banished).'),
     h('h3', 'Rite Summons'),
     h('p', 'Rite units cannot be Normal Summoned. A Rite Spell or effect summons one by offering units from your hand or field (some let you use your grave) whose Tiers add up to the Rite unit\'s Tier or more.'),
     h('h3', 'The back row'),
     h('p', 'Some units can be put face-up in your back row, where they act like Lasting cards. A "Back Act" is used from there in your Main Phase, and a "Back Quick" answers your opponent from there like a Trap. Either can bring the unit back out onto the field.'),
-    h('p', 'Units with a Scale go in your back row too. With 2 Scales there, once per turn you can summon up to 2 units from your hand whose Tiers are between the two Scale numbers.'),
+    h('p', 'Units with a Scale go in your back row too. With 2 Scales there, once per turn you can summon up to 2 units from your hand and/or grave whose Tiers are between the two Scale numbers, with no offerings.'),
     h('h3', 'Forge Ambush'),
     h('p', 'Some Forge units summon themselves from your Forge when your opponent does the named thing, even on their turn. They still need their Stack or Bond materials.'),
     h('h3', 'Sealed pieces'),
@@ -968,12 +1245,25 @@ export function rulesBody() {
       h('li', h('b', 'Negated: '), 'some summons come with their effects negated; they do nothing while the unit stays on the field.')),
     h('h3', 'Terrains'),
     h('p', 'One Terrain is in play at a time, shared by both duelists; its name is shown above the phase strip. Tap it to read it or use its effects. Many Terrains change the rules for both players: who can summon, who takes damage, what happens to the grave. Some let either player use them on their own turn. The Terrain card sits in the Terrain zone at the left end of the board.'),
+    h('p', 'The Terrain counts as one of its controller\'s Spells: anything that destroys, returns or banishes a Spell or Trap can hit it.'),
     h('h3', 'The board'),
     h('p', 'Each side has its units in front and its back row (Spells, Traps and back-row units) behind. On your side, the Terrain zone and your Forge are at the left end, and your deck, grave and banished pile are at the right end. The opponent\'s side is the mirror image. Tap a pile to look through it (a deck shows only its count).'),
     h('h3', 'Keywords'),
     h('ul', h('li', h('b', 'Guard: '), 'must be attacked first.'), h('li', h('b', 'Pierce: '), 'deals double damage to units\' HP in battle.'), h('li', h('b', 'Twin: '), 'attacks twice.'), h('li', h('b', 'Swift: '), 'can attack directly.'), h('li', h('b', 'Ward: '), 'your opponent\'s effects cannot target it.'), h('li', h('b', 'Sturdy: '), 'once per turn, battle cannot destroy it: it holds on with 1 HP.'), h('li', h('b', 'Drain: '), 'battle damage it deals is also gained as LP.'), h('li', h('b', 'Veil: '), 'cannot be attacked while its controller has a unit without Veil.'), h('li', h('b', 'Arrive / Fall: '), 'happens when the unit is summoned / sent from the field to the grave.')),
     h('h3', 'Freeze, Charge and Banish'),
     h('ul', h('li', h('b', 'Freeze: '), 'a Frozen unit (❄ on its label) cannot attack until the end of its controller\'s next turn.'), h('li', h('b', 'Charge: '), 'counters on a card (⚡ on its label). Effects add them and spend them; they are lost when the card leaves the field.'), h('li', h('b', 'Banish: '), 'the card leaves play for the banished pile, not the grave, so Fall effects do not happen. Banished cards are listed under the grave.')),
+    h('h3', 'Materials from the grave'),
+    h('p', 'Normal Summons are unlimited, so effects never need your hand for materials. Instead, some Stack and Bond effects let you use units from your grave (they are banished) or even your deck (they go to the grave), and a few units can be Stack materials from the grave on their own.'),
+    h('h3', 'Battle Phase Acts'),
+    h('p', 'A few Acts say "Battle Phase only". Use them from the unit\'s menu during your Battle Phase, for example to call another attacker mid-battle.'),
+    h('h3', 'Free Duel and tournaments'),
+    h('ul',
+      h('li', h('b', 'Player vs CPU: '), 'pick any of your decks and any CPU deck, Starter or Champion list, and the AI level.'),
+      h('li', h('b', 'CPU vs CPU: '), 'pick two decks and watch the AI duel itself. Open the menu to stop watching.'),
+      h('li', h('b', 'Tournament: '), 'an 8 or 16-player knockout bracket. Play your own matches, simulate or watch the CPU ones, or leave yourself out for a full CPU bracket. Winning matches and the title pays Crystals and Pack Tickets.'),
+      h('li', h('b', 'Master AI: '), 'Champion lists are tuned decks with a full Forge, and the CPU plays them at Master level: it looks further ahead than Hard.')),
+    h('h3', 'Deck editor'),
+    h('p', 'Tap Preview above your deck to see it laid out in full: every copy in the Main Deck and Forge grids, with the card under your pointer shown in detail on wide screens. Tap a card there to take it out.'),
     h('h3', 'Missions and medals'),
     h('p', 'Open Missions from the menu. Daily and Weekly missions reset on their own; Tasks are steps that grow harder each time you finish one; Medals are paid as soon as you earn them (some are secret until then). Rewards are Crystals, Fragments and Pack Tickets. A Pack Ticket opens one pack of your choice in the Shop for free.'),
     h('h3', 'Who goes first'),

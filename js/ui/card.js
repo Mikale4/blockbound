@@ -1,6 +1,6 @@
 // The card as a DOM element: used in the hand, the deck builder, the collection and packs.
 import { CARDS } from '../engine/core.js';
-import { withArt } from '../gfx/art.js';
+import { withArt, artReady } from '../gfx/art.js';
 import { ELEMENTS, RARITY } from '../data/cards.js';
 import { h } from './dom.js';
 
@@ -32,10 +32,10 @@ const TERMS = [
   [/\bRite\b/, 'Rite Summon', 'Rite units cannot be Normal Summoned. A Rite Spell or effect summons one by offering units (from your hand or field, sometimes your grave) whose Tiers add up to its Tier or more.'],
   [/(^|\n)Back Act|\bBack Quick\b|\bback row\b/, 'Back row', 'Some units can be put face-up in your back row, where they act like Lasting cards. A Back Act is used there in your Main Phase; a Back Quick answers your opponent from there, like a Trap. Either can bring the unit back out.'],
   [/\bForge Ambush\b/, 'Forge Ambush', 'A Forge unit that summons itself from your Forge (Stack or Bond) when your opponent does the named thing, even on their turn.'],
-  [/\bScale \d/, 'Scale', 'Put a unit with a Scale in your back row. With 2 Scales there, once per turn you can summon up to 2 units from your hand whose Tiers are between their numbers.'],
+  [/\bScale \d/, 'Scale', 'Put a unit with a Scale in your back row. With 2 Scales there, once per turn you can summon up to 2 units from your hand and/or grave whose Tiers are between their numbers, with no offerings.'],
   [/\bSealed piece/, 'Sealed pieces', 'Five Sealed pieces exist (the Head, both Arms and both Legs). Holding all five in your hand wins the duel.'],
   [/straight from your Forge/, 'Ascend from the Forge', 'This Forge unit Ascends from your Forge onto a matching unit you control (no Stack or Bond needed).'],
-  [/\bStack material from your hand\b/, 'Stack from hand', 'This unit can be used as a Stack Summon material while it is in your hand.'],
+  [/\bStack material from your grave\b/, 'Stack from the grave', 'This unit can be used as a Stack Summon material while it is in your grave. It is banished when used.'],
   [/\bby name\b/, 'Once per turn by name', 'Counts every copy of the card you have: only one of them can use that effect each turn.'],
   [/\bOnce per duel\b/i, 'Once per duel', 'Only one use of that effect in the whole duel, for all copies of the card.'],
   [/\beffects are negated\b/, 'Negated', 'While it stays on the field, the unit\'s effects do nothing (Fall effects still happen once it leaves).'],
@@ -43,6 +43,23 @@ const TERMS = [
 ];
 
 export const KEYWORDS = KW;
+
+// Art for a small card is drawn (a 3D render) only once the card comes near the screen, so a list of
+// hundreds of cards does not queue hundreds of renders.
+let lazyObs = null;
+function lazyArt(img, id) {
+  if (typeof IntersectionObserver === 'undefined') { withArt(id, (url) => { img.src = url; }); return; }
+  lazyObs ||= new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      lazyObs.unobserve(e.target);
+      const im = e.target.firstChild;
+      withArt(e.target.dataset.art, (url) => { im.src = url; }, true);
+    }
+  }, { rootMargin: '240px' });
+  img.parentNode.dataset.art = id; // watch the art box: it has a size even before the image does
+  lazyObs.observe(img.parentNode);
+}
 
 export function typeLine(d) {
   if (d.kind === 'unit') return `${d.bond ? 'Bond · ' : d.mono ? 'Monolith · ' : d.ascend ? 'Ascend · ' : ''}${d.kin} · ${ELEMENTS[d.el].name}`;
@@ -61,7 +78,10 @@ export function cardEl(id, { size = 's', atk = null, hp = null, maxHp = null, co
   if (foil ?? d.rarity === 'legendary') el.classList.add('foil');
   const img = h('img', { alt: '', draggable: 'false' });
   const art = h('div.c-art', img);
-  withArt(id, (url) => { img.src = url; }, size !== 's');
+  const ready = artReady(id);
+  if (ready) img.src = ready;
+  else if (size === 's') lazyArt(img, id); // small cards come in long lists: draw art only once on screen
+  else withArt(id, (url) => { img.src = url; }, true);
   el.append(
     h('div.c-head', h('span.c-name', d.name), d.el ? h('i.c-gem') : null),
     d.kind === 'unit' ? h('div.c-tier', Array.from({ length: d.tier }, () => h('i'))) : h('div.c-tier.none'),

@@ -2,6 +2,7 @@
 import { CARDS } from '../engine/core.js';
 import { COLLECTIBLE, ARCHES, ELEMENTS } from './cards.js';
 import { MD_SOLO } from './md.js';
+import { NX_SOLO } from './nx.js';
 
 export const PACK_COST = 100;
 export const KIT_COST = 600;
@@ -24,6 +25,15 @@ export const PACKS = [
   { id: 'shadowstorm', name: 'Shadow & Storm', blurb: 'Mostly Ashmark, Shadow Puppet, Labyrinth, Rankbreaker, Sprightling and Thunderwyrm cards.', arches: ['ashmark', 'puppet', 'labyrinth', 'rankbreaker', 'sprightling', 'thunderwyrm'], cover: 'br_mirrorjade', color: ['#5a3d8f', '#4a5a14'] },
   { id: 'signalstars', name: 'Signals & Stars', blurb: 'Mostly Codeweave, Sky Ace, Arcanum, Doodle, Melody and Riftbound cards.', arches: ['codeweave', 'skyace', 'arcanum', 'doodle', 'melody', 'riftbound'], cover: 'rf_ariseheart', color: ['#2f5fa8', '#5a1f6a'] },
   { id: 'interrupt', name: 'Interrupt Arsenal', blurb: 'Mostly hand traps: units with Flash and Ambush effects that answer your opponent from the hand.', pick: (d) => d.fx.some((e) => e.kind === 'flash' || e.kind === 'ambush'), cover: 'ht_starfall', color: ['#9b4dff', '#15101f'] },
+  { id: 'spells', name: 'Spellbound Tome', blurb: 'Mostly Spells: Normal, Quick, Equip, Lasting and Terrain Spells from every archetype.', pick: (d) => d.kind === 'spell', focus: 0.85, cover: 'n_surge', color: ['#1fa39b', '#0d2b33'] },
+  { id: 'traps', name: 'Trapsmith\'s Cache', blurb: 'Mostly Traps: answers set in the back row, from every archetype.', pick: (d) => d.kind === 'trap', focus: 0.85, cover: 'n_nullcube', color: ['#c2405c', '#2b0f1c'] },
+  { id: 'echoes', name: 'Echoes of the Grave', blurb: 'Mostly grave cards: Echo effects, cards that work when sent to the grave, and cards that play from it.', pick: (d) => d.fx.some((e) => ['echo', 'buried', 'beyond'].includes(e.kind)) || /from your grave|in your grave|to the grave from|your deck to the grave|send the top/i.test(d.text || ''), focus: 0.8, cover: 'rl_seraphel', color: ['#5b4a8a', '#140f24'] },
+  { id: 'nx_embertide', name: 'Blades & Moons', blurb: 'Mostly the newest Ember and Tide archetypes: Emberknight, Hellfuel, Calamity Kings, Six Blades, Jadewyrm, Tilewyrm, Night Parade, Genesis Wave, Virtual Realm, Mischief Kids, Serpent Rite and Moonrise.', arches: ['emberknight', 'hellfuel', 'calamity', 'sixblade', 'jadewyrm', 'tilewyrm', 'nightparade', 'genesis', 'vrealm', 'mischief', 'serprite', 'moonrise'], cover: 'ck_dracorex', color: ['#d8432f', '#1a1f38'] },
+  { id: 'nx_grovestone', name: 'Runes & Relics', blurb: 'Mostly the newest Grove and Stone archetypes: Rune Scribes, Yumtails, Wyrmtail, K-9 Corps, Dawnsworn, Hired Fur, Overlords, Fossil Lab, Alloy, Codex Engines, Quickmetal and Elder Draco.', arches: ['runescribe', 'yumtail', 'wyrmtail', 'canine', 'dawnsworn', 'furhire', 'overlord', 'fossil', 'alloy', 'codex', 'quickmetal', 'eldraco'], cover: 'gx_omega', color: ['#4f9a3e', '#3b2a1a'] },
+  { id: 'nx_lumbra', name: 'Saints & Shadows', blurb: 'Mostly the newest Lumen and Umbra archetypes: Dogma Saints, Star Engines, Manna, Prophet Tomes, Starlet Idols, Ryzeal, Lovelorn, Gloomworld, Dirge, Doom Lords, Bone Servants and Lunarcats.', arches: ['dogma', 'starengine', 'manna', 'tome', 'starlet', 'ryzeal', 'lovelorn', 'gloom', 'dirge', 'doomlord', 'bone', 'lunarcat'], cover: 'se_meteonis', color: ['#ffe066', '#2e1f4a'] },
+  { id: 'nx_frostvolt', name: 'Circuits & Crystals', blurb: 'Mostly the newest Frost and Volt archetypes: Prism Tuners, Zodiac Beasts, Glitchgeists, Carnival Crew, Looking-Glass, Blitz Clique, Overdrive, Starshard, Agents, Numeral Gates and Street Punks.', arches: ['prism', 'zodiac', 'glitch', 'carnival', 'glass', 'blitz', 'overdrive', 'starshard', 'agent', 'numeral', 'punk'], cover: 'sd_stardragon', color: ['#9fe3ff', '#1a1f30'] },
+  { id: 'nx_aether', name: 'Crafts & Storms', blurb: 'Mostly the newest Aether archetypes: Enneacraft, Art Patrons, Radiant Typhoon, Vanquish Soul and Soundword.', arches: ['ennea', 'patron', 'typhoon', 'vsoul', 'soundword'], cover: 'sw_hope', color: ['#6a3f9a', '#140f24'] },
+  { id: 'legacy', name: 'Legacy Reforged', blurb: 'Mostly new support for the original archetypes, from Cinder to Blink, and for the decks that came after them.', pick: (d) => d.set === 'legacy' || (d.set === 'md' && /^(wy_dustscale|wy_emberling|wy_ascendant|wy_pact|wy_retribution|lm_tidebell|lm_kallia|lm_sorrowqueen|lm_tearfall|lm_heartbreak|pw_wren|pw_owlet|pw_skyemperor|pw_greatmigration|pw_featherstorm|dv_shardseeker|dv_rockmancer|dv_crystalwyrm|dv_deepdig|dv_seismic|br_wanderer|br_cinderclaw|br_dragonemperor|br_brandofexile|br_ashretribution|ml_backbeat|ml_remixdj|ml_anthem|ml_encorecall|ml_feedbackloop|rf_shardling|rf_forgeseer|rf_zenith|rf_rupture|rf_voidlock|fa_minnow|fa_ghotieel|fa_abyssking|fa_paletrilobite|fa_opabinia|fa_dinomischus|fa_ghotiking|sf_tombwarden|sf_apophis|sf_keeper|sf_suntemple|sf_tombcurse)$/.test(d.id)), focus: 0.85, cover: 'e_infernax', color: ['#9a6a3c', '#1c2030'] },
   { id: 'vault', name: 'Monolith Vault', blurb: 'Mostly Forge cards: Monoliths and Bond units, including the generic Monoliths any deck can stack.', mono: true, arches: null, cover: 'n_omnicube', color: ['#6f7c99', '#15171f'] },
 ];
 
@@ -34,7 +44,7 @@ const SPOT_COVER = {
   mothkin: 'mk_atlas', vesper: 'vs_vesperine', gear: 'gw_artificer',
   warband: 'wb_warchief', corsair: 'cs_captain', relic: 'rl_seraphel', blink: 'bl_prime',
 };
-for (const [arch, p] of Object.entries(MD_SOLO)) SPOT_COVER[arch] = p.mascot;
+for (const [arch, p] of Object.entries({ ...MD_SOLO, ...NX_SOLO })) SPOT_COVER[arch] = p.mascot;
 export const SPOTLIGHT = Object.keys(ARCHES).map((arch) => ({
   id: `spot-${arch}`, name: `${ARCHES[arch].name} Spotlight`, spotlight: arch, arches: [arch], focus: 0.85,
   blurb: `Mostly ${ARCHES[arch].name} cards. ${ARCHES[arch].blurb}`,
@@ -256,7 +266,7 @@ export const SOLO = {
 };
 
 // The archetypes from md.js add their own paths.
-for (const [arch, p] of Object.entries(MD_SOLO)) SOLO[arch] = { name: p.name, mascot: p.mascot, stages: p.stages.map((st) => ({ arch, ...st })) };
+for (const [arch, p] of Object.entries({ ...MD_SOLO, ...NX_SOLO })) SOLO[arch] = { name: p.name, mascot: p.mascot, stages: p.stages.map((st) => ({ arch, ...st })) };
 
 // ------------------------------------------------------------------ ranked
 export const RANKS = [
@@ -272,3 +282,6 @@ export const RIVAL_NAMES = [
   'Kestrel', 'Mabry', 'Quill', 'Tansy', 'Orrin', 'Juno', 'Pike', 'Sable', 'Wick', 'Indra', 'Bramble', 'Cass', 'Dov', 'Fenna',
   'Grell', 'Hollis', 'Iver', 'Jessa', 'Korr', 'Lumi', 'Merrow', 'Nell', 'Osric', 'Perrin', 'Rook', 'Sorrel', 'Tamsin', 'Ulla', 'Vash', 'Yara',
 ];
+
+// Champion decks are always played by the Master AI.
+for (const path of Object.values(SOLO)) for (const st of path.stages) if (st.deck === 'master') st.level = 'master';

@@ -38,8 +38,11 @@ export class DuelScreen {
     // Auto plays at Normal, which does not look at the opponent's face-down cards.
     // ?auto in the address starts every duel with it on. Set before the coin toss, so
     // switching Auto on during the toss carries into the duel.
-    this.autoAI = makeAI('auto');
-    this.auto = /[?&]auto\b/.test(location.search);
+    // CPU vs CPU (cfg.spectate): the AI plays both sides at their own levels and nobody can take over.
+    this.spectate = !!cfg.spectate;
+    this.autoAI = makeAI(this.spectate ? cfg.me.level || 'normal' : 'auto');
+    this.auto = this.spectate || /[?&]auto\b/.test(location.search);
+    this.ui.autoBtn.hidden = this.spectate;
     this.paintAuto();
     const first = cfg.first ?? (await this.coinToss());
     const s = createDuel({
@@ -64,7 +67,7 @@ export class DuelScreen {
       onEvent: (ev, st) => this.play(ev, st),
       stop: () => this.aborted,
     });
-    if (this.aborted && s.winner == null) s.winner = 1;
+    if (this.aborted && s.winner == null && !this.spectate) s.winner = 1;
     cancelAnimationFrame(this.loop);
     this.loop = null;
     this.clearInput();
@@ -467,7 +470,7 @@ export class DuelScreen {
     this.board.sync(s);
     this.refresh(s);
     const slow = req.decide === 'main' || req.decide === 'battle';
-    this.ui.thinking.textContent = req.player === 0 ? 'Auto is playing' : 'Opponent is thinking';
+    this.ui.thinking.textContent = this.spectate ? `${this.s.players[req.player].name} is thinking` : req.player === 0 ? 'Auto is playing' : 'Opponent is thinking';
     if (slow) this.ui.thinking.hidden = false;
     await sleep(slow ? 280 / this.speed : 60);
     const t0 = performance.now();
@@ -515,7 +518,7 @@ export class DuelScreen {
 
   // -------------------------------------------------------------- auto mode
   setAuto(on) {
-    if (this.auto === on || !this.ui) return;
+    if (this.auto === on || !this.ui || this.spectate) return;
     this.auto = on;
     sfx('click');
     this.paintAuto();
@@ -989,11 +992,12 @@ export class DuelScreen {
       h('p', 'Long-press any card to read it. Tap the Grave and Forge counters to look through them.'),
     ), [
       h('button.btn.ghost', { onclick: () => { close(); this.app.showRules(); } }, 'Rules'),
-      h('button.btn.red', { onclick: () => { close(); this.surrender(); } }, 'Surrender'),
+      h('button.btn.red', { onclick: () => { close(); this.surrender(); } }, this.spectate ? 'Stop watching' : 'Surrender'),
     ]);
   }
 
   surrender() {
+    if (this.spectate) { this.aborted = true; if (this.resolve) this.resolve(null); return; }
     const close = this.app.modal('Surrender?', h('p', 'You will lose this duel.'), [
       h('button.btn.ghost', { onclick: () => close() }, 'Keep playing'),
       h('button.btn.red', { onclick: () => { close(); this.aborted = true; if (this.resolve) this.resolve(null); } }, 'Surrender'),

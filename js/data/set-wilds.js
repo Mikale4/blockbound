@@ -289,13 +289,13 @@ export const WILDS_SET = [
     art: ['tower', { c: 0xd9a03c, c2: 0x6e4a28, a: 0x7cf0ff, orrery: true, size: 1.3 }],
   }),
   U('gw_artificer', 'The Grand Artificer', 'stone', 'Warrior', 8, 2800, 7000, 'legendary', {
-    arch: 'gear', limit: 1, kw: ['ward'], text: 'Ward.\nArrive: Bond Summon 1 Bond unit from your Forge, using units from your hand and/or field as materials.',
-    fx: [arrive(function* (c) { yield* c.bondFromForge({ hand: true }); }, { cond: (c) => c.canBondFromForge(true) })],
+    arch: 'gear', limit: 1, kw: ['ward'], text: 'Ward.\nArrive: Bond Summon 1 Bond unit from your Forge, using units from your field and/or grave as materials (grave materials are banished).',
+    fx: [arrive(function* (c) { yield* c.bondFromForge({ grave: true }); }, { cond: (c) => c.canBondFromForge(true) })],
     art: ['knight', { c: 0xd9a03c, c2: 0x6e4a28, c3: 0xf2c9a0, a: 0x7cf0ff, weapon: 'hammer', helm: 'crown', cape: 0x2f5fa8, crystal: true, size: 1.4 }],
   }),
   S('gw_assembly', 'Assembly Line', 'normal', 'rare', {
-    arch: 'gear', value: 0.4, text: 'Bond Summon 1 Bond unit from your Forge, using units from your hand and/or field as materials.',
-    fx: [cast(function* (c) { yield* c.bondFromForge({ hand: true }); }, { cond: (c) => c.canBondFromForge(true) })],
+    arch: 'gear', value: 0.4, text: 'Bond Summon 1 Bond unit from your Forge, using units from your field and/or deck as materials.',
+    fx: [cast(function* (c) { yield* c.bondFromForge({ grave: false, deck: true }); }, { cond: (c) => c.canBondFromForge(false, true) })],
     art: ['icon', { i: 'gear', c: 0xd9a03c, c2: 0x6e4a28, a: 0x7cf0ff }],
   }),
   S('gw_oil', 'Oil and Grease', 'equip', 'common', {
@@ -320,7 +320,7 @@ export const WILDS_SET = [
   }),
   T('gw_overhaul', 'Emergency Overhaul', 'normal', 'rare', {
     arch: 'gear', text: 'When your opponent summons a unit: Bond Summon 1 Bond unit from your Forge, using units you control as materials.',
-    fx: [cast(function* (c) { yield* c.bondFromForge({ hand: false }); }, { when: 'summon', cond: (c) => c.canBondFromForge(false) })],
+    fx: [cast(function* (c) { yield* c.bondFromForge({ grave: false }); }, { when: 'summon', cond: (c) => c.canBondFromForge(false) })],
     art: ['icon', { i: 'wrench', c: 0x9aa3b5, c2: 0x5a6272, a: 0xffe066 }],
   }),
   B('gw_cogknight', 'Cog Knight', 'stone', 'Machine', 4, 1900, 3750, 'rare', [{ fn: (s, u, card, d) => d.id === 'tok_cog' }, { kin: 'Machine' }], '1 Cog token + 1 Machine', {

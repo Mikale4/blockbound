@@ -158,6 +158,9 @@ const BASE_MEDALS = [
   M('duels', 'm_flawless', 'Untouchable', 'gold', 'Win a duel without losing any LP.', feat('flawless')),
   M('duels', 'm_comeback', 'Last Stand', 'silver', 'Win a duel with 1000 LP or less.', feat('comeback')),
   M('duels', 'm_blitz', 'Blitz', 'silver', 'Win a duel by turn 6.', feat('blitz')),
+  M('duels', 'm_tourney', 'Contender', 'bronze', 'Finish a tournament you entered.', life('tourneys', 1)),
+  M('duels', 'm_champion', 'Champion', 'silver', 'Win a tournament.', life('tourneyWins', 1)),
+  M('duels', 'm_grandchamp', 'Grand Champion', 'gold', 'Win a 16-player tournament.', feat('grandChamp')),
   M('duels', 'm_marathon', 'Marathon', 'bronze', 'Win a duel that lasts 30 turns or more.', feat('marathon')),
   M('duels', 'm_time', 'Out of Time', 'bronze', 'Win a duel at the turn limit.', feat('time')),
   M('duels', 'm_deckout', 'Empty Library', 'silver', 'Win because your opponent could not draw.', feat('deckout')),
@@ -268,7 +271,7 @@ function duelEvent(q, data) {
     attacks: st.attacks, freezes: st.freezes, banishes: st.banishes, zoneSummons: zone, burn: st.burn,
   };
   if (data.mode) { add[`${data.mode}Duels`] = 1; if (won) add[`${data.mode}Wins`] = 1; }
-  if (won && data.level === 'hard') add.hardWins = 1;
+  if (won && (data.level === 'hard' || data.level === 'master')) add.hardWins = 1;
   if (won && data.arch) add[`archWin:${data.arch}`] = 1;
   const feats = [];
   if (won) {
@@ -302,6 +305,7 @@ const EVENTS = {
   deck: (q) => apply(q, { decksMade: 1 }),
   rules: (q) => apply(q, { rules: 1 }),
   login: (q, d) => apply(q, { logins: 1 }, [], { loginStreak: d.streak || 1 }),
+  tourney: (q, d) => apply(q, { tourneys: 1, tourneyWins: d.won ? 1 : 0 }, d.won && d.size === 16 ? ['grandChamp'] : []),
 };
 
 // Report something that happened. Returns the medals it earned (already paid).

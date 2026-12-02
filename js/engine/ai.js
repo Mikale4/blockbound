@@ -20,6 +20,9 @@ const LEVELS = {
   hard: { noise: 0, skipRespond: 0, lookBattle: true, peek: true, exposure: 0.7, margin: 0.15, plan: true, depth: 2, battleSearch: true },
   // The player's Auto: the strongest play it can find, without looking at hidden cards.
   auto: { noise: 0, skipRespond: 0, lookBattle: true, peek: false, exposure: 0.7, margin: 0.15, plan: true, depth: 2, battleSearch: true },
+  // Champion decks: like Hard, but it looks twice as far down its best lines, weighs what it leaves
+  // open a little more, and takes any play that is better at all.
+  master: { noise: 0, skipRespond: 0, lookBattle: true, peek: true, exposure: 0.8, margin: 0.05, plan: true, depth: 2, battleSearch: true, followUps: 8 },
 };
 const FOLLOW_UPS = 4; // depth 2: how many first moves get a follow-up search
 // A follow-up is worth a little less than the same gain now: the opponent may answer it, and a
@@ -428,7 +431,7 @@ function aiMain(s, req, me, L, mem = { plan: null }) {
     scored.push({ ...cand, sc, total: sc });
   }
   if (L.depth > 1 && scored.length) {
-    const top = scored.slice().sort((x, y) => y.sc - x.sc).slice(0, FOLLOW_UPS);
+    const top = scored.slice().sort((x, y) => y.sc - x.sc).slice(0, L.followUps || FOLLOW_UPS);
     for (const x of top) {
       if (x.sc >= 1e4 || x.sc <= -1e4) continue;
       const c = copy(s, me, L);

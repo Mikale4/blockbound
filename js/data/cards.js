@@ -18,6 +18,9 @@ import { FIELDS_SET } from './set-fields.js';
 import { HAND_SET } from './set-hand.js';
 import { FORGE_SET } from './set-forge.js';
 import { MD_SET, MD_ARCHES } from './md.js';
+import { LEGACY_SET } from './set-legacy.js';
+import { MDPLUS_SET } from './set-mdplus.js';
+import { NX_SET, NX_ARCHES } from './nx.js';
 
 // ------------------------------------------------------------------ the cards
 const EMBER = (d) => d.el === 'ember';
@@ -441,9 +444,9 @@ const BASE_SET = [
     art: ['golem', pal('stone', { c: 0xa0826a, c2: 0x6b5138, a: 0xff7a2c, horns: true, size: 1.0 })],
   }),
   U('s_hauler', 'Quarry Hauler', 'stone', 'Machine', 3, 1000, 3750, 'rare', {
-    arch: 'brick', text: 'Arrive: You may summon 1 Tier 2 or lower Stone unit from your hand.',
-    fx: [arrive(function* (c) { if (c.target != null) yield* c.summon(c.target); }, {
-      optional: true, target: { side: 'me', zone: 'hand', filter: { kind: 'unit', el: 'stone', maxTier: 2 }, ai: 'best' }, cond: (c) => c.free(c.me) > 0,
+    arch: 'brick', text: 'Arrive: You may summon 1 Tier 2 or lower Stone unit from your deck.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('deck', { kind: 'unit', el: 'stone', maxTier: 2, mono: false }); }, {
+      optional: true, cond: (c) => c.canSummonFrom('deck', { kind: 'unit', el: 'stone', maxTier: 2, mono: false }),
     })],
     art: ['bot', { c: 0xf2c14e, c2: 0x3b4252, a: 0xff9838, type: 'cart' }],
   }),
@@ -464,21 +467,8 @@ const BASE_SET = [
   }),
   S('s_brickforge', 'Brickforge', 'normal', 'rare', {
     arch: 'brick', value: 0.4,
-    text: 'Stack Summon 1 Monolith from your Forge, using units from your hand and/or field as materials.',
-    fx: [cast(function* (c) {
-      const P = c.s.players[c.me];
-      const pool = [...unitsOf(c.s, c.me), ...P.hand.filter((u) => CARDS[c.s.cards[u].id].kind === 'unit' && u !== c.uid)];
-      const monos = P.forge.filter((u) => canStack(c.s, c.me, u, pool));
-      if (!monos.length) return;
-      const [m] = yield* c.choose(monos, { kind: 'pick', prompt: 'Choose a Monolith to Stack Summon', ai: (s, u) => CARDS[s.cards[u].id].atk + CARDS[s.cards[u].id].def / 2 });
-      yield* stackSummon(c.s, c.me, m, pool.filter((u) => c.s.cards[u] && (c.s.cards[u].zone === 'hand' || c.s.cards[u].zone === 'unit')), { cancel: false });
-    }, {
-      cond: (c) => {
-        const P = c.s.players[c.me];
-        const pool = [...unitsOf(c.s, c.me), ...P.hand.filter((u) => CARDS[c.s.cards[u].id].kind === 'unit')];
-        return P.forge.some((u) => canStack(c.s, c.me, u, pool));
-      },
-    })],
+    text: 'Stack Summon 1 Monolith from your Forge, using units from your field and/or grave as materials (grave materials are banished).',
+    fx: [cast(function* (c) { yield* c.stackFromForgeWith({ grave: true }); }, { cond: (c) => c.canStackFromForgeWith(true) })],
     art: ['icon', { i: 'anvil', c: 0x5a6272, c2: 0x3b4252, a: 0xff9838 }],
   }),
   S('s_fortify', 'Fortify', 'quick', 'common', {
@@ -677,7 +667,7 @@ const BASE_SET = [
 ];
 
 // The first set, then the expansions: three new elements and nine new archetypes.
-export const CARD_LIST = [...BASE_SET, ...FROST_SET, ...VOLT_SET, ...AETHER_SET, ...WILDS_SET, ...SUPPORT_SET, ...RALLY_SET, ...RELIC_SET, ...FIELDS_SET, ...HAND_SET, ...FORGE_SET, ...MD_SET];
+export const CARD_LIST = [...BASE_SET, ...FROST_SET, ...VOLT_SET, ...AETHER_SET, ...WILDS_SET, ...SUPPORT_SET, ...RALLY_SET, ...RELIC_SET, ...FIELDS_SET, ...HAND_SET, ...FORGE_SET, ...MD_SET, ...LEGACY_SET, ...MDPLUS_SET, ...NX_SET];
 defineCards(CARD_LIST);
 
 export const COLLECTIBLE = CARD_LIST.filter((c) => c.collectible !== false).map((c) => c.id);
@@ -702,6 +692,7 @@ export const ARCHES = {
   relic: { name: 'Reliquary', el: 'lumen', blurb: 'Saints and relic-keepers who rise from the grave again and again.' },
   blink: { name: 'Blink', el: 'volt', blurb: 'Teleporting machines that vanish, phase out and come back.' },
   ...MD_ARCHES,
+  ...NX_ARCHES,
 };
 export const ELEMENTS = {
   ember: { name: 'Ember', color: '#ff6a3d', dark: '#8c2a1f' },

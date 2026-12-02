@@ -95,15 +95,15 @@ test('Bond Summon needs one unit for each listed material', () => {
   assert.equal(s.stats[0].bonds, 1);
 });
 
-test('Crystallize Bond Summons with hand cards too; Chimera needs different Elements', () => {
+test('Crystallize Bond Summons with grave cards too (banishing them); Chimera needs different Elements', () => {
   const s = setup();
   const sentry = give(s, 0, 'sh_sentry', 'unit');
-  const mote = give(s, 0, 'sh_mote', 'hand');
+  const mote = give(s, 0, 'sh_mote', 'grave');
   const colossus = give(s, 0, 'sh_colossus', 'forge');
   const spell = give(s, 0, 'sh_crystallize', 'hand');
   run(s, activateCard(s, 0, spell), [{ decide: 'choose', value: [colossus] }, { decide: 'choose', value: [sentry, mote] }]);
   assert.equal(s.cards[colossus].zone, 'unit');
-  assert.equal(s.cards[mote].zone, 'grave');
+  assert.equal(s.cards[mote].zone, 'banished');
   const chim = CARDS.n_chimera;
   const a = give(s, 0, 'n_squire', 'unit'), b = give(s, 0, 'l_knight', 'unit'), c = give(s, 0, 'e_drake', 'unit');
   assert.ok(!bondValid(s, chim, [a, b]), 'both Lumen');
@@ -195,16 +195,16 @@ test('Sudden Molt Ascend Summons from the hand when the opponent summons', () =>
   assert.equal(s.cards[grub].zone, 'grave');
 });
 
-test('The Grand Artificer Bond Summons with hand cards when it arrives', () => {
+test('The Grand Artificer Bond Summons with grave cards when it arrives', () => {
   const s = setup();
   const o1 = give(s, 0, 'n_squire', 'unit'), o2 = give(s, 0, 'n_squire', 'unit');
-  const drill = give(s, 0, 'gw_drill', 'hand'), clock = give(s, 0, 'gw_clock', 'hand');
+  const drill = give(s, 0, 'gw_drill', 'grave'), clock = give(s, 0, 'gw_clock', 'grave');
   const jack = give(s, 0, 'gw_steamjack', 'forge');
   const art = give(s, 0, 'gw_artificer', 'hand');
   run(s, doAction(s, 0, { type: 'summon', uid: art }), [{ decide: 'choose', value: [o1, o2] }, { decide: 'choose', value: [jack] }, { decide: 'choose', value: [drill, clock] }]);
   assert.equal(s.cards[art].zone, 'unit');
   assert.equal(s.cards[jack].zone, 'unit');
-  assert.equal(s.cards[drill].zone, 'grave');
+  assert.equal(s.cards[drill].zone, 'banished');
 });
 
 test('Emergency Overhaul Bond Summons on the opponent\'s turn', () => {
