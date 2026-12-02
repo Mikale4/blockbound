@@ -130,3 +130,18 @@ test('K-9 Alpha Unit negates the activation it answers', () => {
   assert.equal(s.cards[alpha].zone, 'unit');
   assert.equal(s.players[1].hand.length, hand - 1, 'no cards were drawn');
 });
+
+test('Rapid Bond Sentinel is limited to 1: saves keep 1 copy and turn the rest into Fragments', async () => {
+  const { cardLimit } = await import('../js/data/cards.js');
+  const { upgradeSave, freshSave } = await import('../js/meta/save.js');
+  const { MASTER } = await import('../js/data/decks.js');
+  assert.equal(cardLimit('fg_rapid'), 1);
+  const s = freshSave();
+  s.coll.fg_rapid = 3; s.fragments = 0;
+  s.decks = [{ id: 'd1', name: 'x', main: [], forge: ['fg_rapid', 'fg_rapid', 'fg_rapid', 'fg_bastion'] }];
+  const u = upgradeSave(s);
+  assert.equal(u.coll.fg_rapid, 1);
+  assert.ok(u.fragments > 0);
+  assert.deepEqual(u.decks[0].forge, ['fg_rapid', 'fg_bastion']);
+  for (const d of Object.values(MASTER)) assert.ok(d.forge.filter((x) => x === 'fg_rapid').length <= 1);
+});

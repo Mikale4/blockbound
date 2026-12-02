@@ -36,7 +36,25 @@ export function upgradeSave(s) {
   if ((s.rules || 1) < 2) { out.rules = 1; migrateDecks(out); }
   // Profiles from before quests start with what they had already done.
   if (!s.quests) out.quests = seedQuests(out);
+  applyLimits(out);
   return out;
+}
+
+// A card whose copy limit went down: decks keep only the copies allowed, and owned copies over
+// the limit are turned into Fragments (as extra copies from packs are).
+export function applyLimits(save) {
+  for (const [id, n] of Object.entries(save.coll || {})) {
+    if (!CARDS[id] || n <= cardLimit(id)) continue;
+    save.fragments = (save.fragments || 0) + (n - cardLimit(id)) * RARITY[CARDS[id].rarity].dust;
+    save.coll[id] = cardLimit(id);
+  }
+  for (const deck of save.decks || []) {
+    for (const part of ['main', 'forge']) {
+      if (!Array.isArray(deck[part])) continue;
+      const seen = {};
+      deck[part] = deck[part].filter((id) => !CARDS[id] || (seen[id] = (seen[id] || 0) + 1) <= cardLimit(id));
+    }
+  }
 }
 
 // The 40-card minimum: top up every deck that is now too small. A starter or kit deck gets the

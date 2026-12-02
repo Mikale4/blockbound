@@ -20,7 +20,7 @@ const LIST = [
     art: ['golem', pal('stone', { c: 0x8f958c, c2: 0x5f645e, a: 0x7cf0ff, shield: true, crown: true, size: 1.3 })],
   }),
   B('fg_rapid', 'Rapid Bond Sentinel', 'volt', 'Machine', 5, 2400, 4500, 'epic', [{ kind: 'unit' }, { kind: 'unit' }], '2 units', {
-    text: 'Bond: 2 units.\nForge Ambush: When your opponent summons a unit: Bond Summon this card using that unit and 1 unit you control as materials.',
+    limit: 1, text: 'Bond: 2 units.\nForge Ambush: When your opponent summons a unit: Bond Summon this card using that unit and 1 unit you control as materials.',
     fx: [forgeAmbush('summon', function* (c) { const t = summoned(c); if (live(c, t)) yield* c.bondSelf([t, ...c.units(c.me)], t); }, { cond: (c) => live(c, summoned(c)) && c.canBondSelf([summoned(c), ...c.units(c.me)], summoned(c)) })],
     art: ['bot', pal('volt', { type: 'mech', charge: true, size: 1.1 })],
   }),
