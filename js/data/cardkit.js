@@ -1,5 +1,5 @@
 // Shorthands for writing cards. Every set file builds its cards with these.
-import { CARDS } from '../engine/core.js';
+import { CARDS, offeringsFor } from '../engine/core.js';
 
 // ------------------------------------------------------------------ palettes
 export const PAL = {
@@ -85,6 +85,15 @@ export const attacker = (c) => (c.event && c.event.t === 'attack' ? c.event.uid 
 // The unit being attacked (null for a direct attack).
 export const attacked = (c) => (c.event && c.event.t === 'attack' ? c.event.target ?? null : c.event && c.event.base && c.event.base.t === 'attack' ? c.event.base.target ?? null : null);
 export const summoned = (c) => (c.event && c.event.t === 'summon' ? c.event.uid : null);
+// A unit its controller can simply summon again for nothing (a Normal Summon without offerings,
+// and Normal Summons are unlimited): sending it back to the hand answers nothing. The AI keeps
+// bounce answers for Forge, Offering, effect and token summons instead (see aiValue).
+export const resummonable = (c, u) => {
+  const t = u != null && c.s.cards[u];
+  if (!t || t.token || CARDS[t.id].mono) return false;
+  return t.how === 'normal' && offeringsFor(c.s, t.side, CARDS[t.id]) === 0;
+};
+export const bounceWaste = (c) => (resummonable(c, summoned(c)) ? -8 : 0);
 // The activation being answered (timings 'activate', 'effect', 'spell', 'trap'): its chain link, the
 // card it came from (uid and definition) and the effect used.
 export const activation = (c) => {

@@ -6,7 +6,7 @@ import { CARDS } from '../engine/core.js';
 const CARDS_ARCH = (id, arch) => !!CARDS[id] && CARDS[id].arch === arch;
 import { LEGACY_ADDS } from './set-legacy.js';
 import { MDPLUS_ADDS } from './set-mdplus.js';
-import { refineList, fillCounts, supportScore, isPadding } from './deckfill.js';
+import { refineList, fillCounts, isPadding, isGenericFiller, planOf, RESERVE, FORGE_FIRST, FORGE_SECOND, ASHMARK_FORGE } from './deckfill.js';
 const expand = (list) => {
   const out = [];
   for (const [id, n] of list) for (let i = 0; i < n; i++) out.push(id);
@@ -401,8 +401,6 @@ for (const [arch, adds] of Object.entries({ ...LEGACY_ADDS, ...MDPLUS_ADDS })) {
   }
 }
 
-// Every Starter: generic padding out, the archetype's own cards and cards that suit it in.
-for (const [arch, d] of Object.entries(STARTERS)) d.main = refineList(arch, d.main, Math.max(40, d.main.length), { starter: true, handTraps: 4 });
 
 // ------------------------------------------------------------------ champion lists
 // Every champion deck is tuned from its starter: the archetype's own cards at full copies, the
@@ -413,7 +411,6 @@ for (const [arch, d] of Object.entries(STARTERS)) d.main = refineList(arch, d.ma
 import { COLLECTIBLE, cardLimit, ARCHES } from './cards.js';
 const ARCH_NAMES = Object.fromEntries(Object.entries(ARCHES).map(([k, a]) => [k, a.name]));
 const CHAMP_MAIN = 42, FORGE_FULL = 20;
-const isStaple = (id) => !CARDS[id].arch;
 const champCopies = (d) => (cardLimit(d.id) === 1 ? 1 : d.rarity === 'legendary' ? 2 : 3);
 // Does a card definition meet a filter (as `match` would, without a duel)?
 function defMatch(d, f) {
@@ -453,47 +450,80 @@ function forgeLocked(d) {
   const a = ARCH_NAMES[d.arch];
   return !!a && !!d.text && new RegExp(`\\b${a.toLowerCase()}\\b`).test(d.text.toLowerCase().replace(/^(stack|bond|ascend):[^\n]*\n/i, ''));
 }
+// Can this deck summon Forge card `f`, given its main-deck units and the Forge built so far?
+function fitsDeck(f, units, forge) {
+  if (f.ascend && f.ascend.mono) return forge.some((x) => CARDS[x].mono && CARDS[x].tier >= (f.ascend.minTier || 0));
+  return forgeFits(f, units);
+}
+
+// A deck's Forge: the archetype's own Forge units first, then the generic set for its plan (going
+// first: draw and protection; going second: answers to a built board), Ashmark Forge units if it
+// runs Ashmark Exile Albin, and for Champions the other set, kindred Forge units of its kin and
+// Element, then more copies until the Forge is full. Starters keep to a few cards and no Legendaries.
+function forgeFor(arch, main, plan, { starter, base = [] }) {
+  const size = starter ? Math.max(3, Math.min(6, base.filter((id) => CARDS[id].arch === arch).length + 3)) : FORGE_FULL;
+  const units = main.map((id) => CARDS[id]).filter((d) => d.kind === 'unit');
+  const forge = [];
+  const add = (id, n) => { if (!CARDS[id]) return; for (let i = 0; i < n && forge.length < size; i++) if (forge.filter((x) => x === id).length < cardLimit(id)) forge.push(id); };
+  const ok = (id) => CARDS[id] && (!starter || CARDS[id].rarity !== 'legendary') && fitsDeck(CARDS[id], units, forge);
+  if (starter) for (const id of base) if (CARDS[id].arch === arch) add(id, 1);
+  const own = COLLECTIBLE.filter((id) => CARDS[id].mono && CARDS[id].arch === arch && (!starter || base.includes(id))).sort((a, b) => CARDS[b].tier - CARDS[a].tier);
+  if (!starter) for (const id of own) add(id, CARDS[id].rarity === 'legendary' || cardLimit(id) === 1 ? 1 : 2);
+  if (main.includes('br_albin') && arch !== 'ashmark') for (const [id, n] of ASHMARK_FORGE) add(id, n);
+  const mineSet = plan === 'second' ? FORGE_SECOND : FORGE_FIRST, otherSet = plan === 'second' ? FORGE_FIRST : FORGE_SECOND;
+  for (const [id] of mineSet) if (ok(id) && !forge.includes(id)) add(id, 1);
+  if (starter) return forge;
+  for (const [id] of otherSet) if (ok(id) && !forge.includes(id)) add(id, 1);
+  const kin = new Set(units.filter((d) => d.arch === arch).map((d) => d.kin)), els = new Set(units.filter((d) => d.arch === arch).map((d) => d.el));
+  const kindred = COLLECTIBLE.filter((id) => CARDS[id].mono && CARDS[id].arch && CARDS[id].arch !== arch && !forge.includes(id) && kin.has(CARDS[id].kin) && els.has(CARDS[id].el) && fitsDeck(CARDS[id], units, forge) && !forgeLocked(CARDS[id]))
+    .sort((a, b) => CARDS[b].atk - CARDS[a].atk);
+  for (const id of kindred.slice(0, 3)) add(id, 1);
+  for (const [id, n] of mineSet) if (ok(id)) add(id, n);
+  for (const [id, n] of otherSet) if (ok(id)) add(id, n);
+  for (const id of own) add(id, 3);
+  for (const id of kindred) add(id, 1);
+  // Last resort for a deck that can summon little else: other generic Forge units it can summon.
+  const generic = COLLECTIBLE.filter((id) => CARDS[id].mono && !CARDS[id].arch && !forge.includes(id) && fitsDeck(CARDS[id], units, forge))
+    .sort((a, b) => (CARDS[b].fx.length > 0) - (CARDS[a].fx.length > 0) || CARDS[b].atk - CARDS[a].atk);
+  for (const id of generic) add(id, 1);
+  return forge;
+}
+
 function championOf(arch, starter, name) {
+  const plan = planOf(arch);
+  const reserve = RESERVE.champion[plan];
   const count = {};
   for (const id of starter.main) count[id] = (count[id] || 0) + 1;
   const mine = COLLECTIBLE.filter((id) => CARDS[id].arch === arch && !CARDS[id].mono && !CARDS[id].token);
   for (const id of mine) count[id] = Math.max(count[id] || 0, champCopies(CARDS[id]));
   for (const id of Object.keys(count)) count[id] = Math.min(count[id], cardLimit(id));
-  let total = () => Object.values(count).reduce((a, b) => a + b, 0);
-  // Make room: generic fillers go first, then extra copies of non-archetype support, then archetype commons.
-  const drop = (pred) => { for (const id of Object.keys(count)) { while (total() > CHAMP_MAIN - 6 && count[id] > 0 && pred(id)) { count[id]--; if (!count[id]) delete count[id]; } } };
-  drop(isStaple);
+  const total = () => Object.values(count).reduce((a, b) => a + b, 0);
+  const generic = (id) => isGenericFiller(id) && CARDS[id].arch !== arch;
+  // Make room for the generic cards: they come out first (and go back in by the plan), then extra
+  // copies of other archetypes' cards, then archetype commons and non-units.
+  const drop = (pred) => { for (const id of Object.keys(count)) { while (total() > CHAMP_MAIN - reserve && count[id] > 0 && pred(id)) { count[id]--; if (!count[id]) delete count[id]; } } };
+  drop((id) => !CARDS[id].arch || generic(id));
   drop((id) => CARDS[id].arch !== arch && count[id] > 2);
   drop((id) => CARDS[id].arch === arch && CARDS[id].rarity === 'common' && count[id] > 2);
   drop((id) => CARDS[id].arch === arch && CARDS[id].kind !== 'unit' && count[id] > 2);
-  // Still crowded: trim third copies, lowest rarity first, so 6 slots stay for hand traps and removal.
   const RANK = { common: 0, rare: 1, epic: 2, legendary: 3 };
-  for (let guard = 0; total() > CHAMP_MAIN - 6 && guard < 60; guard++) {
+  for (let guard = 0; total() > CHAMP_MAIN - reserve && guard < 60; guard++) {
     const id = Object.keys(count).filter((x) => count[x] >= 3).sort((x, y) => RANK[CARDS[x].rarity] - RANK[CARDS[y].rarity])[0]
       || Object.keys(count).filter((x) => count[x] >= 2).sort((x, y) => RANK[CARDS[x].rarity] - RANK[CARDS[y].rarity])[0];
     if (!id) break;
     count[id]--;
   }
   for (const id of Object.keys(count)) if (isPadding(id)) delete count[id];
-  fillCounts(arch, count, CHAMP_MAIN, { handTraps: 6 });
+  fillCounts(arch, count, CHAMP_MAIN, { plan, reserve, allowAlbin: true });
   while (total() > CHAMP_MAIN) { const id = Object.keys(count).filter((x) => CARDS[x].arch !== arch).sort((a, b) => count[b] - count[a])[0] || Object.keys(count)[0]; count[id]--; if (!count[id]) delete count[id]; }
   const main = expand(Object.entries(count));
-  // Forge: the archetype's own Forge units first, then generic ones this deck can summon.
-  const units = main.map((id) => CARDS[id]).filter((d) => d.kind === 'unit');
-  const forge = [];
-  const add = (id, n) => { for (let i = 0; i < n && forge.length < FORGE_FULL; i++) if (forge.filter((x) => x === id).length < cardLimit(id)) forge.push(id); };
-  const own = COLLECTIBLE.filter((id) => CARDS[id].mono && CARDS[id].arch === arch).sort((a, b) => CARDS[b].tier - CARDS[a].tier);
-  for (const id of own) add(id, CARDS[id].rarity === 'legendary' || cardLimit(id) === 1 ? 1 : 3);
-  for (const id of starter.forge) if (!forge.includes(id) && CARDS[id].arch) add(id, 1);
-  // Other archetypes' Forge units of this deck's kin or element, if the deck can summon them.
-  const kin = new Set(units.filter((d) => d.arch === arch).map((d) => d.kin)), els = new Set(units.filter((d) => d.arch === arch).map((d) => d.el));
-  const kindred = COLLECTIBLE.filter((id) => CARDS[id].mono && CARDS[id].arch && CARDS[id].arch !== arch && !forge.includes(id) && kin.has(CARDS[id].kin) && els.has(CARDS[id].el) && forgeFits(CARDS[id], units) && !forgeLocked(CARDS[id]))
-    .sort((a, b) => CARDS[b].atk - CARDS[a].atk);
-  for (const id of kindred) add(id, 1);
-  const generic = COLLECTIBLE.filter((id) => CARDS[id].mono && !CARDS[id].arch && !forge.includes(id) && forgeFits(CARDS[id], units))
-    .sort((a, b) => (CARDS[b].fx.length > 0) - (CARDS[a].fx.length > 0) || CARDS[b].atk - CARDS[a].atk);
-  for (const id of generic) add(id, 1);
-  for (const id of generic) add(id, 1);
-  return { name, arch, main, forge };
+  return { name, arch, plan, main, forge: forgeFor(arch, main, plan, { starter: false, base: starter.forge }) };
+}
+// Starters: generic padding out, the archetype's cards and the generic cards for its plan in.
+for (const [arch, d] of Object.entries(STARTERS)) {
+  const plan = planOf(arch);
+  d.plan = plan;
+  d.main = refineList(arch, d.main, Math.max(40, d.main.length), { starter: true, plan, reserve: RESERVE.starter[plan] });
+  d.forge = forgeFor(arch, d.main, plan, { starter: true, base: d.forge });
 }
 for (const arch of Object.keys(STARTERS)) MASTER[arch] = championOf(arch, STARTERS[arch], (MASTER[arch] && MASTER[arch].name) || `${STARTERS[arch].name} Elite`);

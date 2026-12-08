@@ -3,7 +3,7 @@
 import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, atStart, atEnd, watch, flash, ambush, echo, vanish, buried, hit, kill, canSelf,
-  unitUp, mineUp, theirsUp, isArch, frozenNow, equipped, oppUnit, myUnit, oppBack, oppField, attacker, attacked, summoned, U, M, B, S, T,
+  unitUp, mineUp, theirsUp, isArch, frozenNow, equipped, oppUnit, myUnit, oppBack, oppField, attacker, attacked, summoned, bounceWaste, U, M, B, S, T,
 } from './cardkit.js';
 
 const A = (arch) => (o = {}) => ({ arch, ...o });
@@ -431,7 +431,7 @@ const LIST = [
   }),
   U('mg_illusoria', 'Illusoria, Grand Mirage', 'aether', 'Fairy', 8, 2700, 6000, 'legendary', {
     arch: 'mirage', limit: 1, text: 'Ambush: When your opponent summons a unit: summon this card from your hand (no offerings), then return that unit to the hand.',
-    fx: [ambush('summon', function* (c) { const u = summoned(c); if ((yield* c.summon(c.uid)) && live(c, u)) yield* c.bounce(u); }, { cond: canSelf })],
+    fx: [ambush('summon', function* (c) { const u = summoned(c); if ((yield* c.summon(c.uid)) && live(c, u)) yield* c.bounce(u); }, { cond: canSelf, aiValue: bounceWaste })],
     art: ['knight', pal('aether', { c: 0xffe0ff, c2: 0xff86dd, helm: 'crown', wings: true, size: 1.4 })],
   }),
   S('mg_misdirection', 'Misdirection', 'normal', 'common', {

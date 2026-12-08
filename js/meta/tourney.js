@@ -4,6 +4,7 @@
 import { STARTERS, MASTER } from '../data/decks.js';
 import { RIVAL_NAMES } from '../data/meta.js';
 import { createDuel } from '../engine/core.js';
+import { tossChoice } from '../data/deckfill.js';
 import { duel } from '../engine/rules.js';
 import { runSync } from '../engine/runner.js';
 import { makeAI } from '../engine/ai.js';
@@ -75,7 +76,9 @@ export function setResult(t, m, w) {
 // limit (the rules decide a winner there), and a step cap guards the rest.
 export function simulate(t, m, seed = (Math.random() * 2 ** 31) | 0) {
   const A = t.entrants[m.a], B = t.entrants[m.b];
-  const s = createDuel({ seed, players: [entrantDeck(A), entrantDeck(B)] });
+  // Coin toss: the winner picks first or second by their deck's plan.
+  const w = seed & 1;
+  const s = createDuel({ seed, first: tossChoice(w, w ? entrantDeck(B) : entrantDeck(A)), players: [entrantDeck(A), entrantDeck(B)] });
   const ais = [makeAI(A.level || 'normal'), makeAI(B.level || 'normal')];
   try { runSync(duel(s), s, (st, req) => ais[req.player](st, req), { maxSteps: 400000 }); } catch { /* step cap: decided on LP below */ }
   if (s.winner == null) s.winner = s.players[0].lp >= s.players[1].lp ? 0 : 1;

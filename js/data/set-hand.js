@@ -114,8 +114,10 @@ const LIST = [
     art: ['spirit', pal('umbra', { c: 0x15101f, c2: 0xff4fd8, storm: true })],
   }),
   U('ht_marsh', 'Marsh Hand', 'grove', 'Plant', 2, 500, 1500, 'rare', {
-    text: 'Flash: When your opponent summons a unit from their hand with an effect: shuffle it into their deck.',
-    fx: [flash('summon', function* (c) { const u = sum(c); if (live(c, u)) yield* c.shuffleIn(u); }, { cond: (c) => live(c, sum(c)) && howSummoned(c) === 'special' && c.from(sum(c)) === 'hand' })],
+    text: 'Flash: When your opponent summons a unit that has an effect from their hand (any kind of summon): shuffle it into their deck.',
+    fx: [flash('summon', function* (c) { const u = sum(c); if (live(c, u)) yield* c.shuffleIn(u); }, {
+      cond: (c) => { const u = sum(c); return live(c, u) && c.from(u) === 'hand' && !c.s.cards[u].token && CARDS[c.s.cards[u].id].fx.length > 0; },
+    })],
     art: ['treant', pal('grove', { c: 0x3f5a2a, c2: 0x2f4a20, size: 0.6 })],
   }),
   U('ht_mirrorimp', 'Mirror Imp', 'aether', 'Fiend', 2, 0, 500, 'epic', {

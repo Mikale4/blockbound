@@ -56,9 +56,12 @@ full screen.
 - **Nineteen starter decks** of 40 cards, one picked at the start; a deck builder with search,
   sorting (type, name, ATK, HP, Tier, rarity, Element, copies owned), filters (type, Element,
   archetype, rarity, Tier, owned, in deck, new) and auto-fill; as many decks as you like.
-  Starter and champion lists, and auto-fill, fill a deck with its own archetype first, then a few
-  hand traps that destroy, banish or bounce a unit or draw cards, then other units of the same kin
-  and Element. Generic spells and traps are never used as padding.
+  Every deck has a plan, going first (Traps, protection, draw power to build a board) or going
+  second (removal, hand traps and Ambush to break one), and whoever wins the coin toss picks by it.
+  Starter and champion lists, and auto-fill, fill a deck with its own archetype first, then a chosen
+  set of generic hand traps, Ambush and draw cards in the order its plan prefers. Forges take the
+  archetype's own Forge units, then the generic going-first or going-second Forge set. The AI holds
+  Forge units that answer a board (archetype ones too) until the opponent has something to answer.
 - **Solo**: nineteen paths of four duels, each ending with a champion. First clears award
   Crystals and a card from that path, including each path's Legendary. You can borrow the
   path's deck.

@@ -4,6 +4,7 @@
 import { CARDS, defineCards, atkOf, hpOf, maxHpOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen, restricted, offeringsFor, HAND_LIMIT, HAND_START } from './core.js';
 import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks, canNormal, canStack, canBond, mainActions, targetOptions, makeCtx, finishAttack } from './rules.js';
 import { runSync } from './runner.js';
+import { forgeAnswer } from '../data/deckfill.js';
 
 defineCards([
   { id: '__hidden_unit', name: 'Face-down unit', kind: 'unit', tier: 4, atk: 0, hp: 3250, collectible: false },
@@ -390,10 +391,36 @@ function isDig(s, a) {
 
 // The main-phase moves to try, with what can be settled in advance and played out separately:
 // the target of a single-target effect.
+// A Forge unit that is there to answer the opponent's board waits until there is something to
+// answer: going first into an empty field, it would be spent for nothing.
+export function answerReady(s, me, id) {
+  const need = forgeAnswer(id);
+  if (!need) return true;
+  const o = 1 - me;
+  const units = unitsOf(s, o).length;
+  const back = backOf(s, o).length + (s.terrain != null && s.cards[s.terrain] && s.cards[s.terrain].side === o ? 1 : 0);
+  if (need.need === 'unit') return units > 0;
+  if (need.need === 'back') return back > 0;
+  return units + back > 0;
+}
+
+// Answer Forge units this move brought out of my Forge while the opponent had nothing for them to
+// answer (through a Spell or an effect that summons from the Forge): scored as a waste.
+const WASTED_ANSWER = 6;
+function wastedAnswers(before, after, me) {
+  let n = 0;
+  for (const u of before.players[me].forge) {
+    const c = after.cards[u];
+    if (c && c.zone === 'unit' && c.side === me && !answerReady(before, me, before.cards[u].id)) n++;
+  }
+  return n;
+}
+
 function candidates(s, me, acts, L) {
   const out = [];
   for (const a of acts) {
     if (a.type === 'battle' || a.type === 'end') continue;
+    if (SUMMONS.has(a.type) && a.uid != null && s.cards[a.uid] && s.cards[a.uid].zone === 'forge' && !answerReady(s, me, s.cards[a.uid].id)) continue;
     const ts = L.plan ? targetChoices(s, me, a) : null;
     if (ts) for (const t of ts) out.push({ a, plan: { uid: a.uid, target: t } });
     else out.push({ a, plan: null });
@@ -428,7 +455,7 @@ function aiMain(s, req, me, L, mem = { plan: null }) {
   for (const cand of candidates(s, me, acts, L)) {
     const c = copy(s, me, L);
     if (!simulate(c, me, L, doAction(c, me, cand.a), cand.plan)) continue;
-    let sc = scoreAfter(c, me, req.phase, L);
+    let sc = scoreAfter(c, me, req.phase, L) - WASTED_ANSWER * wastedAnswers(s, c, me);
     if (L.noise) sc += (rnd(s) * 2 - 1) * L.noise;
     scored.push({ ...cand, sc, total: sc });
   }
@@ -443,7 +470,7 @@ function aiMain(s, req, me, L, mem = { plan: null }) {
       for (const cand2 of candidates(c, me, acts2, { ...L, plan: true })) {
         const c2 = copy(c, me, { ...L, peek: true });
         if (!simulate(c2, me, L, doAction(c2, me, cand2.a), cand2.plan)) continue;
-        best2 = Math.max(best2, scoreAfter(c2, me, req.phase, L));
+        best2 = Math.max(best2, scoreAfter(c2, me, req.phase, L) - WASTED_ANSWER * wastedAnswers(c, c2, me));
       }
       // A move is as good as the best position it leads to (doing nothing more is allowed).
       x.total = Math.max(x.sc, best2 - FOLLOW_DISCOUNT);
@@ -557,7 +584,12 @@ export function intrinsicWorth(d) {
 }
 
 function aiChoose(s, req, me) {
-  const opts = req.options.slice();
+  let opts = req.options.slice();
+  // Picking a Forge unit to summon: leave answer units for when there is something to answer.
+  if (opts.length > req.max && opts.every((u) => s.cards[u] && s.cards[u].zone === 'forge')) {
+    const ready = opts.filter((u) => answerReady(s, me, s.cards[u].id));
+    if (ready.length >= req.min) opts = ready;
+  }
   if (req.ai === 'sum') {
     // Offer the least valuable cards whose Tiers add up to req.need, then drop any that are not needed.
     const tier = (u) => CARDS[s.cards[u].id].riteTier || CARDS[s.cards[u].id].tier || 0;

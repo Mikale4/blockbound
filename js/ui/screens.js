@@ -1,6 +1,9 @@
 // Menu screens. Each takes the app and fills #screen.
 import { CARDS, DECK_MIN, DECK_MAX, FORGE_MAX } from '../engine/core.js';
 import { COLLECTIBLE, ARCHES, ELEMENTS, RARITY, cardLimit } from '../data/cards.js';
+import { tossChoice } from '../data/deckfill.js';
+// A CPU-vs-CPU coin toss: the winner picks first or second by their deck's plan.
+const coinToss = (a, b) => { const w = Math.random() < 0.5 ? 0 : 1; return tossChoice(w, w === 0 ? a : b); };
 import { STARTERS, MASTER } from '../data/decks.js';
 import { PACKS, SPOTLIGHT, packById, PACK_COST, KIT_COST, SOLO, RANKS, STARS_PER_RANK, RIVAL_NAMES } from '../data/meta.js';
 import { board, claim, claimAll, readyCounts, resets, checkMedals, record, payText, firstStepsLeft, CHAIN_CATS, MEDAL_CATS, MEDAL_PAY, TIER_PAY } from '../meta/quests.js';
@@ -446,7 +449,7 @@ function cpuDuelPanel(app) {
       h('button.btn.ghost', { onclick: () => { A.random(); B.random(); } }, 'Random matchup'),
       h('button.btn', { onclick: () => {
         const a = A.deck(), b = B.deck();
-        app.startDuel({ spectate: true, mode: 'cpu', first: Math.random() < 0.5 ? 0 : 1, me: { ...a, name: `${a.name} (${a.level})` }, opp: { ...b, name: `${b.name} (${b.level})` } });
+        app.startDuel({ spectate: true, mode: 'cpu', first: coinToss(a, b), me: { ...a, name: `${a.name} (${a.level})` }, opp: { ...b, name: `${b.name} (${b.level})` } });
       } }, 'Watch')));
 }
 
@@ -491,7 +494,7 @@ function tourneyPanel(app, redraw) {
   };
   const watch = (m) => {
     const A = t.entrants[m.a], B = t.entrants[m.b];
-    app.startDuel({ spectate: true, mode: 'cpu', first: Math.random() < 0.5 ? 0 : 1,
+    app.startDuel({ spectate: true, mode: 'cpu', first: coinToss(entrantDeck(A), entrantDeck(B)),
       me: { ...entrantDeck(A), name: `${A.name} (${A.deckName})`, level: A.level, avatar: A.avatar },
       opp: { ...entrantDeck(B), name: `${B.name} (${B.deckName})`, level: B.level, avatar: B.avatar },
       onEnd: (res) => { setResult(t, m, res.winner); finish(); } });

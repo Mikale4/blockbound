@@ -3,7 +3,7 @@
 import { CARDS, DECK_MIN, DECK_MAX, FORGE_MAX } from '../engine/core.js';
 import { COLLECTIBLE, RARITY, ARCHES, cardLimit } from '../data/cards.js';
 import { STARTERS } from '../data/decks.js';
-import { fillCounts, isPadding, isRemovalHandTrap } from '../data/deckfill.js';
+import { fillCounts, isPadding, isGenericFiller, deckPlan, RESERVE } from '../data/deckfill.js';
 import { RANKS, STARS_PER_RANK, PACK_COST, KIT_COST, openPack } from '../data/meta.js';
 import { record, questState, freshState, seedQuests } from './quests.js';
 
@@ -93,7 +93,8 @@ export function deckArchetype(deck) {
 }
 
 // Fill a deck's main to `target` with cards that suit what is already in it (see deckfill.js): its
-// archetype's cards, removal or draw hand traps, then cards of its kin and element. Only owned
+// archetype's cards, then the generic hand traps, Ambush and draw cards in the order its plan
+// (going first or second) prefers, then cards of its kin and element. Only owned
 // cards are used; with `give`, common cards the player lacks are given to them. Generic padding
 // (Sinkhole, Second Wind and the like) is used only when nothing else is owned. Returns how many were added.
 export function fillDeck(save, deck, target = DECK_MIN, { give = false } = {}) {
@@ -102,7 +103,8 @@ export function fillDeck(save, deck, target = DECK_MIN, { give = false } = {}) {
   for (const id of deck.main) count[id] = (count[id] || 0) + 1;
   const usable = (id) => Math.max(owned(save, id), give && CARDS[id].rarity === 'common' ? cardLimit(id) : 0);
   const arch = deckArchetype(deck);
-  if (arch) fillCounts(arch, count, target, { handTraps: 4, canUse: usable });
+  const plan = deckPlan(deck);
+  if (arch) fillCounts(arch, count, target, { plan, reserve: RESERVE.starter[plan], canUse: usable });
   const add = (id) => {
     if (give && owned(save, id) <= deck.main.filter((x) => x === id).length) grant(save, [id]);
     deck.main.push(id);
@@ -121,7 +123,7 @@ export function fillDeck(save, deck, target = DECK_MIN, { give = false } = {}) {
     let v = { common: 1, rare: 2, epic: 3, legendary: 4 }[d.rarity];
     if (favourite && (d.el === favourite || (d.arch && ARCHES[d.arch].el === favourite))) v += 5;
     if (arch && d.arch === arch) v += 3;
-    if (isRemovalHandTrap(id)) v += 3;
+    if (isGenericFiller(id)) v += 3;
     if (isPadding(id)) v -= 8;
     if (d.kind === 'unit' && d.tier <= 4) v += 1;
     return v;

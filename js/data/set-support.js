@@ -3,7 +3,7 @@
 import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, flash, unitUp, mineUp, isEl, self,
-  oppUnit, myUnit, anyUnit, oppBack, oppField, myGrave, attacker, summoned, U, M, B, S, T, equipFx,
+  oppUnit, myUnit, anyUnit, oppBack, oppField, myGrave, attacker, summoned, bounceWaste, U, M, B, S, T, equipFx,
 } from './cardkit.js';
 
 export const SUPPORT_SET = [
@@ -223,7 +223,7 @@ export const SUPPORT_SET = [
   }),
   U('t_siren', 'Undertow Siren', 'tide', 'Aqua', 4, 1500, 3250, 'rare', {
     arch: 'reef', text: 'Flash: When your opponent summons a unit: return it to the hand.',
-    fx: [flash('summon', function* (c) { const u = summoned(c); if (u != null && c.onField(u)) yield* c.bounce(u); }, { cond: (c) => { const u = summoned(c); return u != null && c.onField(u); } })],
+    fx: [flash('summon', function* (c) { const u = summoned(c); if (u != null && c.onField(u)) yield* c.bounce(u); }, { cond: (c) => { const u = summoned(c); return u != null && c.onField(u); }, aiValue: bounceWaste })],
     art: ['mage', { c: 0x2fa39a, c2: 0x1d4f8c, c3: 0x9fe3ff, a: 0x7ffcff, hat: 'hood', staff: true }],
   }),
   U('g_druid', 'Sproutling Druid', 'grove', 'Plant', 3, 1000, 3500, 'common', {

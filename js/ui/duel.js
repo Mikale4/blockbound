@@ -3,6 +3,7 @@ import { CARDS, createDuel, atkOf, hpOf, maxHpOf, unitsOf, stackValid, bondValid
 import { duel as duelLoop } from '../engine/rules.js';
 import { runAsync } from '../engine/runner.js';
 import { makeAI } from '../engine/ai.js';
+import { deckPlan, tossChoice } from '../data/deckfill.js';
 import { withArt } from '../gfx/art.js';
 import { h, $, clear, press, toast, sleep } from './dom.js';
 import { cardEl, detailEl } from './card.js';
@@ -498,19 +499,21 @@ export class DuelScreen {
         face.classList.remove('spin');
         face.textContent = youWin ? 'H' : 'T';
         if (youWin) {
+          const mine = deckPlan(this.cfg.me);
           title.textContent = 'You won the toss';
-          line.textContent = 'Going first: no draw and no attacks on turn 1. Going second: you draw and can attack first.';
+          line.textContent = `Going first: no draw and no attacks on turn 1. Going second: you draw and can attack first. Your deck is built to go ${mine}.`;
           row.append(
-            h('button.btn.ghost', { onclick: () => { sfx('click'); done(1); } }, 'Go second'),
-            h('button.btn', { onclick: () => { sfx('click'); done(0); } }, 'Go first'));
-          // Auto mode (now or switched on while this is showing), or the ?auto switch: pick for the player.
+            h(`button.btn${mine === 'second' ? '' : '.ghost'}`, { onclick: () => { sfx('click'); done(1); } }, 'Go second'),
+            h(`button.btn${mine === 'first' ? '' : '.ghost'}`, { onclick: () => { sfx('click'); done(0); } }, 'Go first'));
+          // Auto mode (now or switched on while this is showing), or the ?auto switch: pick by the deck's plan.
           this.tossPick = done;
-          if (this.auto || /[?&]auto\b/.test(location.search)) setTimeout(() => done(0), 500);
+          if (this.auto || /[?&]auto\b/.test(location.search)) setTimeout(() => done(tossChoice(0, this.cfg.me)), 500);
         } else {
-          // The AI likes to set up first.
+          // The AI picks by its deck's plan: set up a board, or answer the one you build.
+          const first = tossChoice(1, this.cfg.opp);
           title.textContent = `${this.cfg.opp.name} won the toss`;
-          line.textContent = 'They chose to go first.';
-          setTimeout(() => done(1), 1100 / this.speed);
+          line.textContent = first === 1 ? 'They chose to go first.' : 'They chose to go second.';
+          setTimeout(() => done(first), 1100 / this.speed);
         }
       }, 700 / this.speed);
     });
@@ -523,7 +526,7 @@ export class DuelScreen {
     sfx('click');
     this.paintAuto();
     toast(on ? 'Auto on: the AI plays your side. Tap Auto again to take over.' : 'Auto off: you are in control again.');
-    if (on && this.tossPick) this.tossPick(0);
+    if (on && this.tossPick) this.tossPick(tossChoice(0, this.cfg.me));
     // A decision already waiting on the player goes to the AI straight away.
     if (on && this.req && this.resolve) {
       const req = this.req, finish = this.resolve;
