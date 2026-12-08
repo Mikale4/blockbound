@@ -302,8 +302,8 @@ const LIST = [
     art: ['knight', pal('umbra', { c: 0x15101f, c2: 0x9b4dff, c3: 0x9ff7ff, weapon: 'sword', helm: 'visor', cape: 0x2e1f4a, size: 0.9 })],
   }),
   U('rk_ryzeal', 'Ryzeal Breaker', 'umbra', 'Warrior', 4, 1900, 2000, 'rare', {
-    ...rk(), text: 'Hand Act: If you control a Tier 4 unit, summon this card.',
-    fx: [{ kind: 'handAct', run: function* (c) { yield* c.summon(c.uid); }, nameOnce: true, cond: (c) => canSelf(c) && c.units(c.me).some((u) => c.tier(u) === 4) }],
+    ...rk(), text: 'Echo: If you control a Tier 4 unit, summon this card from your grave. Once per turn by name.',
+    fx: [{ kind: 'echo', run: function* (c) { yield* c.summon(c.uid); }, nameOnce: true, cond: (c) => canSelf(c) && c.units(c.me).some((u) => c.tier(u) === 4) }],
     art: ['knight', pal('umbra', { c: 0x2e1f4a, c2: 0xff4fd8, weapon: 'sword', helm: 'visor', size: 0.95 })],
   }),
   U('rk_onomat', 'Onomat Rookie', 'umbra', 'Mage', 4, 1500, 2500, 'common', {
@@ -367,25 +367,25 @@ const LIST = [
 
   // ================================================================ SPRIGHTLING (Volt Tier 2 sprites)
   U('sl_blue', 'Sprightling Blue', 'volt', 'Fairy', 2, 1100, 1000, 'common', {
-    ...sl(), text: 'Hand Act: If you control a Tier 2 unit, summon this card.\nArrive: Add 1 Sprightling unit from your deck to your hand. Once per turn by name.',
+    ...sl(), text: 'Echo: If you control a Tier 2 unit, summon this card from your grave. Once per turn by name.\nArrive: Add 1 Sprightling unit from your deck to your hand. Once per turn by name.',
     fx: [
-      { kind: 'handAct', run: function* (c) { yield* c.summon(c.uid); }, nameOnce: true, cond: (c) => canSelf(c) && hasT2(c) },
+      { kind: 'echo', run: function* (c) { yield* c.summon(c.uid); }, nameOnce: true, cond: (c) => canSelf(c) && hasT2(c) },
       arrive(function* (c) { yield* c.search({ arch: 'sprightling', kind: 'unit', mono: false, notId: 'sl_blue' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'sprightling', kind: 'unit', mono: false, notId: 'sl_blue' }).length > 0 }),
     ],
     art: ['spirit', pal('volt', { c: 0x7cf0ff, c2: 0x2f5fa8 })],
   }),
   U('sl_red', 'Sprightling Red', 'volt', 'Fairy', 2, 1200, 1000, 'common', {
-    ...sl(), text: 'Hand Act: If you control a Tier 2 unit, summon this card.\nArrive: Banish 1 card from your opponent\'s grave.',
+    ...sl(), text: 'Echo: If you control a Tier 2 unit, summon this card from your grave. Once per turn by name.\nArrive: Banish 1 card from your opponent\'s grave.',
     fx: [
-      { kind: 'handAct', run: function* (c) { yield* c.summon(c.uid); }, nameOnce: true, cond: (c) => canSelf(c) && hasT2(c) },
+      { kind: 'echo', run: function* (c) { yield* c.summon(c.uid); }, nameOnce: true, cond: (c) => canSelf(c) && hasT2(c) },
       arrive(function* (c) { if (c.target != null) yield* c.banish(c.target); }, { target: { side: 'opp', zone: 'grave', ai: 'best' } }),
     ],
     art: ['spirit', pal('volt', { c: 0xff4f4f, c2: 0xd8ff3a })],
   }),
   U('sl_pixie', 'Sprightling Pixie', 'volt', 'Fairy', 2, 1000, 1250, 'rare', {
-    ...sl(), text: 'Hand Act: If you control a Tier 2 unit, summon this card.\nArrive: Send 1 Sprightling card from your deck to the grave, then draw 1 card. Once per turn by name.',
+    ...sl(), text: 'Echo: If you control a Tier 2 unit, summon this card from your grave. Once per turn by name.\nArrive: Send 1 Sprightling card from your deck to the grave, then draw 1 card. Once per turn by name.',
     fx: [
-      { kind: 'handAct', run: function* (c) { yield* c.summon(c.uid); }, nameOnce: true, cond: (c) => canSelf(c) && hasT2(c) },
+      { kind: 'echo', run: function* (c) { yield* c.summon(c.uid); }, nameOnce: true, cond: (c) => canSelf(c) && hasT2(c) },
       arrive(function* (c) { yield* c.bury({ arch: 'sprightling' }); yield* c.draw(1); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'sprightling' }).length > 0 }),
     ],
     art: ['spirit', pal('volt', { c: 0xd8ff3a, c2: 0xff86dd, twin: true })],
@@ -464,12 +464,11 @@ const LIST = [
     art: ['bird', pal('volt', { c: 0xd8ff3a, c2: 0x2b2f3a, kind: 'hawk', crest: true, size: 1.0 })],
   }),
   U('tw_chupa', 'Danger! Storm Chupa', 'volt', 'Beast', 3, 1200, 2500, 'rare', {
-    ...tw(), text: 'Hand Act: Discard 1 random card from your hand; if it was not this card, summon this card; if it was, draw 1 card.',
+    ...tw(), text: 'Hand Act: Discard 1 random card from your hand. If it was this card, summon it from your grave; if it was not, draw 1 card.',
     fx: [{ kind: 'handAct', run: function* (c) {
       const [d] = yield* c.discard(c.me, 1, { random: true });
-      if (d === c.uid) yield* c.draw(1);
-      else if (canSelf(c)) yield* c.summon(c.uid);
-    }, nameOnce: true, cond: (c) => canSelf(c) && c.hand(c.me).length > 1 }],
+      if (d === c.uid) { if (canSelf(c)) yield* c.summon(c.uid); } else yield* c.draw(1);
+    }, nameOnce: true, cond: (c) => c.hand(c.me).length > 1 }],
     art: ['beast', pal('volt', { c: 0x3b4a1a, c2: 0xd8ff3a, ears: 'point', tail: 'thin', size: 0.8 })],
   }),
   U('tw_jolt', 'Thunderwyrm Jolt', 'volt', 'Dragon', 2, 800, 1000, 'epic', {

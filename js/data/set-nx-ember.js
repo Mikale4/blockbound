@@ -36,8 +36,12 @@ const hfSelf = (n) => function* (c) {
   if (canSelf(c)) yield* c.summon(c.uid);
 };
 const hfCond = (n) => (c) => canSelf(c) && tiers(c, hfFuel(c)) >= n;
-const hfFx = (n) => [handAct(hfSelf(n), { nameOnce: true, cond: hfCond(n) }), echo(hfSelf(n), { nameOnce: true, cond: hfCond(n) })];
-const hfText = (n) => `Hand Act / Echo: Banish Hellfuel units from your hand and/or grave whose Tiers total ${n} or more; summon this card. Once per turn by name.`;
+// Tier 4 and lower Hellfuel units could simply be Normal Summoned, so they only summon themselves
+// from the grave (Echo); the bigger ones also skip their offerings from the hand.
+const hfFx = (n) => (n <= 4 ? [] : [handAct(hfSelf(n), { nameOnce: true, cond: hfCond(n) })]).concat(echo(hfSelf(n), { nameOnce: true, cond: hfCond(n) }));
+const hfText = (n) => (n <= 4
+  ? `Echo: Banish other Hellfuel units from your hand and/or grave whose Tiers total ${n} or more; summon this card from your grave. Once per turn by name.`
+  : `Hand Act / Echo: Banish Hellfuel units from your hand and/or grave whose Tiers total ${n} or more; summon this card. Once per turn by name.`);
 
 // ---- Calamity: send other cards from your hand (discarded) and/or field (destroyed) to the grave.
 const ckCost = (c) => [...c.hand(c.me), ...c.units(c.me), ...c.backs(c.me)].filter((u) => u !== c.uid);

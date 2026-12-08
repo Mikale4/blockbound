@@ -431,12 +431,12 @@ function laments() {
       art: ['knight', pal('tide', { c: 0x2f7fd8, c2: 0x9fe3ff, c3: 0xf2d0b0, weapon: 'sword', helm: 'plume', size: 0.95 })],
     }),
     U('lm_scheiren', 'Lament Scheiren', 'tide', 'Aqua', 4, 1800, 2000, 'rare', {
-      ...lm(), text: 'Hand Act: Send 1 other card from your hand to the grave; summon this card, then send the top 3 cards of your deck to the grave.',
-      fx: [{ kind: 'handAct', run: function* (c) {
-        const h = c.hand(c.me).filter((u) => u !== c.uid);
+      ...lm(), text: 'Echo: Send 1 card from your hand to the grave; summon this card from your grave, then send the top 3 cards of your deck to the grave. Once per turn by name.',
+      fx: [{ kind: 'echo', run: function* (c) {
+        const h = c.hand(c.me);
         yield* c.discardCards(yield* c.choose(h, { kind: 'discard', ai: 'low', prompt: 'Send 1 card from your hand to the grave' }));
         if (canSelf(c) && (yield* c.summon(c.uid))) yield* c.mill(3);
-      }, nameOnce: true, cond: (c) => c.hand(c.me).length > 1 && canSelf(c) }],
+      }, nameOnce: true, cond: (c) => c.hand(c.me).length > 0 && canSelf(c) }],
       art: ['mage', pal('tide', { c: 0x1d4f8c, c2: 0x9fe3ff, hat: 'hood', staff: true, size: 0.95 })],
     }),
     U('lm_kelpie', 'Lament Kelpie', 'tide', 'Beast', 3, 1200, 1500, 'common', {

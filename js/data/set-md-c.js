@@ -55,9 +55,9 @@ const LIST = [
     art: ['knight', pal('lumen', { c: 0xffffff, c2: 0xffd95a, weapon: 'staff', helm: 'halo', wings: true, size: 1.2 })],
   }),
   U('ex_meteor', 'Exalted Meteor Engine', 'lumen', 'Machine', 1, 0, 1500, 'rare', {
-    ...ex(), riteTier: 6, text: 'When offered for a Rite Summon, this counts as Tier 6.\nHand Act: Banish 1 Lumen unit from your grave; summon this card.',
-    fx: [{ kind: 'handAct', run: function* (c) {
-      const g = c.grave(c.me, { kind: 'unit', el: 'lumen' }).filter((u) => c.canBanish(u));
+    ...ex(), riteTier: 6, text: 'When offered for a Rite Summon, this counts as Tier 6.\nEcho: Banish 1 other Lumen unit from your grave; summon this card from your grave. Once per turn by name.',
+    fx: [{ kind: 'echo', run: function* (c) {
+      const g = c.grave(c.me, { kind: 'unit', el: 'lumen' }).filter((u) => u !== c.uid && c.canBanish(u));
       yield* c.banish(yield* c.choose(g, { kind: 'pick', ai: 'low', prompt: 'Banish 1 Lumen unit from your grave' }));
       if (canSelf(c)) yield* c.summon(c.uid);
     }, nameOnce: true, cond: (c) => canSelf(c) && c.grave(c.me, { kind: 'unit', el: 'lumen' }).some((u) => c.canBanish(u)) }],
@@ -372,9 +372,9 @@ const LIST = [
     art: ['sprout', pal('frost', { c: 0xffffff, c2: 0x5fa8cf, flower: true })],
   }),
   U('fb_lily', 'Frostbloom Lily', 'frost', 'Plant', 4, 1500, 3000, 'rare', {
-    ...fb(), text: 'Hand Act: Offer 1 Plant you control; summon this card.\nArrive: Summon 1 Tier 4 or lower Plant from your grave.',
+    ...fb(), text: 'Echo: Offer 1 Plant you control; summon this card from your grave. Once per turn by name.\nArrive: Summon 1 Tier 4 or lower Plant from your grave.',
     fx: [
-      { kind: 'handAct', run: function* (c) { if (canSelf(c)) yield* c.summon(c.uid); }, cost: { offer: { count: 1, filter: PLANT } }, nameOnce: true, cond: (c) => c.units(c.me, PLANT).length > 0 },
+      { kind: 'echo', run: function* (c) { if (canSelf(c)) yield* c.summon(c.uid); }, cost: { offer: { count: 1, filter: PLANT } }, nameOnce: true, cond: (c) => c.units(c.me, PLANT).length > 0 },
       arrive(function* (c) { yield* c.summonFrom('grave', { ...PLANT, maxTier: 4, mono: false }); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', { ...PLANT, maxTier: 4, mono: false }) }),
     ],
     art: ['sprout', pal('frost', { c: 0xdff4ff, c2: 0x9fc8e0, flower: true, size: 0.85 })],
@@ -462,8 +462,8 @@ const LIST = [
     art: ['knight', pal('frost', { c: 0xdff4ff, c2: 0x2f6f8f, c3: 0xf2d0b0, weapon: 'spear', helm: 'hood', size: 0.95 })],
   }),
   U('fz_tenyi', 'Tenyi Frostspirit', 'frost', 'Wyrm', 2, 0, 1000, 'rare', {
-    ...fz(), graveStack: true, text: 'It can be used as a Stack material from your grave (it is banished).\nHand Act: If you control no units, summon this card.',
-    fx: [{ kind: 'handAct', run: function* (c) { yield* c.summon(c.uid); }, nameOnce: true, cond: (c) => c.units(c.me).length === 0 && canSelf(c) }],
+    ...fz(), graveStack: true, text: 'It can be used as a Stack material from your grave (it is banished).\nEcho: If you control no units, summon this card from your grave. Once per turn by name.',
+    fx: [{ kind: 'echo', run: function* (c) { yield* c.summon(c.uid); }, nameOnce: true, cond: (c) => c.units(c.me).length === 0 && canSelf(c) }],
     art: ['serpent', pal('frost', { c: 0xffffff, c2: 0x9ff7ff, size: 0.55 })],
   }),
   U('fz_emergence', 'Frostblade Emergence', 'frost', 'Wyrm', 2, 800, 1250, 'epic', {

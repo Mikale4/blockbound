@@ -154,9 +154,9 @@ const LIST = [
     art: ['knight', pal('volt', { c: 0x2f5fa8, c2: 0xff4f6a, c3: 0xf2d0b0, weapon: 'sword', hair: 0x2b2f3a, size: 0.9 })],
   }),
   U('sa_roze', 'Sky Ace Roze', 'volt', 'Warrior', 4, 1500, 2000, 'rare', {
-    ...sa(), text: 'Hand Act: If your opponent controls a unit summoned from their Forge, summon this card.\nArrive: Add 1 Sky Ace Spell from your deck to your hand. Once per turn by name.',
+    ...sa(), text: 'Echo: If your opponent controls a unit summoned from their Forge, summon this card from your grave. Once per turn by name.\nArrive: Add 1 Sky Ace Spell from your deck to your hand. Once per turn by name.',
     fx: [
-      handAct(function* (c) { yield* c.summon(c.uid); }, { nameOnce: true, cond: (c) => canSelf(c) && c.units(c.opp).some((u) => ['stack', 'bond', 'ascend'].includes(c.how(u))) }),
+      echo(function* (c) { yield* c.summon(c.uid); }, { nameOnce: true, cond: (c) => canSelf(c) && c.units(c.opp).some((u) => ['stack', 'bond', 'ascend'].includes(c.how(u))) }),
       arrive(function* (c) { yield* c.search({ arch: 'skyace', kind: 'spell' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'skyace', kind: 'spell' }).length > 0 }),
     ],
     art: ['knight', pal('volt', { c: 0xff4f6a, c2: 0x2f5fa8, c3: 0xf2d0b0, weapon: 'spear', hair: 0xffe066, size: 0.9 })],
