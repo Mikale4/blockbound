@@ -45,12 +45,11 @@ export const onSummon = (run, cond = () => true) => cast(function* (c) { yield* 
 export const ambushSelf = (when, then = null, cond = () => true) => ambush(when, function* (c) { if ((yield* c.summon(c.uid)) && then) yield* then(c); }, { cond: (c) => canSelf(c) && cond(c) });
 
 // ------------------------------------------------------------------ decks
-// Generic cards that fill out each starter after its own cards, and extra cards for champion lists.
-const STAPLES = [['n_sinkhole', 2], ['n_secondwind', 2], ['n_treasure', 2], ['ht_ashwisp', 2], ['n_shatter', 2], ['n_stonewall', 1], ['n_patch', 1], ['n_quickshield', 1], ['n_recoil', 1], ['ht_bell', 1], ['ht_gamma', 1], ['ht_lynx', 1], ['n_sinkhole', 1], ['n_secondwind', 1]];
-const TOPUP = ['n_treasure', 'n_shatter', 'ht_swarmscout', 'ht_hourglass', 'n_patch', 'n_quickshield', 'n_recoil', 'n_stonewall', 'ht_bell', 'ht_gamma', 'ht_lynx'];
+// Each starter holds the archetype's own cards; decks.js fills the rest with cards that suit it
+// (see deckfill.js), so no generic staples are added here.
 const copies = (c) => (c.limit === 1 || c.rarity === 'legendary' ? 1 : c.rarity === 'epic' ? 2 : 3);
 
-// info: { arch: { name, master, mascot, blurb, staples? } }. Returns DECKS in the md.js shape.
+// info: { arch: { name, master, mascot, blurb } }. Returns DECKS in the md.js shape.
 export function buildDecks(list, info) {
   const out = {};
   for (const [a, x] of Object.entries(info)) {
@@ -60,18 +59,8 @@ export function buildDecks(list, info) {
     let n = main.reduce((k, [, m]) => k + m, 0);
     // Too many: trim the most-copied commons first.
     while (n > 40) { const i = main.findIndex(([id, m]) => m > 1 && CARDS_RAR(list, id) !== 'legendary'); if (i < 0) break; main[i][1]--; n--; }
-    for (const [id, m] of x.staples || STAPLES) { if (n >= 40) break; const k = Math.min(m, 40 - n); const at = main.find(([y]) => y === id); if (at) at[1] += k; else main.push([id, k]); n += k; }
-    // Still short: top up with more generic cards (up to 3 copies each).
-    for (const id of TOPUP) {
-      if (n >= 40) break;
-      const at = main.find(([y]) => y === id);
-      const k = Math.min(3 - (at ? at[1] : 0), 40 - n);
-      if (k <= 0) continue;
-      if (at) at[1] += k; else main.push([id, k]);
-      n += k;
-    }
     forge.push(['n_construct', 1]);
-    out[a] = { name: x.name, mascot: x.mascot, blurb: x.blurb, main, forge, master: { name: x.master, extra: [['ht_ashwisp', 1], ['ht_bell', 1]] } };
+    out[a] = { name: x.name, mascot: x.mascot, blurb: x.blurb, main, forge, master: { name: x.master, extra: [] } };
   }
   return out;
 }

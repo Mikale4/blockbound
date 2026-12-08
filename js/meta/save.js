@@ -3,6 +3,7 @@
 import { CARDS, DECK_MIN, DECK_MAX, FORGE_MAX } from '../engine/core.js';
 import { COLLECTIBLE, RARITY, ARCHES, cardLimit } from '../data/cards.js';
 import { STARTERS } from '../data/decks.js';
+import { fillCounts, isPadding, isRemovalHandTrap } from '../data/deckfill.js';
 import { RANKS, STARS_PER_RANK, PACK_COST, KIT_COST, openPack } from '../data/meta.js';
 import { record, questState, freshState, seedQuests } from './quests.js';
 
@@ -82,9 +83,36 @@ export function migrateDecks(save) {
   save.rules = RULES;
 }
 
-// Fill a deck's main to `target` with cards that suit what is already in it: owned cards, or with
-// `give`, common cards given to the player. Returns how many were added.
+// The archetype a deck is built around: its own `arch`, or the one most of its cards belong to.
+export function deckArchetype(deck) {
+  if (deck.arch && ARCHES[deck.arch]) return deck.arch;
+  const n = {};
+  for (const id of deck.main) { const a = CARDS[id] && CARDS[id].arch; if (a) n[a] = (n[a] || 0) + 1; }
+  const best = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+  return best && n[best] >= Math.max(4, deck.main.length * 0.25) ? best : null;
+}
+
+// Fill a deck's main to `target` with cards that suit what is already in it (see deckfill.js): its
+// archetype's cards, removal or draw hand traps, then cards of its kin and element. Only owned
+// cards are used; with `give`, common cards the player lacks are given to them. Generic padding
+// (Sinkhole, Second Wind and the like) is used only when nothing else is owned. Returns how many were added.
 export function fillDeck(save, deck, target = DECK_MIN, { give = false } = {}) {
+  const before = deck.main.length;
+  const count = {};
+  for (const id of deck.main) count[id] = (count[id] || 0) + 1;
+  const usable = (id) => Math.max(owned(save, id), give && CARDS[id].rarity === 'common' ? cardLimit(id) : 0);
+  const arch = deckArchetype(deck);
+  if (arch) fillCounts(arch, count, target, { handTraps: 4, canUse: usable });
+  const add = (id) => {
+    if (give && owned(save, id) <= deck.main.filter((x) => x === id).length) grant(save, [id]);
+    deck.main.push(id);
+  };
+  for (const [id, n] of Object.entries(count)) {
+    const have = deck.main.filter((x) => x === id).length;
+    for (let i = have; i < n && deck.main.length < target; i++) add(id);
+  }
+  if (deck.main.length >= target) return deck.main.length - before;
+  // Still short (no archetype, or not enough of its cards owned): owned cards by element and kind.
   const els = {};
   for (const id of deck.main) if (CARDS[id] && CARDS[id].el) els[CARDS[id].el] = (els[CARDS[id].el] || 0) + 1;
   const favourite = Object.keys(els).sort((a, b) => els[b] - els[a])[0];
@@ -92,14 +120,14 @@ export function fillDeck(save, deck, target = DECK_MIN, { give = false } = {}) {
     const d = CARDS[id];
     let v = { common: 1, rare: 2, epic: 3, legendary: 4 }[d.rarity];
     if (favourite && (d.el === favourite || (d.arch && ARCHES[d.arch].el === favourite))) v += 5;
-    if (deck.arch && d.arch === deck.arch) v += 3;
-    if (!d.arch) v += 2;
+    if (arch && d.arch === arch) v += 3;
+    if (isRemovalHandTrap(id)) v += 3;
+    if (isPadding(id)) v -= 8;
     if (d.kind === 'unit' && d.tier <= 4) v += 1;
     return v;
   };
-  const pool = give ? COLLECTIBLE.filter((id) => CARDS[id].rarity === 'common') : COLLECTIBLE.filter((id) => owned(save, id) > 0);
+  const pool = give ? COLLECTIBLE.filter((id) => CARDS[id].rarity === 'common' || owned(save, id) > 0) : COLLECTIBLE.filter((id) => owned(save, id) > 0);
   const cands = pool.filter((id) => !CARDS[id].mono).sort((a, b) => score(b) - score(a));
-  const before = deck.main.length;
   for (const id of cands) {
     while (deck.main.length < target) {
       if (give && owned(save, id) < cardLimit(id) && deck.main.filter((x) => x === id).length >= owned(save, id)) grant(save, [id]);

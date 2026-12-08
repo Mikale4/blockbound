@@ -56,6 +56,9 @@ full screen.
 - **Nineteen starter decks** of 40 cards, one picked at the start; a deck builder with search,
   sorting (type, name, ATK, HP, Tier, rarity, Element, copies owned), filters (type, Element,
   archetype, rarity, Tier, owned, in deck, new) and auto-fill; as many decks as you like.
+  Starter and champion lists, and auto-fill, fill a deck with its own archetype first, then a few
+  hand traps that destroy, banish or bounce a unit or draw cards, then other units of the same kin
+  and Element. Generic spells and traps are never used as padding.
 - **Solo**: nineteen paths of four duels, each ending with a champion. First clears award
   Crystals and a card from that path, including each path's Legendary. You can borrow the
   path's deck.
@@ -144,6 +147,7 @@ js/data/set-*.js            the expansions: rally (Warband, Corsair), relic (Rel
                             aether, wilds (Mothkin, Vesper,
                             Gearwright) and support (neutral cards and generic Monoliths)
 js/data/decks.js            starter and champion decks
+js/data/deckfill.js         what fills a deck's empty slots (lists and auto-fill)
 js/data/meta.js             packs, solo paths, ranks, missions
 js/meta/save.js             collection, crafting, decks, missions, ranks
 js/meta/profiles.js         profiles on this device: names, passwords, a save each
