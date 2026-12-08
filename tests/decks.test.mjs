@@ -21,7 +21,7 @@ const SETS = new Set([...FORGE_FIRST, ...FORGE_SECOND, ...ASHMARK_FORGE].map(([i
 
 test('the generic main-deck cards are the ones the player chose', () => {
   const chosen = ['n_nullwisp', 'ht_marsh', 'ht_reaper', 'ht_puff', 'mg_echo', 'ht_grudgeimp', 'py_coil', 'ht_gamma', 'ht_bell', 'ht_ogre',
-    't_siren', 'br_albin', 'k9_chief', 'mg_dragon', 'ht_starfall', 'mg_illusoria', 'cs_morrow', 'vs_bloodrite', 'vs_feast'];
+    't_siren', 'br_albin', 'k9_chief', 'mg_dragon', 'ht_starfall', 'mg_illusoria', 'cs_morrow', 'vs_bloodrite', 'vs_feast', 'mg_oneira'];
   assert.deepEqual([...GENERIC_MAIN].sort(), [...chosen].sort());
   for (const id of ['ht_ashwisp', 'ht_hourglass', 'ht_lynx', 'ht_swarmscout', 'n_sinkhole', 'n_secondwind', 'n_treasure', 'n_shatter']) assert.ok(isPadding(id), id);
 });

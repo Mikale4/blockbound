@@ -23,7 +23,7 @@ const DRAW = [['vs_bloodrite', 3], ['ht_grudgeimp', 2], ['mg_echo', 2], ['vs_fea
 const ANSWERS = [
   ['ht_gamma', 2], ['ht_bell', 2], ['ht_ogre', 2], ['t_siren', 2], ['mg_dragon', 2], ['ht_reaper', 2],
   ['ht_puff', 2], ['ht_marsh', 2], ['py_coil', 2], ['n_nullwisp', 2],
-  ['cs_morrow', 1], ['mg_illusoria', 1], ['k9_chief', 1], ['ht_starfall', 1],
+  ['cs_morrow', 1], ['mg_illusoria', 1], ['k9_chief', 1], ['ht_starfall', 1], ['mg_oneira', 1],
 ];
 // Ashmark Exile Albin only works with Ashmark Forge units in the Forge, so it comes last and brings them.
 const ALBIN = 'br_albin';
@@ -33,11 +33,11 @@ const GENERIC = new Set(GENERIC_MAIN);
 
 // The order each plan reaches for them: [id, copies so far]. Repeating an id raises its copies.
 const ORDER = {
-  first: [['vs_bloodrite', 2], ['ht_grudgeimp', 2], ['mg_echo', 2], ['ht_gamma', 2], ['ht_bell', 2], ['ht_ogre', 2],
+  first: [['vs_bloodrite', 2], ['ht_grudgeimp', 2], ['mg_echo', 2], ['ht_gamma', 2], ['ht_bell', 2], ['ht_ogre', 2], ['mg_oneira', 1],
     ['vs_feast', 1], ['t_siren', 2], ['n_nullwisp', 2], ['ht_reaper', 2], ['mg_dragon', 1], ['cs_morrow', 1], ['mg_illusoria', 1],
     ['k9_chief', 1], ['ht_marsh', 2], ['ht_puff', 1], ['py_coil', 1], ['vs_bloodrite', 3], ['vs_feast', 2], ['ht_puff', 2], ['py_coil', 2],
     ['mg_dragon', 2], ['ht_starfall', 1], [ALBIN, 2]],
-  second: [['ht_gamma', 2], ['ht_bell', 2], ['ht_ogre', 2], ['t_siren', 2], ['mg_dragon', 2], ['ht_reaper', 2], ['cs_morrow', 1],
+  second: [['ht_gamma', 2], ['ht_bell', 2], ['ht_ogre', 2], ['t_siren', 2], ['mg_dragon', 2], ['mg_oneira', 1], ['ht_reaper', 2], ['cs_morrow', 1],
     ['mg_illusoria', 1], ['k9_chief', 1], ['ht_puff', 2], ['ht_marsh', 2], ['py_coil', 2], ['ht_grudgeimp', 2], ['vs_bloodrite', 2],
     ['n_nullwisp', 2], ['mg_echo', 1], ['vs_feast', 1], ['ht_starfall', 1], ['mg_echo', 2], ['vs_bloodrite', 3], ['vs_feast', 2], [ALBIN, 2]],
 };

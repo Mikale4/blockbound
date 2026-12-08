@@ -693,6 +693,8 @@ function patience(s, me, event, option) {
     return cheap * more * (s.phase === 'main2' ? 0.5 : 1);
   }
   if (event.t === 'attack' && event.player === o && c.zone === 'hand' && d.fx.some((e) => e.kind === 'flash')) {
+    // A Flash that clears the whole board gains nothing by waiting for a bigger attacker.
+    if (/all units your opponent controls/i.test(d.text || '')) return 0;
     const av = s.cards[event.uid] ? atkOf(s, event.uid) : 0;
     const bigger = unitsOf(s, o).some((u) => u !== event.uid && canAttack(s, u) && atkOf(s, u) > av + 300);
     return bigger ? 0.6 : 0;

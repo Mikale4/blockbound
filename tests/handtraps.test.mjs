@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/data/cards.js';
 import { createDuel, place, newCard, DECK_MIN } from '../js/engine/core.js';
-import { doAction } from '../js/engine/rules.js';
+import { doAction, duel } from '../js/engine/rules.js';
 import { runSync } from '../js/engine/runner.js';
 import { makeAI } from '../js/engine/ai.js';
 
@@ -60,5 +60,25 @@ for (const level of ['normal', 'auto']) {
     runSync(doAction(s, 1, { type: 'summon', uid: ogre }), s, withAI(level));
     assert.equal(s.cards[siren].zone, 'grave', 'Siren was used');
     assert.equal(s.cards[ogre].zone, 'hand');
+  });
+
+  test(`${level}: Oneira wipes the attacker's board on the first attack`, () => {
+    const s = setup(6);
+    const oneira = give(s, 0, 'mg_oneira', 'hand');
+    const a = give(s, 1, 'n_squire', 'unit');
+    const b = give(s, 1, 'wb_ogre', 'unit');
+    for (const u of [a, b]) s.cards[u].faceUp = true;
+    const ai = makeAI(level);
+    let attacked = false;
+    // Player 1's turn through the real turn loop: straight to battle, one attack, then stop.
+    runSync((function* () { s.phase = 'start'; yield* duel(s); })(), s, (st, req) => {
+      if (req.player === 0 && req.decide === 'respond') return ai(st, req);
+      if (req.decide === 'main' && st.active === 1) return attacked ? (st.winner = 0, { type: 'end' }) : { type: 'battle' };
+      if (req.decide === 'battle' && !attacked && req.attacks.length) { attacked = true; return { type: 'attack', uid: a, target: null }; }
+      return ender(st, req);
+    }, { maxSteps: 4000 });
+    assert.ok(attacked);
+    assert.equal(s.cards[oneira].zone, 'grave', 'Oneira was used');
+    assert.equal(s.players[1].units.filter((u) => u != null).length, 0, 'their units are gone');
   });
 }
