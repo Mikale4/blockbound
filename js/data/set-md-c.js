@@ -124,8 +124,8 @@ const LIST = [
     art: ['mage', pal('lumen', { c: 0x2b2f3a, c2: 0x8ff3ff, hat: 'hood', lantern: true, size: 0.9 })],
   }),
   U('ss_irene', 'Sister Irene', 'lumen', 'Fairy', 4, 1400, 2000, 'common', {
-    ...ss(), text: 'Arrive: Shuffle 1 card from your opponent\'s grave into their deck.',
-    fx: [arrive(function* (c) { yield* c.shuffleIn(c.targets); }, { target: { side: 'opp', zone: 'grave', ai: 'best' } })],
+    ...ss(), text: 'Arrive: Add 1 Sisterhood Spell or Trap from your deck to your hand. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.search({ arch: 'sister', fn: (s, u, card, d) => d.kind !== 'unit' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'sister', fn: (s, u, card, d) => d.kind !== 'unit' }).length > 0 })],
     art: ['knight', pal('lumen', { c: 0x2b2f3a, c2: 0xff9fe8, c3: 0xf2d0b0, weapon: 'staff', hair: 0xb9a7ff, size: 0.9 })],
   }),
   U('ss_martha', 'Sister Martha', 'lumen', 'Fairy', 2, 500, 1500, 'epic', {

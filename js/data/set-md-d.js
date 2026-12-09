@@ -100,7 +100,7 @@ const LIST = [
     ],
     art: ['icon', { i: 'moon', c: 0x2e1f4a, c2: 0x5a3d8f, a: 0xd9a03c }],
   }),
-  T('br_retribution', 'Ashmark Retribution', 'normal', 'rare', {
+  T('br_retribution', 'Ashmark Reprisal', 'normal', 'rare', {
     ...br(), text: 'When your opponent summons a unit from their Forge: return it to the Forge, then draw 1 card.',
     fx: [cast(function* (c) { const u = summoned(c); if (live(c, u)) yield* c.bounce(u); yield* c.draw(1); }, { when: 'summon', cond: (c) => live(c, summoned(c)) && fromForge(c) })],
     art: ['icon', { i: 'seal', c: 0xff4fd8, c2: 0x2e1f4a, a: 0xffffff }],

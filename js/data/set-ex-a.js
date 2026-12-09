@@ -424,11 +424,12 @@ const LIST = [
     art: ['drake', pal('volt', { c: 0x3b4a1a, c2: 0xd8ff3a, a: 0x7cf0ff, wings: true, horns: true, spikes: true, size: 1.3 })],
   }),
   U('wy_stonescale', 'Stonescale Wyrmlord', 'stone', 'Dragon', 7, 2600, 7000, 'epic', {
-    ...wy(), text: `${LORD_TEXT}\nArrive: If this was summoned from the hand by its own effect, banish up to 2 cards from your opponent's grave.`,
+    ...wy(), text: `${LORD_TEXT}\nArrive: If this was summoned from the hand by its own effect, banish up to 2 cards from your opponent's grave, then draw 1 card.`,
     fx: [lordAct(), arrive(function* (c) {
       const g = c.grave(c.opp).filter((u) => c.canBanish(u));
       if (g.length) yield* c.banish(yield* c.choose(g, { count: Math.min(2, g.length), min: 1, ai: 'best', prompt: 'Banish up to 2 cards from your opponent\'s grave' }));
-    }, { cond: (c) => !!c.card.flags.ruler && c.grave(c.opp).length > 0 })],
+      yield* c.draw(1);
+    }, { cond: (c) => !!c.card.flags.ruler })],
     art: ['drake', pal('stone', { c: 0x5f645e, c2: 0x8f958c, a: 0xffb259, wings: true, horns: true, armor: true, size: 1.3 })],
   }),
   U('wy_galeling', 'Galescale Hatchling', 'volt', 'Dragon', 3, 1000, 1500, 'common', {

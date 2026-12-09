@@ -10,6 +10,7 @@ import {
   pal, arrive, fall, act, cast, aura, watch, flash, ambush, echo, canSelf,
   unitUp, mineUp, isArch, self, oppUnit, myUnit, attacker, attacked, summoned, activation, U, M, B, S, T,
 } from './cardkit.js';
+import { archOffer, UF } from './nxkit.js';
 
 const A = (arch) => (o = {}) => ({ arch, ...o });
 const th = A('thornwood'), pw = A('plumewild'), pr = A('primal'), dv = A('delver'), tb = A('throne'), mt = A('magnetron');
@@ -60,7 +61,7 @@ const LIST = [
     art: ['spirit', pal('grove', { c: 0xffd23c, c2: 0x4f9a3e })],
   }),
   U('th_queen', 'Thornwood Dryad Queen', 'grove', 'Elf', 7, 2600, 5500, 'epic', {
-    ...th(), text: 'Arrive: Add up to 2 Spells or Traps from your grave to your hand.',
+    ...th(), offer: archOffer('thornwood'), text: 'If you control a Thornwood unit, this needs only 1 offering.\nArrive: Add up to 2 Spells or Traps from your grave to your hand.',
     fx: [arrive(function* (c) { yield* c.recover(ST, { count: 2, min: 1 }); }, { cond: (c) => c.grave(c.me, ST).length > 0 })],
     art: ['mage', pal('grove', { c: 0x4f9a3e, c2: 0xffd23c, hat: 'crown', staff: true, size: 1.25 })],
   }),
@@ -166,7 +167,7 @@ const LIST = [
     ],
     art: ['icon', { i: 'cloud', c: 0xffffff, c2: 0x4f9a3e, a: 0xffd23c }],
   }),
-  S('pw_migration', 'Great Migration', 'normal', 'rare', {
+  S('pw_migration', 'Skyward Exodus', 'normal', 'rare', {
     ...pw(), text: 'Banish 2 Beasts or Birds from your grave; draw 2 cards.',
     fx: [cast(function* (c) {
       const g = c.grave(c.me, WING).filter((u) => c.canBanish(u));
@@ -346,11 +347,11 @@ const LIST = [
     art: ['icon', { i: 'crystal', c: 0x7cf0ff, c2: 0x5f645e, a: 0xffffff }],
   }),
   T('dv_cavein', 'Cave-In', 'normal', 'common', {
-    ...dv(), text: 'When an opponent\'s unit declares an attack: negate the attack; look at the top 3 cards of your deck and put them on the bottom, and deal 300 damage to your opponent for each Stone unit among them.',
+    ...dv(), text: 'When an opponent\'s unit declares an attack: negate the attack; look at the top 3 cards of your deck, add 1 Stone unit among them to your hand and put the rest on the bottom, then deal 300 damage to your opponent for each Stone unit you saw.',
     fx: [cast(function* (c) {
       c.negateAttack(false);
       const n = c.deck(c.me).slice(-3).filter((u) => c.is(u, STONE)).length;
-      yield* c.excavate(3, { fn: () => false });
+      yield* c.excavate(3, STONE);
       if (n) yield* c.damage(c.opp, 300 * n);
     }, { when: 'attack' })],
     art: ['icon', { i: 'rocks', c: 0x8f958c, c2: 0x5f645e, a: 0x7cf0ff }],
@@ -366,7 +367,14 @@ const LIST = [
     art: ['mage', pal('stone', { c: 0x8f958c, c2: 0x7cf0ff, hat: 'hood', staff: true, size: 1.15 })],
   }),
   B('dv_titan', 'Delver Titan of the Deep', 'stone', 'Golem', 9, 3200, 8000, 'epic', [{ arch: 'delver' }, STONE, STONE], '1 Delver unit + 2 Stone units', {
-    ...dv(), kw: ['guard', 'sturdy'], text: 'Bond: 1 Delver unit + 2 Stone units.\nGuard. Sturdy.',
+    ...dv(), kw: ['guard', 'sturdy'], text: 'Bond: 1 Delver unit + 2 Stone units.\nGuard. Sturdy.\nArrive: Look at the top 5 cards of your deck and put them on the bottom; destroy cards your opponent controls, up to the number of Stone units among them (at most 2).',
+    fx: [arrive(function* (c) {
+      const n = Math.min(2, c.deck(c.me).slice(-5).filter((u) => c.is(u, STONE)).length);
+      yield* c.excavate(5, { fn: () => false });
+      if (!n) return;
+      const opts = [...c.units(c.opp), ...c.backs(c.opp)];
+      if (opts.length) yield* c.destroy(yield* c.choose(opts, { kind: 'target', count: n, min: 1, ai: 'high', prompt: `Destroy up to ${n} of your opponent's cards` }));
+    }, { cond: (c) => c.deck(c.me).length > 0 })],
     art: ['golem', pal('stone', { c: 0x3b4252, c2: 0x7cf0ff, a: 0xffe066, crystals: true, horns: true, size: 1.5 })],
   }),
 
@@ -403,8 +411,11 @@ const LIST = [
     art: ['knight', pal('frost', { c: 0xdff4ff, c2: 0x5fa8cf, weapon: 'staff', helm: 'crown', cape: 0x7fe9ff, size: 1.2 })],
   }),
   U('tb_guard', 'Throne Guard', 'stone', 'Warrior', 2, 1000, 1500, 'rare', {
-    ...tb(), text: 'Ambush: When your opponent summons a unit: summon this card from your hand.',
-    fx: [ambush('summon', function* (c) { yield* c.summon(c.uid); }, { cond: canSelf })],
+    ...tb(), text: 'Ambush: When your opponent summons a unit: summon this card from your hand.\nFall: If this card was offered, add 1 Tier 5 or higher Throneborn unit from your deck to your hand.',
+    fx: [
+      ambush('summon', function* (c) { yield* c.summon(c.uid); }, { cond: canSelf }),
+      fall(function* (c) { yield* c.search(UF('throne', { minTier: 5 })); }, { cond: (c) => c.extra.reason === 'offer' && c.deck(c.me, UF('throne', { minTier: 5 })).length > 0 }),
+    ],
     art: ['knight', pal('stone', { c: 0x9aa3b5, c2: 0xd9a03c, c3: 0xf2d0b0, weapon: 'spear', shield: true, helm: 'visor', size: 0.7 })],
   }),
   U('tb_decree', 'Throne Decree Owl', 'stone', 'Bird', 3, 0, 2500, 'epic', {

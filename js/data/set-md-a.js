@@ -9,8 +9,9 @@
 import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, hit, act, cast, aura, atEnd, watch, flash, ambush, handAct, buried, forgeAmbush, backAct, canSelf,
-  unitUp, mineUp, isArch, self, oppUnit, myUnit, attacker, attacked, summoned, activation, theirMain, U, M, B, S, T,
+  unitUp, mineUp, isArch, self, oppUnit, myUnit, attacker, attacked, summoned, activation, theirMain, U, M, B, S, T, vanish
 } from './cardkit.js';
+import { UF } from './nxkit.js';
 
 const A = (arch) => (o = {}) => ({ arch, ...o });
 const wy = A('wyrmlord'), py = A('pyreborn'), rs = A('rescue'), lm = A('lament'), fa = A('fathom'), mw = A('maidwyrm');
@@ -60,8 +61,11 @@ const LIST = [
     art: ['drake', pal('ember', { c: 0xd8432f, c2: 0x8c2a1f, a: 0xffe066, wings: true, size: 0.9 })],
   }),
   U('wy_battlefire', 'Battlefire Drake', 'ember', 'Dragon', 4, 1900, 2500, 'rare', {
-    ...wy(), text: 'During your Battle Phase, Dragons you control gain 500 ATK.',
-    fx: [aura((s, src, t) => (mineUp(src, t) && CARDS[t.id].kin === 'Dragon' && s.phase === 'battle' && s.active === src.side ? { atk: 500 } : null))],
+    ...wy(), text: 'During your Battle Phase, Dragons you control gain 500 ATK.\nWhen this card is banished: add 1 Tier 7 or higher Wyrmlord unit from your deck to your hand. Once per turn by name.',
+    fx: [
+      aura((s, src, t) => (mineUp(src, t) && CARDS[t.id].kin === 'Dragon' && s.phase === 'battle' && s.active === src.side ? { atk: 500 } : null)),
+      vanish(function* (c) { yield* c.search(UF('wyrmlord', { minTier: 7 })); }, { nameOnce: true, cond: (c) => c.deck(c.me, UF('wyrmlord', { minTier: 7 })).length > 0 }),
+    ],
     art: ['drake', pal('ember', { c: 0xff7a2c, c2: 0x8c2a1f, wings: true, spikes: true, size: 0.95 })],
   }),
   U('wy_guard', 'Ember Wyrmguard', 'ember', 'Dragon', 3, 1200, 2000, 'rare', {
@@ -457,8 +461,15 @@ function laments() {
       art: ['mage', pal('tide', { c: 0x0d1f3a, c2: 0x9fe3ff, hat: 'point', lantern: true, size: 0.75 })],
     }),
     U('lm_wailer', 'Lament Wailer', 'tide', 'Aqua', 2, 600, 1000, 'rare', {
-      ...lm(), text: 'Ambush: When your opponent summons a unit from their grave: summon this card from your hand, then banish that unit.',
-      fx: [ambush('summon', function* (c) { const u = summoned(c); if (yield* c.summon(c.uid)) { if (live(c, u)) yield* c.banish(u); } }, { cond: (c) => canSelf(c) && live(c, summoned(c)) && c.from(summoned(c)) === 'grave' })],
+      ...lm(), text: 'When this card is sent from your hand or deck to the grave: send the top 2 cards of your deck to the grave, then banish 1 card from your opponent\'s grave. Once per turn by name.\nAmbush: When your opponent summons a unit from their grave: summon this card from your hand, then banish that unit.',
+      fx: [
+        buried(function* (c) {
+          yield* c.mill(2);
+          const [g] = yield* c.choose(c.grave(c.opp).filter((u) => c.canBanish(u)), { kind: 'pick', ai: 'best', prompt: 'Banish 1 card from your opponent\'s grave' });
+          if (g != null) yield* c.banish(g);
+        }, { nameOnce: true }),
+        ambush('summon', function* (c) { const u = summoned(c); if (yield* c.summon(c.uid)) { if (live(c, u)) yield* c.banish(u); } }, { cond: (c) => canSelf(c) && live(c, summoned(c)) && c.from(summoned(c)) === 'grave' }),
+      ],
       art: ['spirit', pal('tide', { c: 0x9fe3ff, c2: 0x5fa8cf })],
     }),
     U('lm_ishana', 'Tomb Seer Ishana', 'tide', 'Mage', 3, 1000, 2500, 'rare', {

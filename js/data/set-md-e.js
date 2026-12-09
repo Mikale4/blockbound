@@ -8,8 +8,9 @@
 import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, watch, flash, ambush, echo, handAct, vanish, backAct, canSelf,
-  unitUp, mineUp, isArch, self, oppUnit, myUnit, attacker, summoned, activation, fromForge, U, M, B, S, T,
+  unitUp, mineUp, isArch, self, oppUnit, myUnit, attacker, summoned, activation, fromForge, U, M, B, S, T, hit
 } from './cardkit.js';
+import { archOffer, UF } from './nxkit.js';
 
 const A = (arch) => (o = {}) => ({ arch, ...o });
 const cw = A('codeweave'), sa = A('skyace'), ar = A('arcanum'), dd = A('doodle'), ml = A('melody'), rf = A('riftbound');
@@ -43,7 +44,7 @@ const scaleText = (n) => `Scale ${n}.\nHand Act: Put this card face-up in your b
 
 const LIST = [
   U('tok_drone', 'Sky Ace Drone', 'volt', 'Machine', 1, 0, 1500, 'common', {
-    collectible: false, token: true, text: 'A Sky Ace Drone token.', art: ['bot', pal('volt', { c: 0x2f5fa8, type: 'drone', size: 0.5 })],
+    collectible: false, token: true, arch: 'skyace', text: 'A Sky Ace Drone token. It counts as a Sky Ace unit.', art: ['bot', pal('volt', { c: 0x2f5fa8, type: 'drone', size: 0.5 })],
   }),
 
   // ================================================================ CODEWEAVE (Volt cyber programs)
@@ -137,7 +138,8 @@ const LIST = [
     art: ['knight', pal('volt', { c: 0x2b2f3a, c2: 0x7cf0ff, weapon: 'sword', helm: 'visor', wings: true, size: 1.35 })],
   }),
   B('cw_cyberend', 'Cyber End Codeweave', 'volt', 'Dragon', 10, 3500, 7000, 'legendary', [{ fn: (s, u, card, d) => d.id === 'cw_core' }, { kind: 'unit', kin: 'Machine' }, { kind: 'unit', kin: 'Machine' }], 'Cyber Core Dragon + 2 Machines', {
-    ...cw(), limit: 1, kw: ['pierce'], text: 'Bond: Cyber Core Dragon + 2 Machines.\nPierce.',
+    ...cw(), limit: 1, kw: ['pierce'], text: 'Bond: Cyber Core Dragon + 2 Machines.\nPierce.\nArrive: Destroy up to 2 cards your opponent controls.',
+    fx: [arrive(function* (c) { yield* c.destroy(c.targets.filter((u) => live(c, u))); }, { target: { side: 'opp', zone: 'field', count: 2, min: 1 } })],
     art: ['drake', pal('volt', { c: 0xc9d3e0, c2: 0x2f5fa8, a: 0x7cf0ff, wings: true, armor: true, heads: 3, crown: true, size: 1.5 })],
   }),
 
@@ -220,7 +222,8 @@ const LIST = [
     art: ['knight', pal('volt', { c: 0x2f5fa8, c2: 0x9ff7ff, weapon: 'staff', wings: true, size: 1.05 })],
   }),
   B('sa_hayate', 'Sky Ace Hayate', 'volt', 'Machine', 4, 1500, 2500, 'rare', [isRaye], 'Sky Ace Raye', {
-    ...sa(), kw: ['swift', 'twin'], text: 'Bond: Sky Ace Raye.\nSwift. Twin.',
+    ...sa(), kw: ['swift', 'twin'], text: 'Bond: Sky Ace Raye.\nSwift. Twin.\nWhen this deals battle damage to your opponent: add 1 Sky Ace Spell from your grave to your hand.',
+    fx: [hit(function* (c) { yield* c.recover({ kind: 'spell', arch: 'skyace' }); }, { cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid && c.grave(c.me, { kind: 'spell', arch: 'skyace' }).length > 0 })],
     art: ['knight', pal('volt', { c: 0xd8ff3a, c2: 0x2b2f3a, weapon: 'spear', wings: true, size: 1.05 })],
   }),
   B('sa_zeke', 'Sky Ace Zeke', 'volt', 'Machine', 8, 3000, 6000, 'legendary', [{ arch: 'skyace', mono: true }, { kind: 'unit' }], '1 Sky Ace Forge unit + 1 unit', {
@@ -239,8 +242,8 @@ const LIST = [
     art: ['mage', pal('aether', { c: 0x3a1f5f, c2: 0xffe066, hat: 'point', lantern: true, size: 1.0 })],
   }),
   U('ar_sorcerer', 'Arcanum Dark Sorcerer', 'aether', 'Mage', 7, 2500, 5000, 'epic', {
-    ...ar(), text: 'Arrive: Destroy 1 Spell or Trap card your opponent controls.',
-    fx: [arrive(function* (c) { yield* c.destroy(c.targets); }, { target: { side: 'opp', zone: 'back' } })],
+    ...ar(), text: 'Arrive: Destroy up to 2 Spell or Trap cards your opponent controls.',
+    fx: [arrive(function* (c) { yield* c.destroy(c.targets.filter((u) => live(c, u))); }, { target: { side: 'opp', zone: 'back', count: 2, min: 1 } })],
     art: ['mage', pal('aether', { c: 0x3a1f5f, c2: 0xff86dd, hat: 'point', staff: true, size: 1.25 })],
   }),
   U('ar_apprentice', 'Arcanum Apprentice', 'aether', 'Mage', 2, 800, 1500, 'common', {
@@ -322,21 +325,26 @@ const LIST = [
     art: ['icon', { i: 'scroll', c: 0xffe066, c2: 0xff4f6a, a: 0x7cf0ff }],
   }),
   U('dd_mermaid', 'Doodle Mermaid', 'aether', 'Aqua', 4, 1400, 3000, 'common', {
-    ...DOODLE(), text: 'It can only be summoned while Doodle World is in play.', flavor: 'She swims through ink.',
+    ...DOODLE(), text: 'It can only be summoned while Doodle World is in play.\nArrive: Return 1 Spell or Trap card your opponent controls to the hand.\nWhen this deals battle damage to your opponent: draw 1 card.', flavor: 'She swims through ink.',
+    fx: [
+      arrive(function* (c) { const [b] = yield* c.choose(c.backs(c.opp), { kind: 'target', ai: 'high', prompt: 'Return 1 Spell or Trap to the hand' }); if (b != null) yield* c.bounce(b); }, { cond: (c) => c.backs(c.opp).length > 0 }),
+      hit(function* (c) { yield* c.draw(1); }, { cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid }),
+    ],
     art: ['serpent', pal('aether', { c: 0x7cf0ff, c2: 0xff86dd, fins: true, size: 0.85 })],
   }),
   U('dd_dragon', 'Doodle Bright-Eyes Dragon', 'aether', 'Dragon', 8, 3000, 5000, 'epic', {
-    ...DOODLE(), text: 'It can only be summoned while Doodle World is in play.\nArrive: Destroy 1 card your opponent controls.',
+    ...DOODLE(), offer: archOffer('doodle'), text: 'It can only be summoned while Doodle World is in play.\nIf you control a Doodle unit, this needs only 1 offering.\nArrive: Destroy 1 card your opponent controls.',
     fx: [arrive(function* (c) { yield* c.destroy(c.targets); }, { target: { side: 'opp', zone: 'field' } })],
     art: ['drake', pal('aether', { c: 0xffffff, c2: 0x7cf0ff, a: 0xffe066, wings: true, size: 1.3 })],
   }),
   U('dd_magician', 'Doodle Dark Magician', 'aether', 'Mage', 7, 2500, 4500, 'epic', {
-    ...DOODLE(), text: 'It can only be summoned while Doodle World is in play.\nArrive: Destroy 1 Spell or Trap card your opponent controls.',
-    fx: [arrive(function* (c) { yield* c.destroy(c.targets); }, { target: { side: 'opp', zone: 'back' } })],
+    ...DOODLE(), offer: archOffer('doodle'), text: 'It can only be summoned while Doodle World is in play.\nIf you control a Doodle unit, this needs only 1 offering.\nArrive: Destroy up to 2 Spell or Trap cards your opponent controls.',
+    fx: [arrive(function* (c) { yield* c.destroy(c.targets.filter((u) => live(c, u))); }, { target: { side: 'opp', zone: 'back', count: 2, min: 1 } })],
     art: ['mage', pal('aether', { c: 0x9b4dff, c2: 0xffe066, hat: 'point', staff: true, size: 1.2 })],
   }),
   U('dd_goblin', 'Doodle Goblin Gang', 'aether', 'Fiend', 4, 2300, 1250, 'common', {
-    ...DOODLE(), text: 'It can only be summoned while Doodle World is in play.', flavor: 'Three goblins, one pencil, no plan.',
+    ...DOODLE(), text: 'It can only be summoned while Doodle World is in play.\nWhen this deals battle damage to your opponent: they discard 1 random card.', flavor: 'Three goblins, one pencil, no plan.',
+    fx: [hit(function* (c) { yield* c.discard(c.opp, 1, { random: true }); }, { cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid && c.hand(c.opp).length > 0 })],
     art: ['imp', pal('aether', { c: 0x6fd35a, c2: 0xffe066, size: 0.85 })],
   }),
   U('dd_bunny', 'Doodle Bunny', 'aether', 'Beast', 2, 500, 1000, 'common', {
@@ -373,11 +381,13 @@ const LIST = [
     art: ['beast', pal('aether', { c: 0xff86dd, c2: 0xffe066, horns: true, wings: true, tail: 'bushy', size: 1.25 })],
   }),
   M('dd_cyber', 'Doodle Cyber Dragon', 'aether', 'Machine', 8, 3000, 6000, 'rare', { min: 2, some: (d) => d.arch === 'doodle' }, {
-    ...dd(), kw: ['swift'], text: 'Stack: 2 or more units, including a Doodle unit, with Tiers totalling 8.\nSwift.',
+    ...dd(), kw: ['swift'], text: 'Stack: 2 or more units, including a Doodle unit, with Tiers totalling 8.\nSwift.\nArrive: Destroy 1 unit your opponent controls.',
+    fx: [arrive(function* (c) { yield* c.destroy(c.targets); }, { target: { side: 'opp', zone: 'unit' } })],
     art: ['drake', pal('aether', { c: 0xc9d3e0, c2: 0xff86dd, wings: true, armor: true, size: 1.3 })],
   }),
   B('dd_ultimate', 'Doodle Ultimate Beast', 'aether', 'Beast', 10, 3500, 7000, 'legendary', [{ arch: 'doodle' }, { arch: 'doodle' }, { arch: 'doodle' }], '3 Doodle units', {
-    ...dd(), limit: 1, kw: ['swift', 'twin'], text: 'Bond: 3 Doodle units.\nSwift. Twin.',
+    ...dd(), limit: 1, kw: ['swift', 'twin'], text: 'Bond: 3 Doodle units.\nSwift. Twin.\nArrive: Destroy every Spell and Trap card your opponent controls.',
+    fx: [arrive(function* (c) { yield* c.destroy(c.backs(c.opp)); }, { cond: (c) => c.backs(c.opp).length > 0 })],
     art: ['beast', pal('aether', { c: 0xffe066, c2: 0xff4f6a, a: 0x7cf0ff, horns: true, wings: true, bulk: 2, size: 1.5 })],
   }),
 
@@ -462,8 +472,11 @@ const LIST = [
     art: ['beast', pal('aether', { c: 0x15101f, c2: 0x9ff7ff, ears: 'point', tail: 'bushy', bulk: 2, size: 1.3 })],
   }),
   U('rf_unicorn', 'Riftbound Unicorn', 'aether', 'Beast', 7, 2500, 5000, 'epic', {
-    ...rf(), text: 'Arrive: Banish the top 3 cards of your opponent\'s deck.',
-    fx: [arrive(function* (c) { yield* c.banish(c.deck(c.opp).slice(-3)); }, { cond: (c) => c.deck(c.opp).length > 3 })],
+    ...rf(), text: 'Hand Act: If you control no units, summon this card.\nArrive: Banish the top 3 cards of your opponent\'s deck.',
+    fx: [
+      handAct(function* (c) { yield* c.summon(c.uid); }, { nameOnce: true, cond: (c) => canSelf(c) && c.units(c.me).length === 0 }),
+      arrive(function* (c) { yield* c.banish(c.deck(c.opp).slice(-3)); }, { cond: (c) => c.deck(c.opp).length > 3 }),
+    ],
     art: ['beast', pal('aether', { c: 0x3a1f5f, c2: 0xff86dd, ears: 'point', horns: true, tail: 'bushy', size: 1.25 })],
   }),
   U('rf_shangri', 'Riftbound Shangri-Ira', 'aether', 'Mage', 7, 2700, 6000, 'epic', {
@@ -494,8 +507,11 @@ const LIST = [
     art: ['spirit', pal('aether', { c: 0x9ff7ff, c2: 0x3a1f5f, storm: true })],
   }),
   U('rf_zenet', 'Zenet Riftwalker', 'aether', 'Warrior', 3, 1200, 2000, 'common', {
-    ...rf(), text: 'Arrive: Banish 1 card from your opponent\'s grave.',
-    fx: [arrive(function* (c) { if (c.target != null) yield* c.banish(c.target); }, { target: { side: 'opp', zone: 'grave', ai: 'best' } })],
+    ...rf(), text: 'Arrive: Banish 1 card from your opponent\'s grave.\nFall: Add 1 Tier 7 Riftbound unit from your deck to your hand. Once per turn by name.',
+    fx: [
+      arrive(function* (c) { if (c.target != null) yield* c.banish(c.target); }, { target: { side: 'opp', zone: 'grave', ai: 'best' } }),
+      fall(function* (c) { yield* c.search(UF('riftbound', { minTier: 7, maxTier: 7 })); }, { nameOnce: true, cond: (c) => c.deck(c.me, UF('riftbound', { minTier: 7, maxTier: 7 })).length > 0 }),
+    ],
     art: ['knight', pal('aether', { c: 0x9ff7ff, c2: 0x15101f, weapon: 'spear', helm: 'hood', size: 0.85 })],
   }),
   S('rf_unity', 'Riftbound Unity', 'normal', 'common', {

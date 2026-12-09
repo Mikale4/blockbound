@@ -8,6 +8,7 @@ import {
   unitUp, mineUp, isArch, oppUnit, myUnit, oppField, attacker, summoned, fromForge, U, M, B, S, T,
   bounceWaste,
 } from './cardkit.js';
+import { archOffer } from './nxkit.js';
 
 const A = (arch) => (o = {}) => ({ arch, ...o });
 const wy = A('wyrmlord'), lm = A('lament'), pw = A('plumewild'), dv = A('delver'), br = A('ashmark'), ml = A('melody'), rf = A('riftbound'), fa = A('fathom'), sf = A('sunforged');
@@ -42,9 +43,9 @@ const LIST = [
     art: ['drake', pal('ember', { c: 0xff9a3c, c2: 0x3b2a1a, size: 0.6 })],
   }),
   U('wy_ascendant', 'Wyrmlord Ascendant', 'ember', 'Dragon', 9, 3200, 7000, 'legendary', {
-    ...wy(), limit: 1, text: 'Hand Act: Banish 4 Dragons from your hand or grave; summon this card.\nArrive: Destroy up to 2 cards your opponent controls.',
+    ...wy(), limit: 1, text: 'Hand Act: Banish 3 Dragons from your hand or grave; summon this card.\nArrive: Destroy up to 2 cards your opponent controls.',
     fx: [
-      handAct(function* (c) { const p = yield* c.choose(fuel(c, DRAGON), { count: 4, min: 4, ai: 'low', prompt: 'Banish 4 Dragons from your hand or grave' }); yield* c.banish(p); if (p.length === 4 && canSelf(c)) yield* c.summon(c.uid); }, { cond: (c) => fuel(c, DRAGON).length >= 4 && canSelf(c) }),
+      handAct(function* (c) { const p = yield* c.choose(fuel(c, DRAGON), { count: 3, min: 3, ai: 'low', prompt: 'Banish 3 Dragons from your hand or grave' }); yield* c.banish(p); if (p.length === 3 && canSelf(c)) yield* c.summon(c.uid); }, { cond: (c) => fuel(c, DRAGON).length >= 3 && canSelf(c) }),
       arrive(function* (c) { yield* c.destroy(c.targets.filter((u) => live(c, u))); }, { target: oppField({ count: 2, min: 1 }) }),
     ],
     art: ['drake', pal('ember', { c: 0x15101f, c2: 0xffe066, a: 0xff7a2c, wings: true, horns: true, spikes: true, armor: true, size: 1.6 })],
@@ -133,7 +134,7 @@ const LIST = [
     fx: [arrive(function* (c) { yield* c.excavate(3, { kind: 'unit', el: 'stone' }); }, { nameOnce: true })],
     art: ['golem', pal('stone', { c: 0x9a8a7a, c2: 0x7cf0ff, crystal: true, size: 0.6 })],
   }),
-  U('dv_rockmancer', 'Delver Geomancer', 'stone', 'Mage', 4, 1600, 3000, 'rare', {
+  U('dv_rockmancer', 'Delver Rockcaller', 'stone', 'Mage', 4, 1600, 3000, 'rare', {
     ...dv(), text: 'Act (once per turn): Look at the top 5 cards of your deck; summon 1 Tier 4 or lower Stone unit among them. Put the rest on the bottom.',
     fx: [act(function* (c) { yield* c.excavate(5, { kind: 'unit', el: 'stone', maxTier: 4, mono: false }, { to: 'summon' }); }, { once: true, cond: (c) => c.free(c.me) > 0 })],
     art: ['mage', pal('stone', { c: 0x6e4a28, c2: 0x7cf0ff, hat: 'point', staff: true })],
@@ -146,14 +147,14 @@ const LIST = [
     ],
     art: ['drake', pal('stone', { c: 0x7cf0ff, c2: 0x3b4252, wings: true, crystal: true, size: 1.35 })],
   }),
-  S('dv_deepdig', 'Deep Dig', 'quick', 'rare', {
+  S('dv_deepdig', 'Deep Survey', 'quick', 'rare', {
     ...dv(), text: 'Look at the top 5 cards of your deck; add 1 card among them to your hand. Put the rest on the bottom.',
     fx: [cast(function* (c) { yield* c.excavate(5, {}); }, { cond: (c) => c.deck(c.me).length > 0 })],
     art: ['icon', { i: 'shovel', c: 0x9a8a7a, c2: 0x3b2a1a, a: 0x7cf0ff }],
   }),
   T('dv_seismic', 'Seismic Trap', 'normal', 'common', {
-    ...dv(), text: 'When an opponent\'s unit declares an attack, if you control 2 or more Stone units: destroy the attacker.',
-    fx: [cast(function* (c) { const a = attacker(c); if (live(c, a)) yield* c.destroy(a); }, { when: 'attack', cond: (c) => live(c, attacker(c)) && c.units(c.me, { el: 'stone' }).length >= 2 })],
+    ...dv(), text: 'When an opponent\'s unit declares an attack, if you control a Stone unit: destroy the attacker, then draw 1 card.',
+    fx: [cast(function* (c) { const a = attacker(c); if (live(c, a)) yield* c.destroy(a); yield* c.draw(1); }, { when: 'attack', cond: (c) => live(c, attacker(c)) && c.units(c.me, { el: 'stone' }).length >= 1 })],
     art: ['icon', { i: 'quake', c: 0x9a8a7a, c2: 0x3b2a1a, a: 0xffe066 }],
   }),
 
@@ -209,7 +210,7 @@ const LIST = [
     fx: [cast(function* (c) { yield* c.recover(UF('melody')); yield* c.bury({ arch: 'melody' }); }, { cond: (c) => c.grave(c.me, UF('melody')).length > 0 })],
     art: ['icon', { i: 'note', c: 0xff86dd, c2: 0x2a1048, a: 0xffffff }],
   }),
-  T('ml_feedbackloop', 'Feedback Loop', 'normal', 'rare', {
+  T('ml_feedbackloop', 'Amp Feedback', 'normal', 'rare', {
     ...ml(), text: 'When your opponent summons a unit: Stack Summon 1 Melody Forge unit, using units from your field and grave as materials (grave materials are banished).',
     fx: [cast(function* (c) { yield* c.stackFromForgeWith({ grave: true, f: { arch: 'melody' } }); }, { when: 'summon', cond: (c) => c.canStackFromForgeWith(true, false, { arch: 'melody' }) })],
     art: ['icon', { i: 'loop', c: 0x9ff7ff, c2: 0x2a1048, a: 0xff86dd }],
@@ -217,8 +218,11 @@ const LIST = [
 
   // ================================================================ RIFTBOUND (Kashtira)
   U('rf_shardling', 'Riftbound Shardling', 'aether', 'Fiend', 2, 800, 1500, 'common', {
-    ...rf(), text: 'Arrive: Banish the top card of your opponent\'s deck.',
-    fx: [arrive(function* (c) { const t = topOf(c, c.opp); if (t != null) yield* c.banish(t); }, { cond: (c) => topOf(c, c.opp) != null })],
+    ...rf(), text: 'Arrive: Banish the top card of your opponent\'s deck.\nFall: Draw 1 card.',
+    fx: [
+      arrive(function* (c) { const t = topOf(c, c.opp); if (t != null) yield* c.banish(t); }, { cond: (c) => topOf(c, c.opp) != null }),
+      fall(function* (c) { yield* c.draw(1); }),
+    ],
     art: ['imp', pal('aether', { c: 0x2a1048, c2: 0x9ff7ff, size: 0.55 })],
   }),
   U('rf_forgeseer', 'Riftbound Forgeseer', 'aether', 'Mage', 4, 1600, 3000, 'rare', {
@@ -227,7 +231,7 @@ const LIST = [
     art: ['mage', pal('aether', { c: 0x2a1048, c2: 0xff86dd, hat: 'point', lantern: true })],
   }),
   U('rf_zenith', 'Riftlord Zenith', 'aether', 'Fiend', 8, 2900, 6000, 'legendary', {
-    ...rf(), limit: 1, text: 'Arrive: Banish the top 3 cards of your opponent\'s deck and 1 random card from their Forge.',
+    ...rf(), limit: 1, offer: archOffer('riftbound'), text: 'If you control a Riftbound unit, this needs only 1 offering.\nArrive: Banish the top 3 cards of your opponent\'s deck and 1 random card from their Forge.',
     fx: [arrive(function* (c) {
       for (let i = 0; i < 3; i++) { const t = topOf(c, c.opp); if (t != null) yield* c.banish(t); }
       const f = c.s.players[c.opp].forge.filter((u) => c.canBanish(u)); if (f.length) yield* c.banish(f[Math.floor(c.rand() * f.length)]);

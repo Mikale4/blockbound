@@ -63,3 +63,16 @@ test('Halo Knight equips an Equip Spell from the deck to itself', () => {
   assert.equal(s.cards[blade].zone, 'back');
   assert.equal(s.cards[blade].attach, knight);
 });
+
+test('Sky Ace Drone tokens count as Sky Ace units, so Jamming Wave still works with them', () => {
+  const s = setup();
+  assert.equal(CARDS.tok_drone.arch, 'skyace');
+  const drone = newCard(s, 'tok_drone', 0, 'limbo');
+  place(s, drone, 'unit', { side: 0, faceUp: true });
+  const foe = give(s, 1, 'n_squire', 'unit');
+  const trap = give(s, 1, 'e_backdraft', 'back', { faceUp: false });
+  const wave = give(s, 0, 'sa_jamming', 'hand');
+  runSync(doAction(s, 0, { type: 'cast', uid: wave }), s, driver);
+  assert.equal(s.cards[foe].zone, 'grave');
+  assert.equal(s.cards[trap].zone, 'grave');
+});

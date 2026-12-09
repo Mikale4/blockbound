@@ -509,10 +509,10 @@ const LIST = [
     art: ['knight', pal('lumen', { c: 0xe9e4d4, c2: 0x4f9a3e, a: 0xd9a03c, helm: 'halo', weapon: 'staff' })],
   }),
   U('lm_oracle', 'Tomb Seer Sword Oracle', 'tide', 'Fairy', 4, 1800, 2600, 'common', {
-    ...lm(), text: 'When this card is sent from your hand or deck to the grave: summon it. Once per turn by name.\nGains 300 ATK for each Fairy in your grave.',
+    ...lm(), text: 'When this card is sent from your hand or deck to the grave: summon it. Once per turn by name.\nArrive: If summoned from the grave, destroy 1 Spell or Trap card your opponent controls.',
     fx: [
       buried(function* (c) { yield* c.summon(c.uid); }, { nameOnce: true, cond: canSelf }),
-      aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 300 * s.players[src.side].grave.filter((u) => CARDS[s.cards[u].id].kin === 'Fairy').length } : null)),
+      arrive(function* (c) { const [b] = yield* c.choose(c.backs(c.opp), { kind: 'target', ai: 'high', prompt: 'Destroy 1 Spell or Trap' }); if (b != null) yield* c.destroy(b); }, { cond: (c) => c.from(c.uid) === 'grave' && c.backs(c.opp).length > 0 }),
     ],
     art: ['knight', pal('lumen', { c: 0xe9e4d4, c2: 0xd9a03c, a: 0x9fe3ff, helm: 'halo', weapon: 'sword' })],
   }),
