@@ -8,6 +8,9 @@ import { LEGACY_ADDS } from './set-legacy.js';
 import { MDPLUS_ADDS } from './set-mdplus.js';
 import { EX_A_ADDS } from './set-ex-a.js';
 import { EX_C_ADDS } from './set-ex-c.js';
+import { EX_D_ADDS } from './set-ex-d.js';
+import { EX_E_ADDS } from './set-ex-e.js';
+import { EX_F_ADDS } from './set-ex-f.js';
 import { refineList, fillCounts, isPadding, isGenericFiller, planOf, RESERVE, FORGE_FIRST, FORGE_SECOND, ASHMARK_FORGE } from './deckfill.js';
 const expand = (list) => {
   const out = [];
@@ -391,7 +394,7 @@ for (const [arch, x] of Object.entries({ ...MD_DECKS, ...NX_DECKS })) {
 
 const mergeAdds = (...maps) => { const out = {}; for (const m of maps) for (const [k, v] of Object.entries(m)) out[k] = [...(out[k] || []), ...v]; return out; };
 // Legacy starters take in their new support: 2 copies of each new card (1 if it is limited to 1), in place of generic cards.
-for (const [arch, adds] of Object.entries(mergeAdds(LEGACY_ADDS, MDPLUS_ADDS, EX_A_ADDS, EX_C_ADDS))) {
+for (const [arch, adds] of Object.entries(mergeAdds(LEGACY_ADDS, MDPLUS_ADDS, EX_A_ADDS, EX_C_ADDS, EX_D_ADDS, EX_E_ADDS, EX_F_ADDS))) {
   const d = STARTERS[arch];
   if (!d) continue;
   for (const id of adds) {

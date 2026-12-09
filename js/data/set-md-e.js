@@ -19,7 +19,9 @@ const spellsInGrave = (c) => c.grave(c.me, { kind: 'spell' }).length;
 const onlyAces = (c) => c.units(c.me).every((u) => c.d(u).arch === 'skyace');
 const isRaye = { fn: (s, u, card, d) => d.id === 'sa_raye' };
 // Doodle units exist only in Doodle World.
-const inDoodle = (s) => s.terrain != null && s.cards[s.terrain] && s.cards[s.terrain].id === 'dd_world';
+// Doodle World Deluxe (set-ex-e) is also Doodle World.
+const WORLDS = ['dd_world', 'dd_deluxe'];
+const inDoodle = (s) => s.terrain != null && s.cards[s.terrain] && WORLDS.includes(s.cards[s.terrain].id);
 const DOODLE = (o = {}) => ({ ...dd(), summonCond: (s) => inDoodle(s), ...o });
 // Arcanum Scales: units that can be put in the back row; with two there, units between them come out together.
 const scales = (c) => c.backs(c.me).filter((u) => c.d(u).kind === 'unit' && c.d(u).scale != null);
@@ -339,7 +341,7 @@ const LIST = [
   }),
   U('dd_bunny', 'Doodle Bunny', 'aether', 'Beast', 2, 500, 1000, 'common', {
     ...dd(), value: 0.3, text: 'Arrive: Add 1 Doodle World from your deck to your hand. Once per turn by name.',
-    fx: [arrive(function* (c) { yield* c.search({ fn: (s, u, card, d) => d.id === 'dd_world' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { fn: (s, u, card, d) => d.id === 'dd_world' }).length > 0 })],
+    fx: [arrive(function* (c) { yield* c.search({ fn: (s, u, card, d) => WORLDS.includes(d.id) }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { fn: (s, u, card, d) => WORLDS.includes(d.id) }).length > 0 })],
     art: ['beast', pal('aether', { c: 0xffffff, c2: 0xff86dd, ears: 'long', tail: 'puff', size: 0.55 })],
   }),
   U('dd_kuribit', 'Doodle Kuribit', 'aether', 'Fiend', 1, 300, 500, 'epic', {
@@ -355,9 +357,9 @@ const LIST = [
   S('dd_kingdom', 'Doodle Kingdom', 'normal', 'common', {
     ...dd(), text: 'Add 1 Doodle World from your deck or grave to your hand.',
     fx: [cast(function* (c) {
-      const g = c.grave(c.me, { fn: (s, u, card, d) => d.id === 'dd_world' });
-      if (g.length) yield* c.recover({ fn: (s, u, card, d) => d.id === 'dd_world' }); else yield* c.search({ fn: (s, u, card, d) => d.id === 'dd_world' });
-    }, { cond: (c) => [...c.deck(c.me), ...c.grave(c.me)].some((u) => c.d(u).id === 'dd_world') })],
+      const g = c.grave(c.me, { fn: (s, u, card, d) => WORLDS.includes(d.id) });
+      if (g.length) yield* c.recover({ fn: (s, u, card, d) => WORLDS.includes(d.id) }); else yield* c.search({ fn: (s, u, card, d) => WORLDS.includes(d.id) });
+    }, { cond: (c) => [...c.deck(c.me), ...c.grave(c.me)].some((u) => WORLDS.includes(c.d(u).id)) })],
     art: ['icon', { i: 'crown', c: 0xffe066, c2: 0xff86dd, a: 0xffffff }],
   }),
   S('dd_contents', 'Doodle Table of Contents', 'normal', 'common', {

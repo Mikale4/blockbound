@@ -34,6 +34,8 @@ const TERMS = [
   [/(^|\n)Quick \(once per turn\):/, 'Quick', 'Used by this unit while it is face-up on the field, when the opponent does the named thing, even on their turn. Once per turn.'],
   [/\bCounter Trap/, 'Counter Trap', 'A Trap that stops something your opponent does. Some cards act whenever you activate one, and Verdict Sentinel lets yours be used the turn they are set.'],
   [/\bWayfarer token/, 'Wayfarer token', 'A Tier 4 Fairy token (2000 ATK / 4000 HP) made by Wayfarer cards. Like other tokens, it vanishes if it leaves the field.'],
+  [/\bSpirit:/, 'Spirit', 'Torii Spirits only visit: at the end of the turn one was summoned, it returns to its owner\'s hand, ready to be summoned again.'],
+  [/\bTag out:/, 'Tag out', 'Colosseum Beasts fight in shifts: at the end of your turn, one that attacked is shuffled into your deck and a fresh Colosseum Beast with a different name comes out of the deck.'],
   [/\bForge Ambush\b/, 'Forge Ambush', 'A Forge unit that summons itself from your Forge (Stack or Bond) when your opponent does the named thing, even on their turn.'],
   [/\bScale \d/, 'Scale', 'Put a unit with a Scale in your back row. With 2 Scales there, once per turn you can summon up to 2 units from your hand and/or grave whose Tiers are between their numbers, with no offerings.'],
   [/\bSealed piece/, 'Sealed pieces', 'Five Sealed pieces exist (the Head, both Arms and both Legs). Holding all five in your hand wins the duel.'],

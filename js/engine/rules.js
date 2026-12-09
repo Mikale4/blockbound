@@ -128,6 +128,12 @@ function* mainPhase(s, p) {
 // hand with nothing playable would never change, so it is shuffled into the deck and a fresh
 // hand of HAND_START is drawn.
 export function* drawPhase(s, p) {
+  // A 'noDraw' lock (set for this turn by an opponent's effect) skips the whole Draw Phase.
+  if (turnLock(s, p, 'noDraw')) {
+    log(s, `${P(s, p).name} skips the Draw Phase.`);
+    yield ev({ t: 'note', text: 'No draw this turn' });
+    return;
+  }
   const need = HAND_START - P(s, p).hand.length;
   if (need > 0) { yield* draw(s, p, need); return; }
   if (handPlayable(s, p)) return;
@@ -1511,6 +1517,13 @@ export function makeCtx(s, me, uid, extra = {}) {
     *mill(n, p = me) { return yield* mill(s, p, n); },
     how: (u) => (s.cards[u] ? s.cards[u].how : null),
     *shuffleDeck(p = me) { shuffle(s, P(s, p).deck); yield ev({ t: 'shuffle', p }); },
+    *toDeckTop(uids) {
+      for (const u of [].concat(uids)) {
+        if (!s.cards[u]) continue;
+        place(s, u, 'deck');
+        yield ev({ t: 'toDeck', uid: u, p: s.cards[u].owner });
+      }
+    },
     *toDeckBottom(uids) {
       for (const u of [].concat(uids)) {
         if (!s.cards[u]) continue;
@@ -1641,7 +1654,10 @@ export function makeCtx(s, me, uid, extra = {}) {
     // Negate a unit's effects until the end of this turn.
     muteTurn(u) { if (s.cards[u] && isField(s.cards[u].zone)) s.cards[u].flags.muteTurn = s.turn; },
     // Locks on a player until the end of this turn: 'noSearch', 'noDeckSummon', 'noGraveSummon', 'noSpecial', 'noBurn'.
-    lock(p, key) { ((s.locks ||= {})[p] ||= {})[key] = s.turn; },
+    // `turn` locks a later turn instead ('noDraw' on the opponent's next turn skips their Draw Phase).
+    lock(p, key, turn = s.turn) { ((s.locks ||= {})[p] ||= {})[key] = turn; },
+    // The next turn that belongs to player p.
+    nextTurnOf: (p) => (s.active === p ? s.turn + 2 : s.turn + 1),
     // A rule for both players until the end of this turn ('exile': cards sent to the grave are banished instead).
     turnRule(key) { (s.turnRules ||= {})[key] = s.turn; },
     locked: (p, key) => turnLock(s, p, key),
@@ -1668,6 +1684,18 @@ export function makeCtx(s, me, uid, extra = {}) {
       c.setTurn = s.turn;
       log(s, `${nameOf(s, u)} is put in ${P(s, to).name}'s back row.`);
       yield ev({ t: 'setBack', uid: u, p: to });
+      return true;
+    },
+    // Put a Terrain Spell (from the deck, hand or grave) into play face-up; it replaces the Terrain in play.
+    *playTerrain(u) {
+      const c = s.cards[u];
+      if (!c || CARDS[c.id].sub !== 'terrain' || c.zone === 'terrain') return false;
+      const fromDeck = c.zone === 'deck';
+      if (s.terrain != null) yield* toGrave(s, [s.terrain], 'replaced');
+      place(s, u, 'terrain', { side: me, faceUp: true });
+      if (fromDeck) shuffle(s, P(s, me).deck);
+      log(s, `${P(s, me).name} puts ${nameOf(s, u)} into play.`);
+      yield ev({ t: 'note', text: nameOf(s, u) });
       return true;
     },
     // Set a Spell or Trap (from the deck, hand or grave) face-down in your back row.
