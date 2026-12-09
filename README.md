@@ -152,7 +152,9 @@ js/data/set-*.js            the expansions: rally (Warband, Corsair), relic (Rel
                             aether, wilds (Mothkin, Vesper,
                             Gearwright) and support (neutral cards and generic Monoliths)
 js/data/set-ex-*.js         later expansions (registered in nx.js): new archetypes such as
-                            Whitescale, Duskmage and Showpals, and new cards for older ones
+                            Whitescale, Duskmage, Showpals, Warstone, Ironvine, Tickblade,
+                            Cogsworn, Toolbots, Fernfolk, Gorgemaw and Skyrig, and new cards
+                            for older ones
 js/data/decks.js            starter and champion decks
 js/data/deckfill.js         what fills a deck's empty slots (lists and auto-fill)
 js/data/meta.js             packs, solo paths, ranks, missions
