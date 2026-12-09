@@ -3,8 +3,9 @@
 import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, hit, kill, act, cast, aura, atStart, unitUp, mineUp, isArch, isKin, self,
-  oppUnit, myUnit, oppBack, oppField, myGrave, attacker, summoned, U, M, B, S, T, searchFx, terrainFx, equipFx,
+  oppUnit, myUnit, oppBack, oppField, myGrave, attacker, summoned, U, M, B, S, T, searchFx, terrainFx, equipFx, watch, leave
 } from './cardkit.js';
+import { UF, archOffer } from './nxkit.js';
 
 const isInsect = (d) => d.kin === 'Insect';
 const UMBRA = (d) => d.el === 'umbra';
@@ -46,8 +47,12 @@ export const WILDS_SET = [
   }),
   U('mk_cocoon', 'Silk Cocoon', 'grove', 'Insect', 3, 0, 5500, 'common', {
     arch: 'mothkin', kw: ['sturdy'], ascend: { arch: 'mothkin', maxTier: 2 },
-    text: 'Ascend: from a face-up Mothkin unit with Tier 2 or lower.\nSturdy.\nAt the start of your turn: gain 300 LP.',
-    fx: [atStart(function* (c) { yield* c.heal(c.me, 300); })],
+    text: 'Ascend: from a face-up Mothkin unit with Tier 2 or lower.\nSturdy.\nAt the start of your turn: you can Ascend Summon 1 Mothkin unit from your deck.',
+    fx: [atStart(function* (c) {
+      const opts = c.deck(c.me, UF('mothkin')).filter((u) => c.d(u).ascend && c.canAscend(u));
+      const [u] = yield* c.choose(opts, { kind: 'summon', ai: 'best', prompt: 'Ascend Summon a Mothkin unit from your deck' });
+      if (u != null) yield* c.ascend(u);
+    }, { cond: (c) => c.deck(c.me, UF('mothkin')).some((u) => c.d(u).ascend && c.canAscend(u)) })],
     art: ['insect', { c: 0xfff6e0, c2: 0xc9c3b5, a: 0x8ee66a, kind: 'cocoon', size: 0.85 }],
   }),
   U('mk_beetle', 'Bark Beetle', 'grove', 'Insect', 3, 1400, 3000, 'common', {
@@ -57,12 +62,13 @@ export const WILDS_SET = [
   }),
   U('mk_mantis', 'Thorn Mantis', 'grove', 'Insect', 4, 1900, 2750, 'common', {
     arch: 'mothkin', ascend: { arch: 'mothkin', maxTier: 2 },
-    text: 'Ascend: from a face-up Mothkin unit with Tier 2 or lower.\nWhen this deals battle damage to your opponent: gain 500 LP.',
-    fx: [hit(function* (c) { yield* c.heal(c.me, 500); })],
+    text: 'Ascend: from a face-up Mothkin unit with Tier 2 or lower.\nArrive: If this was Ascend Summoned, destroy 1 unit your opponent controls with 1500 or less ATK.',
+    fx: [arrive(function* (c) { const [t] = yield* c.choose(c.units(c.opp).filter((u) => c.atk(u) <= 1500), { kind: 'target', ai: 'high', prompt: 'Destroy 1 unit with 1500 or less ATK' }); if (t != null) yield* c.destroy(t); }, { cond: (c) => c.how(c.uid) === 'ascend' && c.units(c.opp).some((u) => c.atk(u) <= 1500) })],
     art: ['insect', pal('grove', { c: 0x6fd35a, c2: 0x2f6a2a, a: 0xff5d73, kind: 'mantis', size: 0.95 })],
   }),
   U('mk_dragonfly', 'Glass Dragonfly', 'grove', 'Insect', 4, 1700, 2250, 'common', {
-    arch: 'mothkin', kw: ['swift'], text: 'Swift.',
+    arch: 'mothkin', kw: ['swift'], text: 'Swift.\nArrive: Add 1 Mothkin unit with Tier 2 or lower from your deck to your hand. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.search(UF('mothkin', { maxTier: 2 })); }, { nameOnce: true, cond: (c) => c.deck(c.me, UF('mothkin', { maxTier: 2 })).length > 0 })],
     art: ['insect', { c: 0x2fa39a, c2: 0x1d5f5a, a: 0x9ff7ff, kind: 'dragonfly', size: 0.9 }],
   }),
   U('mk_duskwing', 'Duskwing Moth', 'grove', 'Insect', 5, 2300, 3750, 'rare', {
@@ -99,13 +105,14 @@ export const WILDS_SET = [
     art: ['icon', { i: 'cocoon', c: 0xfff6e0, c2: 0xc9c3b5, a: 0x8ee66a, wings: true }],
   }),
   S('mk_nectar', 'Nectar Feast', 'quick', 'common', {
-    arch: 'mothkin', handValue: 1.3, text: 'Gain 600 LP for each Insect you control.',
-    fx: [cast(function* (c) { yield* c.heal(c.me, 600 * c.units(c.me, { kin: 'Insect', faceUp: true }).length); }, { cond: (c) => c.units(c.me, { kin: 'Insect', faceUp: true }).length > 0 })],
+    arch: 'mothkin', handValue: 1.3, text: 'Gain 600 LP for each Insect you control, then draw 1 card.',
+    fx: [cast(function* (c) { yield* c.heal(c.me, 600 * c.units(c.me, { kin: 'Insect', faceUp: true }).length); yield* c.draw(1); }, { cond: (c) => c.units(c.me, { kin: 'Insect', faceUp: true }).length > 0 })],
     art: ['icon', { i: 'potion', c: 0xffd23c, c2: 0xc98a1c, a: 0xff9fb8 }],
   }),
   S('mk_canopy', 'Silken Canopy', 'terrain', 'rare', {
-    arch: 'mothkin', theme: 'forest', text: 'All Insects gain 400 ATK.',
-    fx: terrainFx((s, src, t) => (unitUp(t) && isKin(t, 'Insect') ? { atk: 400 } : null)),
+    arch: 'mothkin', theme: 'forest', text: 'All Insects gain 400 ATK.\nOnce per turn, when you Ascend Summon a unit: draw 1 card.',
+    fx: [...terrainFx((s, src, t) => (unitUp(t) && isKin(t, 'Insect') ? { atk: 400 } : null)),
+      watch('summon', function* (c) { yield* c.draw(1); }, { once: true, cond: (c) => c.extra.player === c.me && c.extra.how === 'ascend' })],
     art: ['icon', { i: 'web', c: 0xfff6e0, c2: 0x4f9a3e, a: 0xffd23c }],
   }),
   S('mk_swarm', 'Swarm Call', 'normal', 'common', {
@@ -144,7 +151,8 @@ export const WILDS_SET = [
     art: ['bat', { c: 0x5a3d8f, c2: 0x2e1f4a, a: 0xff4f6a, size: 0.55 }],
   }),
   U('vs_bat', 'Dusk Bat', 'umbra', 'Bat', 2, 900, 1000, 'common', {
-    arch: 'vesper', kw: ['drain'], text: 'Drain.',
+    arch: 'vesper', kw: ['drain'], text: 'Drain.\nFall: Add 1 Bat from your deck to your hand. Once per turn by name.',
+    fx: [fall(function* (c) { yield* c.search({ kind: 'unit', kin: 'Bat' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { kind: 'unit', kin: 'Bat' }).length > 0 })],
     art: ['bat', { c: 0x3b2d5a, c2: 0x15101f, a: 0xff4f6a, size: 0.7 }],
   }),
   U('vs_swarm', 'Swarm of Night', 'umbra', 'Bat', 3, 800, 2000, 'common', {
@@ -153,8 +161,8 @@ export const WILDS_SET = [
     art: ['bat', { c: 0x2e1f4a, c2: 0x15101f, a: 0xff4f6a, swarm: true, size: 0.8 }],
   }),
   U('vs_thrall', 'Crimson Thrall', 'umbra', 'Zombie', 3, 1300, 2250, 'common', {
-    arch: 'vesper', text: 'Act (once per turn): Pay 500 LP; this unit gains 700 ATK until the end of this turn.',
-    fx: [act(function* (c) { yield* c.buff(c.uid, 700, 0); }, { cost: { lp: 500 } })],
+    arch: 'vesper', text: 'Act (once per turn): Pay 500 LP; add 1 Vesper unit from your grave to your hand.',
+    fx: [act(function* (c) { yield* c.recover({ kind: 'unit', arch: 'vesper' }); }, { cost: { lp: 500 }, cond: (c) => c.grave(c.me, { kind: 'unit', arch: 'vesper' }).length > 0 })],
     art: ['knight', { c: 0x6a1f2a, c2: 0x2e1f1f, c3: 0xb8c0a8, a: 0xff4f6a, weapon: 'axe', helm: 'none', head: 'skull' }],
   }),
   U('vs_chalice', 'Chalice Bearer', 'umbra', 'Fiend', 3, 1000, 3500, 'rare', {
@@ -163,7 +171,8 @@ export const WILDS_SET = [
     art: ['mage', { c: 0x6a1f2a, c2: 0x2e1f4a, c3: 0xe8d8dc, a: 0xffd23c, hat: 'hood', lantern: true }],
   }),
   U('vs_courtier', 'Night Courtier', 'umbra', 'Fiend', 4, 1600, 3250, 'common', {
-    arch: 'vesper', kw: ['drain'], text: 'Drain.',
+    arch: 'vesper', kw: ['drain'], text: 'Drain.\nArrive: Gain 500 LP for each Vesper unit you control.',
+    fx: [arrive(function* (c) { yield* c.heal(c.me, 500 * c.units(c.me, { arch: 'vesper' }).length); })],
     art: ['knight', { c: 0x2e1f4a, c2: 0x6a1f2a, c3: 0xe8d8dc, a: 0xff4f6a, weapon: 'sword', helm: 'none', hair: 0x15101f, cape: 0x6a1f2a }],
   }),
   U('vs_stalker', 'Bloodmoon Stalker', 'umbra', 'Beast', 4, 1800, 2250, 'common', {
@@ -172,7 +181,8 @@ export const WILDS_SET = [
     art: ['beast', { c: 0x3b2d3a, c2: 0x15101f, c3: 0x6a1f2a, a: 0xff4f6a, ears: 'point', tail: 'thin', size: 0.95, shadow: true }],
   }),
   U('vs_gargoyle', 'Belfry Gargoyle', 'umbra', 'Golem', 4, 1200, 4750, 'common', {
-    arch: 'vesper', kw: ['guard'], text: 'Guard.',
+    arch: 'vesper', kw: ['guard'], text: 'Guard.\nFall: Add 1 Vesper unit with Tier 4 or lower from your deck to your hand. Once per turn by name.',
+    fx: [fall(function* (c) { yield* c.search({ kind: 'unit', arch: 'vesper', maxTier: 4 }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { kind: 'unit', arch: 'vesper', maxTier: 4 }).length > 0 })],
     art: ['imp', { c: 0x6f7c99, c2: 0x3b4252, c3: 0x9aa3b5, a: 0xff4f6a, wings: true, horns: true, size: 0.95 }],
   }),
   U('vs_countess', 'Countess of Ash', 'umbra', 'Fiend', 5, 2100, 4250, 'rare', {
@@ -257,11 +267,13 @@ export const WILDS_SET = [
     art: ['bot', { c: 0x5a6272, c2: 0x3b4252, a: 0xff7a2c, type: 'cart' }],
   }),
   U('gw_drill', 'Drillbit Digger', 'stone', 'Machine', 4, 1700, 2750, 'common', {
-    arch: 'gear', kw: ['pierce'], text: 'Pierce.',
+    arch: 'gear', kw: ['pierce'], text: 'Pierce.\nArrive: Summon 1 Cog token (Tier 1, 0 ATK / 1250 HP).',
+    fx: [arrive(function* (c) { yield* c.token('tok_cog', 1); }, { cond: (c) => c.free(c.me) > 0 })],
     art: ['bot', { c: 0xf2c14e, c2: 0x5a6272, a: 0xc9d3e0, type: 'drill' }],
   }),
   U('gw_clock', 'Clocktower Sentinel', 'stone', 'Machine', 4, 1000, 4750, 'common', {
-    arch: 'gear', kw: ['guard'], text: 'Guard.',
+    arch: 'gear', kw: ['guard'], text: 'Guard.\nFall: Summon 2 Cog tokens.',
+    fx: [fall(function* (c) { yield* c.token('tok_cog', Math.min(2, c.free(c.me))); }, { cond: (c) => c.free(c.me) > 0 })],
     art: ['bot', { c: 0xd9a03c, c2: 0x6e4a28, a: 0xfff6e0, type: 'clock' }],
   }),
   U('gw_automaton', 'Brass Automaton', 'stone', 'Machine', 4, 1700, 3500, 'common', {
@@ -270,8 +282,11 @@ export const WILDS_SET = [
     art: ['knight', { c: 0xd9a03c, c2: 0x8a5a34, c3: 0xd9a03c, a: 0x7cf0ff, weapon: 'none', helm: 'visor', crystal: true }],
   }),
   U('gw_engineer', 'Chief Engineer Brassa', 'stone', 'Warrior', 5, 2000, 4500, 'rare', {
-    arch: 'gear', text: 'Your Bond units gain 500 ATK.',
-    fx: [aura((s, src, t) => (mineUp(src, t) && CARDS[t.id].bond ? { atk: 500 } : null))],
+    arch: 'gear', text: 'Your Bond units gain 500 ATK.\nArrive: Add 1 Gearwright Spell from your deck to your hand. Once per turn by name.',
+    fx: [
+      aura((s, src, t) => (mineUp(src, t) && CARDS[t.id].bond ? { atk: 500 } : null)),
+      arrive(function* (c) { yield* c.search({ kind: 'spell', arch: 'gear' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { kind: 'spell', arch: 'gear' }).length > 0 }),
+    ],
     art: ['knight', { c: 0x6e4a28, c2: 0xd9a03c, c3: 0xf2c9a0, a: 0x7cf0ff, weapon: 'hammer', helm: 'crown', hair: 0xc8553d, cape: 0xd9a03c }],
   }),
   U('gw_crane', 'Steam Crane', 'stone', 'Machine', 5, 1600, 5500, 'rare', {
@@ -280,12 +295,13 @@ export const WILDS_SET = [
     art: ['bot', { c: 0xf2c14e, c2: 0x3b4252, a: 0xff9838, type: 'crane', size: 1.1 }],
   }),
   U('gw_golem', 'Clockwork Golem', 'stone', 'Machine', 6, 2400, 5000, 'rare', {
-    arch: 'gear', kw: ['sturdy'], text: 'Sturdy.',
+    arch: 'gear', kw: ['sturdy'], text: 'Sturdy.\nArrive: Summon 1 Tier 4 or lower Gearwright unit from your deck. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('deck', UF('gear', { maxTier: 4 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', UF('gear', { maxTier: 4 })) })],
     art: ['golem', { c: 0xd9a03c, c2: 0x8a5a34, c3: 0xfff1dc, a: 0x7cf0ff, gears: true, size: 1.2 }],
   }),
   U('gw_orrery', 'Grand Orrery Engine', 'stone', 'Machine', 7, 2600, 6500, 'epic', {
-    arch: 'gear', text: 'Arrive: Summon 2 Cog tokens.',
-    fx: [arrive(function* (c) { yield* c.token('tok_cog', 2); })],
+    arch: 'gear', offer: archOffer('gear'), text: 'If you control a Gearwright unit, this needs only 1 offering.\nArrive: Summon 2 Cog tokens, then draw 1 card.',
+    fx: [arrive(function* (c) { yield* c.token('tok_cog', Math.min(2, c.free(c.me))); yield* c.draw(1); })],
     art: ['tower', { c: 0xd9a03c, c2: 0x6e4a28, a: 0x7cf0ff, orrery: true, size: 1.3 }],
   }),
   U('gw_artificer', 'The Grand Artificer', 'stone', 'Warrior', 8, 2800, 7000, 'legendary', {
@@ -299,8 +315,8 @@ export const WILDS_SET = [
     art: ['icon', { i: 'gear', c: 0xd9a03c, c2: 0x6e4a28, a: 0x7cf0ff }],
   }),
   S('gw_oil', 'Oil and Grease', 'equip', 'common', {
-    arch: 'gear', text: 'Equip to a unit you control. It gains 500 ATK and 1250 HP.',
-    fx: equipFx(() => ({ atk: 500, hp: 1250 })),
+    arch: 'gear', text: 'Equip to a unit you control. It gains 500 ATK and 1250 HP.\nWhen this card is sent to the grave: summon 1 Cog token.',
+    fx: [...equipFx(() => ({ atk: 500, hp: 1250 })), leave(function* (c) { yield* c.token('tok_cog', 1); }, { cond: (c) => c.free(c.me) > 0 })],
     art: ['icon', { i: 'oilcan', c: 0x5a6272, c2: 0x3b4252, a: 0xffe066 }],
   }),
   S('gw_workshop', 'Clockwork Workshop', 'terrain', 'rare', {

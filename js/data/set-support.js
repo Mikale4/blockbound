@@ -3,7 +3,7 @@
 import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, flash, unitUp, mineUp, isEl, self,
-  oppUnit, myUnit, anyUnit, oppBack, oppField, myGrave, attacker, summoned, bounceWaste, U, M, B, S, T, equipFx,
+  oppUnit, myUnit, anyUnit, oppBack, oppField, myGrave, attacker, summoned, bounceWaste, U, M, B, S, T, equipFx, leave
 } from './cardkit.js';
 
 export const SUPPORT_SET = [
@@ -218,7 +218,8 @@ export const SUPPORT_SET = [
     art: ['drake', pal('ember', { c: 0xffb259, c2: 0xd8432f, wings: true, size: 0.75 })],
   }),
   U('t_ray', 'Coral Ray', 'tide', 'Aqua', 3, 1200, 3000, 'common', {
-    arch: 'reef', kw: ['veil'], text: 'Veil.',
+    arch: 'reef', kw: ['veil'], text: 'Veil.\nArrive: Add 1 Reef Spell or Trap from your deck to your hand. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.search({ arch: 'reef', fn: (s, u, card, d) => d.kind !== 'unit' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'reef', fn: (s, u, card, d) => d.kind !== 'unit' }).length > 0 })],
     art: ['serpent', pal('tide', { c: 0xff8f8f, c2: 0xc85a6a, a: 0x7ffcff, fins: true, size: 0.75 })],
   }),
   U('t_siren', 'Undertow Siren', 'tide', 'Aqua', 4, 1500, 3250, 'rare', {
@@ -232,17 +233,18 @@ export const SUPPORT_SET = [
     art: ['treant', pal('grove', { c: 0x8a5a34, c2: 0x6fd35a, size: 0.75, flowers: true })],
   }),
   S('g_bramblehide', 'Bramblehide', 'equip', 'rare', {
-    arch: 'moss', text: 'Equip to a unit you control. It gains 2000 HP and Guard.',
-    fx: equipFx(() => ({ hp: 2000, kw: ['guard'] })),
+    arch: 'moss', text: 'Equip to a unit you control. It gains 2000 HP and Guard.\nWhen this card is sent to the grave: summon 2 Sprout tokens.',
+    fx: [...equipFx(() => ({ hp: 2000, kw: ['guard'] })), leave(function* (c) { yield* c.token('tok_sprout', 2); }, { cond: (c) => c.free(c.me) > 0 })],
     art: ['icon', { i: 'thorn', c: 0x6e4a28, c2: 0x3f6b34, a: 0x8ee66a }],
   }),
   U('s_keystone', 'Keystone Golem', 'stone', 'Golem', 5, 1900, 6000, 'rare', {
-    arch: 'brick', stackAs: [3, 4], text: 'When used for a Stack Summon, this card can count as Tier 3 or 4.',
+    arch: 'brick', stackAs: [3, 4], text: 'When used for a Stack Summon, this card can count as Tier 3 or 4.\nFall: If this card was used as a Stack material, add 1 Brick unit from your deck to your hand.',
+    fx: [fall(function* (c) { yield* c.search({ arch: 'brick', kind: 'unit' }); }, { cond: (c) => c.extra.reason === 'stack' && c.deck(c.me, { arch: 'brick', kind: 'unit' }).length > 0 })],
     art: ['golem', pal('stone', { c: 0xa0826a, c2: 0x6b5138, a: 0x7cf0ff, crystals: true, size: 1.15 })],
   }),
   T('s_mortar', 'Mortar Shell', 'normal', 'common', {
-    arch: 'brick', text: 'When an opponent\'s unit declares an attack while you control a face-up Stone unit: negate the attack and gain 300 LP.',
-    fx: [cast(function* (c) { c.negateAttack(); yield* c.heal(c.me, 300); }, { when: 'attack', cond: (c) => c.units(c.me, { el: 'stone', faceUp: true }).length > 0 })],
+    arch: 'brick', text: 'When an opponent\'s unit declares an attack while you control a face-up Stone unit: negate the attack, then summon 1 Tier 2 or lower Stone unit from your deck.',
+    fx: [cast(function* (c) { c.negateAttack(false); yield* c.summonFrom('deck', { kind: 'unit', el: 'stone', maxTier: 2, mono: false }); }, { when: 'attack', cond: (c) => c.units(c.me, { el: 'stone', faceUp: true }).length > 0 })],
     art: ['icon', { i: 'wall', c: 0xc9c3b5, c2: 0x8f958c, a: 0xff9838 }],
   }),
   U('l_templar', 'Templar of Dawn', 'lumen', 'Warrior', 4, 1700, 3250, 'rare', {
@@ -256,8 +258,11 @@ export const SUPPORT_SET = [
     art: ['icon', { i: 'sword', c: 0xfff1a0, c2: 0xd9a03c, a: 0xffffff }],
   }),
   U('u_collector', 'Bone Collector', 'umbra', 'Fiend', 3, 1100, 2500, 'common', {
-    arch: 'hex', text: 'Arrive: Banish 1 card from your opponent\'s grave, then gain 300 LP.',
-    fx: [arrive(function* (c) { const [u] = yield* c.choose(c.grave(c.opp), { prompt: 'Banish 1 card from their grave', ai: 'best' }); if (u != null) yield* c.banish(u); yield* c.heal(c.me, 300); }, { cond: (c) => c.grave(c.opp).length > 0 })],
+    arch: 'hex', text: 'Arrive: Banish 1 card from your opponent\'s grave.\nFall: Add 1 Hex Spell or Trap from your deck to your hand. Once per turn by name.',
+    fx: [
+      arrive(function* (c) { const [g] = yield* c.choose(c.grave(c.opp).filter((u) => c.canBanish(u)), { kind: 'pick', ai: 'best', prompt: 'Banish 1 card from your opponent\'s grave' }); if (g != null) yield* c.banish(g); }, { cond: (c) => c.grave(c.opp).some((u) => c.canBanish(u)) }),
+      fall(function* (c) { yield* c.search({ arch: 'hex', fn: (s, u, card, d) => d.kind !== 'unit' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'hex', fn: (s, u, card, d) => d.kind !== 'unit' }).length > 0 }),
+    ],
     art: ['imp', pal('umbra', { c: 0xe8e4dc, c2: 0x9a9080, a: 0xff4fd8, size: 0.85 })],
   }),
   T('u_lantern', 'Soul Lantern', 'normal', 'rare', {

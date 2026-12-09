@@ -4,6 +4,7 @@ import {
   oppUnit, myUnit, oppBack, oppField, myGrave, attacker, summoned, U, M, B, S, T, searchFx, terrainFx,
   bounceWaste,
 } from './cardkit.js';
+import { archOffer, live } from './nxkit.js';
 
 const aeth = (o = {}) => pal('aether', o);
 const AETHER = (d) => d.el === 'aether';
@@ -31,8 +32,11 @@ export const AETHER_SET = [
     art: ['mage', { c: 0x3a1f5f, c2: 0xff7ad9, c3: 0xf2d0e8, a: 0x9ff7ff, hat: 'point', staff: true }],
   }),
   U('nb_drifter', 'Quasar Drifter', 'aether', 'Elemental', 3, 1400, 2250, 'common', {
-    arch: 'nebula', text: 'When this deals battle damage to your opponent: banish the top card of their deck.',
-    fx: [hit(function* (c) { const d = c.s.players[c.opp].deck; if (d.length) yield* c.banish(d[d.length - 1]); }, { cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid })],
+    arch: 'nebula', text: 'Arrive: Banish up to 2 cards from your opponent\'s grave.\nWhen this deals battle damage to your opponent: draw 1 card.',
+    fx: [
+      arrive(function* (c) { const g = c.grave(c.opp).filter((u) => c.canBanish(u)); yield* c.banish(yield* c.choose(g, { min: 1, max: 2, ai: 'best', prompt: 'Banish up to 2 cards from their grave' })); }, { cond: (c) => c.grave(c.opp).some((u) => c.canBanish(u)) }),
+      hit(function* (c) { yield* c.draw(1); }, { cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid }),
+    ],
     art: ['orb', aeth({ kind: 'comet', size: 0.8 })],
   }),
   U('nb_gazer', 'Void Gazer', 'aether', 'Aberration', 4, 1600, 3000, 'common', {
@@ -41,13 +45,14 @@ export const AETHER_SET = [
     art: ['orb', aeth({ c: 0x3a1f5f, c2: 0x1a0f2f, a: 0xff7ad9, kind: 'eye', size: 0.95 })],
   }),
   U('nb_comet', 'Comet Strider', 'aether', 'Elemental', 4, 1900, 1500, 'common', {
-    arch: 'nebula', text: 'Arrive: Banish 1 card from your grave; if you do, this unit gains 500 ATK until the end of this turn.',
+    arch: 'nebula', text: 'Arrive: Banish 1 card from your grave; if you do, destroy 1 Spell or Trap card your opponent controls.',
     fx: [arrive(function* (c) {
-      const [u] = yield* c.choose(c.grave(c.me), { prompt: 'Banish 1 card from your grave', ai: 'low' });
+      const [u] = yield* c.choose(c.grave(c.me).filter((x) => c.canBanish(x)), { prompt: 'Banish 1 card from your grave', ai: 'low' });
       if (u == null) return;
       yield* c.banish(u);
-      yield* c.buff(c.uid, 500, 0);
-    }, { cond: (c) => c.grave(c.me).length > 0 })],
+      const [b] = yield* c.choose(c.backs(c.opp), { kind: 'target', ai: 'high', prompt: 'Destroy 1 Spell or Trap' });
+      if (b != null) yield* c.destroy(b);
+    }, { cond: (c) => c.grave(c.me).some((x) => c.canBanish(x)) && c.backs(c.opp).length > 0 })],
     art: ['knight', { c: 0x3a1f5f, c2: 0xff7ad9, c3: 0x9ff7ff, a: 0xffffff, weapon: 'spear', helm: 'halo', crystal: true }],
   }),
   U('nb_warden', 'Star-Gate Warden', 'aether', 'Construct', 4, 1300, 4500, 'rare', {
@@ -76,7 +81,7 @@ export const AETHER_SET = [
     art: ['imp', aeth({ c: 0x1a0f2f, c2: 0x3a1f5f, c3: 0xff7ad9, wings: true, horns: true, size: 1.1 })],
   }),
   U('nb_wyrm', 'Nebula Wyrm', 'aether', 'Dragon', 7, 2700, 5750, 'epic', {
-    arch: 'nebula', text: 'Arrive: Banish up to 3 cards from your opponent\'s grave; this unit gains 300 ATK for each.',
+    arch: 'nebula', offer: archOffer('nebula'), text: 'If you control a Nebula unit, this needs only 1 offering.\nArrive: Banish up to 3 cards from your opponent\'s grave; this unit gains 300 ATK for each.',
     fx: [arrive(function* (c) {
       const picks = yield* c.choose(c.grave(c.opp), { min: 1, max: 3, prompt: 'Banish up to 3 cards from their grave', ai: 'best' });
       const gone = picks.length;
@@ -101,8 +106,8 @@ export const AETHER_SET = [
     art: ['icon', { i: 'orbit', c: 0xff7ad9, c2: 0x3a1f5f, a: 0xffffff }],
   }),
   S('nb_supernova', 'Supernova', 'normal', 'epic', {
-    arch: 'nebula', limit: 1, text: 'Banish 1 card on the field. Your units cannot attack this turn.',
-    fx: [cast(function* (c) { yield* c.banish(c.targets); for (const u of c.units(c.me)) c.flag(u, 'noAttack'); }, { target: { side: 'any', zone: 'field' } })],
+    arch: 'nebula', limit: 1, text: 'Banish 1 card your opponent controls.',
+    fx: [cast(function* (c) { yield* c.banish(c.targets); }, { target: { side: 'opp', zone: 'field' } })],
     art: ['icon', { i: 'star', c: 0xffffff, c2: 0xff7ad9, a: 0x9ff7ff }],
   }),
   S('nb_recall', 'Recall the Stars', 'quick', 'common', {
@@ -160,7 +165,8 @@ export const AETHER_SET = [
     art: ['knight', { c: 0xff7ad9, c2: 0x3a1f5f, c3: 0xf2d0b0, a: 0xffe066, weapon: 'sword', helm: 'none', head: 'mask', cape: 0x3a1f5f }],
   }),
   U('mg_specter', 'Smoke Specter', 'aether', 'Spirit', 4, 1800, 1500, 'common', {
-    arch: 'mirage', kw: ['veil'], text: 'Veil.',
+    arch: 'mirage', kw: ['veil'], text: 'Veil.\nFlash: When an opponent\'s unit declares an attack: return that unit to the hand.',
+    fx: [flash('attack', function* (c) { const a = attacker(c); if (live(c, a)) yield* c.bounce(a); })],
     art: ['spirit', { c: 0x9aa3b5, c2: 0x5a6272, a: 0xff7ad9 }],
   }),
   U('mg_trickster', 'Glint Trickster', 'aether', 'Fiend', 4, 1600, 2500, 'rare', {
@@ -215,18 +221,18 @@ export const AETHER_SET = [
     art: ['icon', { i: 'hand', c: 0xffd6f4, c2: 0x8f7ab0, a: 0xff7ad9 }],
   }),
   S('mg_vanish', 'Vanishing Act', 'quick', 'common', {
-    arch: 'mirage', text: 'Target 1 face-up Mirage unit you control: return it to your hand, then return 1 Spell or Trap card your opponent controls to the hand.',
+    arch: 'mirage', text: 'Target 1 face-up Mirage unit you control: return it to your hand, then return 1 card your opponent controls to the hand.',
     fx: [cast(function* (c) {
       if (c.target == null) return;
       yield* c.bounce(c.target);
-      const [b] = yield* c.choose(c.backs(c.opp), { prompt: 'Return 1 of their Spell or Trap cards', ai: 'high' });
+      const [b] = yield* c.choose([...c.units(c.opp), ...c.backs(c.opp)], { kind: 'target', prompt: 'Return 1 of their cards to the hand', ai: 'high' });
       if (b != null) yield* c.bounce(b);
     }, { target: myUnit({ filter: { faceUp: true, arch: 'mirage' } }) })],
     art: ['icon', { i: 'smoke', c: 0xd8c8f0, c2: 0x8f7ab0, a: 0xff7ad9 }],
   }),
-  T('mg_floor', 'False Floor', 'normal', 'common', {
-    arch: 'mirage', text: 'When an opponent\'s unit declares an attack: negate the attack, then add 1 Mirage unit from your grave to your hand.',
-    fx: [cast(function* (c) { c.negateAttack(); yield* c.recover({ kind: 'unit', arch: 'mirage' }); }, { when: 'attack' })],
+  T('mg_floor', 'Trapdoor Stage', 'normal', 'common', {
+    arch: 'mirage', text: 'When an opponent\'s unit declares an attack: negate the attack, then add 1 Mirage unit from your deck to your hand.',
+    fx: [cast(function* (c) { c.negateAttack(); yield* c.search({ kind: 'unit', arch: 'mirage' }); }, { when: 'attack' })],
     art: ['icon', { i: 'trapdoor', c: 0x9a6a3c, c2: 0x3a1f5f, a: 0xff7ad9 }],
   }),
   T('mg_gate', 'Looking-Glass Gate', 'normal', 'rare', {
@@ -240,7 +246,8 @@ export const AETHER_SET = [
     art: ['tower', aeth({ c: 0xd8c8f0, c2: 0x8f7ab0, a: 0xffffff, mirrors: true, size: 1.2 })],
   }),
   B('mg_chimera', 'Kaleidoscope Chimera', 'aether', 'Beast', 8, 2800, 6500, 'legendary', [{ arch: 'mirage' }, { arch: 'mirage' }], '2 Mirage units', {
-    arch: 'mirage', kw: ['twin', 'veil'], text: 'Bond: 2 Mirage units.\nTwin. Veil.',
+    arch: 'mirage', kw: ['twin', 'veil'], text: 'Bond: 2 Mirage units.\nTwin. Veil.\nArrive: Return up to 2 cards your opponent controls to the hand.',
+    fx: [arrive(function* (c) { yield* c.bounce(c.targets); }, { target: { side: 'opp', zone: 'field', count: 2, min: 1 } })],
     art: ['beast', { c: 0xff7ad9, c2: 0x3a1f5f, c3: 0x9ff7ff, a: 0xffe066, ears: 'point', tail: 'bushy', size: 1.4, bulk: 1, horns: true, wings: true }],
   }),
 ];

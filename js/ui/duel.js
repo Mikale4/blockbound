@@ -1,5 +1,5 @@
 // The duel screen: HUD, the human player's controls, and playback of duel events.
-import { CARDS, createDuel, atkOf, hpOf, maxHpOf, unitsOf, stackValid, bondValid, isFrozen, LP_START } from '../engine/core.js';
+import { CARDS, createDuel, atkOf, hpOf, maxHpOf, unitsOf, stackValid, bondValid, isFrozen, offeringsFor, LP_START } from '../engine/core.js';
 import { duel as duelLoop } from '../engine/rules.js';
 import { runAsync } from '../engine/runner.js';
 import { makeAI } from '../engine/ai.js';
@@ -724,7 +724,7 @@ export class DuelScreen {
     const s = this.s;
     const d = CARDS[s.cards[a.uid].id];
     switch (a.type) {
-      case 'summon': { const n = d.tier >= 7 ? 2 : d.tier >= 5 ? 1 : 0; return n ? `Summon (offer ${n})` : 'Summon'; }
+      case 'summon': { const n = offeringsFor(s, s.cards[a.uid].side, d); return n ? `Summon (offer ${n})` : 'Summon'; }
       case 'setBack': return 'Set face-down';
       case 'cast': return 'Activate';
       case 'activate': return 'Activate';

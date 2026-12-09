@@ -3,8 +3,9 @@
 import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, atStart, atEnd, watch, flash, ambush, echo, vanish, buried, hit, kill, canSelf,
-  unitUp, mineUp, theirsUp, isArch, frozenNow, equipped, oppUnit, myUnit, oppBack, oppField, attacker, attacked, summoned, bounceWaste, U, M, B, S, T,
+  unitUp, mineUp, theirsUp, isArch, frozenNow, equipped, oppUnit, myUnit, oppBack, oppField, attacker, attacked, summoned, bounceWaste, U, M, B, S, T, leave
 } from './cardkit.js';
+import { archOffer } from './nxkit.js';
 
 const A = (arch) => (o = {}) => ({ arch, ...o });
 const live = (c, u) => u != null && c.onField(u);
@@ -25,8 +26,8 @@ const LIST = [
     art: ['drake', pal('ember', { c: 0xff9a3c, c2: 0x7a2a1a, wings: true, size: 0.6 })],
   }),
   U('e_pyrehorn', 'Pyrehorn Drake', 'ember', 'Dragon', 4, 1800, 3000, 'rare', {
-    arch: 'cinder', text: 'When this deals battle damage to your opponent: deal 500 more damage to them.',
-    fx: [hit(function* (c) { yield* c.damage(c.opp, 500); })],
+    arch: 'cinder', text: 'Act (once per turn): Offer 1 other Cinder unit you control; deal 800 damage to your opponent.',
+    fx: [act(function* (c) { yield* c.damage(c.opp, 800); }, { once: true, cost: { offer: { count: 1, filter: { arch: 'cinder' } } } })],
     art: ['drake', pal('ember', { c: 0xc8553d, c2: 0x3a201c, horns: true, spikes: true, size: 0.95 })],
   }),
   U('e_infernax', 'Infernax, Cinder Tyrant', 'ember', 'Dragon', 8, 3000, 6000, 'legendary', {
@@ -125,8 +126,8 @@ const LIST = [
     art: ['icon', { i: 'thorn', c: 0x4f9a3e, c2: 0x2e1f14, a: 0xffd23c }],
   }),
   M('g_ancientoak', 'Ancient Oak', 'grove', 'Plant', 6, 2400, 7000, 'epic', { min: 3 }, {
-    arch: 'moss', text: 'Stack: 3 or more units with Tiers totalling 6.\nArrive: Gain 1500 LP.',
-    fx: [arrive(function* (c) { yield* c.heal(c.me, 1500); })],
+    arch: 'moss', text: 'Stack: 3 or more units with Tiers totalling 6.\nArrive: Gain 1500 LP, then summon up to 2 Sprout tokens.',
+    fx: [arrive(function* (c) { yield* c.heal(c.me, 1500); yield* c.token('tok_sprout', Math.min(2, c.free(c.me))); })],
     art: ['treant', pal('grove', { c: 0x6e4a28, c2: 0x4f9a3e, size: 1.3 })],
   }),
 
@@ -142,13 +143,19 @@ const LIST = [
     art: ['bot', pal('stone', { c: 0xd9a03c, c2: 0x5a6272, type: 'walker', trowel: true })],
   }),
   U('s_granitemonarch', 'Granite Monarch', 'stone', 'Golem', 8, 2800, 9000, 'legendary', {
-    arch: 'brick', limit: 1, kw: ['sturdy'], text: 'Sturdy.\nArrive: Your other Brick units gain 1000 ATK until the end of the turn.',
-    fx: [arrive(function* (c) { yield* c.buff(archUnits(c, 'brick').filter((u) => u !== c.uid), 1000, 0); })],
+    arch: 'brick', limit: 1, kw: ['sturdy'], offer: archOffer('brick'), text: 'If you control a Brick unit, this needs only 1 offering.\nSturdy.\nArrive: Summon 1 Tier 4 or lower Stone unit from your grave, then your other Brick units gain 1000 ATK until the end of the turn.',
+    fx: [arrive(function* (c) {
+      yield* c.summonFrom('grave', { kind: 'unit', el: 'stone', maxTier: 4, mono: false });
+      yield* c.buff(c.units(c.me, { arch: 'brick' }).filter((u) => u !== c.uid), 1000, 0);
+    })],
     art: ['golem', pal('stone', { c: 0x6f7c99, c2: 0x3b4252, crown: true, shield: true, size: 1.5 })],
   }),
   S('s_reinforce', 'Reinforce', 'quick', 'common', {
-    arch: 'brick', text: 'Choose 1 unit you control: it recovers all its HP and gains 2000 HP until the end of the turn.',
-    fx: [cast(function* (c) { if (live(c, c.target)) { yield* c.mend(c.target); yield* c.buff(c.target, 0, 2000); } }, { target: myUnit() })],
+    arch: 'brick', text: 'Choose 1 unit you control: it recovers all its HP, gains 2000 HP and cannot be destroyed until the end of the turn. Then summon 1 Tier 2 or lower Stone unit from your deck.',
+    fx: [cast(function* (c) {
+      if (live(c, c.target)) { yield* c.mend(c.target); yield* c.buff(c.target, 0, 2000); c.flag(c.target, 'safe'); }
+      yield* c.summonFrom('deck', { kind: 'unit', el: 'stone', maxTier: 2, mono: false });
+    }, { target: myUnit() })],
     art: ['icon', { i: 'wall', c: 0x9a8a7a, c2: 0x3b4252, a: 0xffe066 }],
   }),
   T('s_rockslide', 'Rockslide', 'normal', 'rare', {
@@ -182,10 +189,11 @@ const LIST = [
     art: ['knight', pal('lumen', { c: 0xffffff, c2: 0xffe066, weapon: 'sword', helm: 'crown', wings: true, size: 1.45 })],
   }),
   S('l_sunsteel', 'Sunsteel Halberd', 'equip', 'rare', {
-    arch: 'halo', text: 'Equip to a unit you control. It gains 500 ATK and Pierce.',
+    arch: 'halo', text: 'Equip to a unit you control. It gains 500 ATK and Pierce.\nWhen this card is sent to the grave: draw 1 card.',
     fx: [
       cast(function* (c) { c.attach(c.target); }, { target: myUnit({ filter: { faceUp: true } }) }),
       aura((s, src, t) => (src.attach === t.uid ? { atk: 500, kw: ['pierce'] } : null)),
+      leave(function* (c) { yield* c.draw(1); }),
     ],
     art: ['icon', { i: 'sword', c: 0xffe066, c2: 0x6e4a28, a: 0xffffff }],
   }),
@@ -268,8 +276,8 @@ const LIST = [
     art: ['icon', { i: 'snowflake', c: 0xeefaff, c2: 0x5fa8cf, a: 0xffffff }],
   }),
   T('r_permafrost', 'Permafrost Snare', 'normal', 'rare', {
-    arch: 'rime', text: 'When an opponent\'s unit declares an attack: negate the attack and Freeze it.',
-    fx: [cast(function* (c) { const a = attacker(c); c.negateAttack(); if (live(c, a)) yield* c.freeze(a); }, ATTACK)],
+    arch: 'rime', text: 'When an opponent\'s unit declares an attack: negate the attack and Freeze every unit your opponent controls.',
+    fx: [cast(function* (c) { c.negateAttack(); yield* c.freeze(c.units(c.opp)); }, ATTACK)],
     art: ['icon', { i: 'glacier', c: 0x9fe3ff, c2: 0x1a2f48, a: 0xffffff }],
   }),
   B('r_glacialtitan', 'Glacial Titan', 'frost', 'Beast', 8, 2900, 7000, 'epic', [{ arch: 'rime' }, { arch: 'rime' }], '2 Rime units', {
@@ -325,7 +333,7 @@ const LIST = [
     art: ['knight', pal('volt', { weapon: 'hammer', helm: 'visor' })],
   }),
   U('dy_overvolt', 'Overvolt Titan', 'volt', 'Machine', 8, 3000, 6000, 'legendary', {
-    arch: 'dynamo', limit: 1, text: 'Arrive: Put 3 Charge on this card.\nGains 300 ATK for each Charge on cards you control.',
+    arch: 'dynamo', limit: 1, offer: archOffer('dynamo'), text: 'If you control a Dynamo unit, this needs only 1 offering.\nArrive: Put 3 Charge on this card.\nGains 300 ATK for each Charge on cards you control.',
     fx: [
       arrive(function* (c) { yield* c.addCharge(c.uid, 3); }),
       aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 300 * chargeOf(s, src.side) } : null)),
@@ -368,8 +376,8 @@ const LIST = [
     art: ['bird', pal('volt', { c: 0x1a1f30, c2: 0xffe066, kind: 'hawk', size: 1.5 })],
   }),
   S('tp_jetstream', 'Jetstream', 'quick', 'common', {
-    arch: 'tempest', text: 'Choose 1 Tempest unit you control: it gains 800 ATK and Swift until the end of the turn.',
-    fx: [cast(function* (c) { if (live(c, c.target)) yield* c.buff(c.target, 800, 0, { kw: ['swift'] }); }, { target: myUnit({ filter: { arch: 'tempest' } }) })],
+    arch: 'tempest', text: 'Choose 1 Tempest unit you control: it gains 800 ATK and Swift until the end of the turn. Then draw 1 card.',
+    fx: [cast(function* (c) { if (live(c, c.target)) yield* c.buff(c.target, 800, 0, { kw: ['swift'] }); yield* c.draw(1); }, { target: myUnit({ filter: { arch: 'tempest' } }) })],
     art: ['icon', { i: 'tornado', c: 0x9fe3ff, c2: 0x2f5fa8, a: 0xffffff }],
   }),
   T('tp_galeforce', 'Galeforce', 'normal', 'rare', {

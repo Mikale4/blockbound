@@ -171,7 +171,7 @@ test('generic Monoliths stack from any units whose Tiers add up', () => {
 });
 
 // The four cards random play rarely reaches.
-test('Feedback Loop spends 3 Charge to negate a Spell', () => {
+test('Feedback Loop spends 2 Charge to negate a Spell, then draws', () => {
   const s = setup();
   s.active = 1;
   const tesla = give(s, 0, 'dy_tesla', 'unit');
@@ -180,7 +180,7 @@ test('Feedback Loop spends 3 Charge to negate a Spell', () => {
   const spell = give(s, 1, 'n_crusher', 'hand');
   run(s, activateCard(s, 1, spell), [{ decide: 'choose', value: [tesla] }, { decide: 'respond', value: (req) => req.options[0] }, { decide: 'choose', value: [tesla] }]);
   assert.equal(s.cards[tesla].zone, 'unit', 'Cube Crusher was negated');
-  assert.equal(s.cards[tesla].counters, 0);
+  assert.equal(s.cards[tesla].counters, 1);
 });
 
 test('Sudden Molt Ascend Summons from the hand when the opponent summons', () => {

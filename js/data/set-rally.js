@@ -42,8 +42,8 @@ export const RALLY_SET = [
   }),
   U('wb_boar', 'Cinderback Boar', 'ember', 'Beast', 4, 1800, 2500, 'common', {
     arch: 'warband',
-    text: 'Arrive: If this was summoned from the deck, it gains 600 ATK until the end of this turn.',
-    fx: [arrive(function* (c) { yield* c.buff(c.uid, 600, 0); }, { cond: (c) => c.from(c.uid) === 'deck' })],
+    text: 'Arrive: If this was summoned from the deck, destroy 1 unit your opponent controls with 1500 or less ATK.',
+    fx: [arrive(function* (c) { const [t] = yield* c.choose(c.units(c.opp).filter((u) => c.atk(u) <= 1500), { kind: 'target', ai: 'high', prompt: 'Destroy 1 unit with 1500 or less ATK' }); if (t != null) yield* c.destroy(t); }, { cond: (c) => c.from(c.uid) === 'deck' && c.units(c.opp).some((u) => c.atk(u) <= 1500) })],
     art: ['beast', { c: 0x5a3b36, c2: 0x2e1f1a, c3: 0xff7a2c, a: 0xffe066, tusks: true, ears: 'round', tail: 'thin', bulk: 1.2, spikes: true }],
   }),
   U('wb_raider', 'Warband Raider', 'ember', 'Warrior', 4, 1700, 3000, 'common', {
@@ -153,8 +153,8 @@ export const RALLY_SET = [
   }),
   U('cs_parrot', 'Lookout Parrot', 'tide', 'Bird', 2, 800, 2500, 'common', {
     arch: 'corsair',
-    text: 'Ambush: When your opponent summons a unit: Summon this card from your hand.',
-    fx: [ambush('summon', summonSelf(), { cond: canSelf })],
+    text: 'Ambush: When your opponent summons a unit: Summon this card from your hand.\nArrive: Draw 1 card, then discard 1 card.',
+    fx: [ambush('summon', summonSelf(), { cond: canSelf }), arrive(function* (c) { yield* c.draw(1); yield* c.discard(c.me, 1); })],
     art: ['bird', { c: 0x3fa34a, c2: 0xd8432f, c3: 0xffe066, a: 0x2f7fd8, kind: 'finch', crest: true }],
   }),
   U('cs_gunner', 'Corsair Gunner', 'tide', 'Warrior', 4, 1600, 2500, 'common', {

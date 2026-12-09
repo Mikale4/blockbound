@@ -5,7 +5,7 @@ import { defineCards, unitsOf, CARDS } from '../engine/core.js';
 import { stackSummon, canStack } from '../engine/rules.js';
 import {
   PAL, pal, arrive, fall, hit, kill, act, cast, aura, atStart, unitUp, mineUp, isEl, isArch, equipped,
-  oppUnit, myUnit, anyUnit, attacker, attacked, U, M, S, T,
+  oppUnit, myUnit, anyUnit, attacker, attacked, U, M, S, T, watch, leave,
 } from './cardkit.js';
 import { FROST_SET } from './set-frost.js';
 import { VOLT_SET } from './set-volt.js';
@@ -21,6 +21,7 @@ import { MD_SET, MD_ARCHES } from './md.js';
 import { LEGACY_SET } from './set-legacy.js';
 import { MDPLUS_SET } from './set-mdplus.js';
 import { NX_SET, NX_ARCHES } from './nx.js';
+import { isA, archOffer } from './nxkit.js';
 
 // ------------------------------------------------------------------ the cards
 const EMBER = (d) => d.el === 'ember';
@@ -186,17 +187,21 @@ const BASE_SET = [
 
   // ================================================================ ember: Cinder
   U('e_whelp', 'Cinder Whelp', 'ember', 'Dragon', 2, 1000, 1250, 'common', {
-    arch: 'cinder', text: 'Arrive: Deal 300 damage to your opponent.',
-    fx: [arrive(function* (c) { yield* c.damage(c.opp, 300); })],
+    arch: 'cinder', text: 'Arrive: Deal 400 damage to your opponent.\nFall: Add 1 Cinder Spell from your deck to your hand. Once per turn by name.',
+    fx: [
+      arrive(function* (c) { yield* c.damage(c.opp, 400); }),
+      fall(function* (c) { yield* c.search({ arch: 'cinder', kind: 'spell' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'cinder', kind: 'spell' }).length > 0 }),
+    ],
     art: ['drake', pal('ember', { size: 0.65, wings: true })],
   }),
   U('e_salamander', 'Ashtail Salamander', 'ember', 'Reptile', 3, 1500, 1750, 'common', {
-    arch: 'cinder', text: 'When this deals battle damage to your opponent: deal 400 more damage to them.',
-    fx: [hit(function* (c) { yield* c.damage(c.opp, 400); })],
+    arch: 'cinder', text: 'Arrive: Send 1 Cinder card from your deck to the grave, then deal 400 damage to your opponent. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.bury({ arch: 'cinder' }); yield* c.damage(c.opp, 400); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'cinder' }).length > 0 })],
     art: ['lizard', pal('ember', { c: 0xe8862e, c2: 0x8c2a1f })],
   }),
   U('e_drake', 'Kiln Drake', 'ember', 'Dragon', 4, 1800, 2750, 'common', {
-    arch: 'cinder', kw: ['pierce'], text: 'Pierce.',
+    arch: 'cinder', kw: ['pierce'], text: 'Pierce.\nArrive: If you control another Dragon, summon 1 Ember Egg from your deck. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('deck', { fn: (s, u, card, d) => d.id === 'e_egg' }); }, { nameOnce: true, cond: (c) => c.units(c.me, { kin: 'Dragon' }).some((u) => u !== c.uid) && c.canSummonFrom('deck', { fn: (s, u, card, d) => d.id === 'e_egg' }) })],
     art: ['drake', pal('ember', { c: 0xb5533c, c3: 0xffd27a, wings: false, horns: true, size: 0.9 })],
   }),
   U('e_egg', 'Ember Egg', 'ember', 'Dragon', 1, 0, 4000, 'common', {
@@ -205,17 +210,23 @@ const BASE_SET = [
     art: ['egg', pal('ember')],
   }),
   U('e_lancer', 'Cinder Lancer', 'ember', 'Warrior', 4, 1600, 3000, 'rare', {
-    arch: 'cinder', text: 'Act (once per turn): Discard 1 card; this unit gains 900 ATK until the end of this turn.',
-    fx: [act(function* (c) { yield* c.buff(c.uid, 900, 0); }, { cost: { discard: 1 } })],
+    arch: 'cinder', text: 'Act (once per turn): Discard 1 card; destroy 1 unit your opponent controls with less ATK than this card, then deal 500 damage to your opponent.',
+    fx: [act(function* (c) {
+      const t = c.units(c.opp).filter((u) => c.atk(u) < c.atk(c.uid));
+      const [x] = yield* c.choose(t, { kind: 'target', ai: 'high', prompt: 'Destroy 1 unit with less ATK' });
+      if (x == null) return;
+      yield* c.destroy(x);
+      yield* c.damage(c.opp, 500);
+    }, { once: true, cost: { discard: 1 }, cond: (c) => c.units(c.opp).some((u) => c.atk(u) < c.atk(c.uid)) })],
     art: ['knight', { c: 0x8c2a1f, c2: 0x3b2a1e, c3: 0xd9a066, a: 0xffb259, weapon: 'lance', helm: 'horns' }],
   }),
   U('e_wyvern', 'Pyre Wyvern', 'ember', 'Dragon', 5, 2200, 3500, 'rare', {
-    arch: 'cinder', text: 'Arrive: Deal 500 damage to your opponent.',
-    fx: [arrive(function* (c) { yield* c.damage(c.opp, 500); })],
+    arch: 'cinder', text: 'Arrive: Deal 500 damage to your opponent for each Dragon you control (up to 1500).',
+    fx: [arrive(function* (c) { yield* c.damage(c.opp, 500 * Math.min(3, c.units(c.me, { kin: 'Dragon' }).length)); })],
     art: ['drake', pal('ember', { c: 0xff7a2c, c2: 0x8c2a1f, wings: true, neck: 2, size: 1.05 })],
   }),
   U('e_magma', 'Magmaheart Dragon', 'ember', 'Dragon', 7, 2700, 5250, 'epic', {
-    arch: 'cinder', text: 'Arrive: Destroy 1 unit your opponent controls.', value: 0.4,
+    arch: 'cinder', offer: archOffer('cinder'), text: 'If you control a Cinder unit, this needs only 1 offering.\nArrive: Destroy 1 unit your opponent controls.', value: 0.4,
     fx: [arrive(function* (c) { yield* c.destroy(c.targets); }, { target: oppUnit() })],
     art: ['drake', pal('ember', { c: 0x3b2a2a, c2: 0x1e1414, c3: 0xff7a2c, a: 0xffe066, wings: true, horns: true, spikes: true, size: 1.3 })],
   }),
@@ -239,17 +250,14 @@ const BASE_SET = [
     art: ['icon', { i: 'nest', c: 0x9a6a3c, c2: 0x6e4a28, a: 0xff7a2c }],
   }),
   S('e_rift', 'Volcanic Rift', 'terrain', 'rare', {
-    arch: 'cinder', theme: 'lava', text: 'All Ember units gain 300 ATK. All Tide units lose 300 ATK.',
-    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'ember') ? { atk: 300 } : unitUp(t) && isEl(t, 'tide') ? { atk: -300 } : null))],
+    arch: 'cinder', theme: 'lava', text: 'All Ember units gain 300 ATK. All Tide units lose 300 ATK.\nOnce per turn, when you summon a Cinder unit: deal 400 damage to your opponent.',
+    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'ember') ? { atk: 300 } : unitUp(t) && isEl(t, 'tide') ? { atk: -300 } : null)),
+      watch('summon', function* (c) { yield* c.damage(c.opp, 400); }, { once: true, cond: (c) => c.extra.player === c.me && isA(c, c.extra.uid, 'cinder') })],
     art: ['icon', { i: 'volcano', ...PAL.ember }],
   }),
   T('e_backdraft', 'Backdraft', 'normal', 'rare', {
-    arch: 'cinder', text: 'When an opponent\'s unit declares an attack: it loses 1000 ATK until the end of this turn, and you deal 400 damage to your opponent.',
-    fx: [cast(function* (c) {
-      const a = attacker(c);
-      if (a != null && c.onField(a)) yield* c.buff(a, -1000, 0);
-      yield* c.damage(c.opp, 400);
-    }, { when: 'attack' })],
+    arch: 'cinder', text: 'When an opponent\'s unit declares an attack: negate the attack, then deal damage to your opponent equal to half the attacker\'s ATK.',
+    fx: [cast(function* (c) { const a = attacker(c); if (a == null) return; const n = c.atk(a); c.negateAttack(false); yield* c.damage(c.opp, Math.floor(n / 2)); }, { when: 'attack', cond: (c) => attacker(c) != null })],
     art: ['icon', { i: 'flame', c: 0xff5d73, c2: 0x8c2a1f, a: 0xffe066, burst: true }],
   }),
   M('e_spire', 'Infernal Spire', 'ember', 'Construct', 6, 2400, 4500, 'epic', { min: 2, some: EMBER }, {
@@ -265,7 +273,8 @@ const BASE_SET = [
 
   // ================================================================ tide: Reef
   U('t_crab', 'Shellback Crab', 'tide', 'Aqua', 3, 500, 4250, 'common', {
-    arch: 'reef', kw: ['guard'], text: 'Guard.',
+    arch: 'reef', kw: ['guard'], text: 'Guard.\nFall: Return 1 unit your opponent controls to the hand.',
+    fx: [fall(function* (c) { const [t] = yield* c.choose(c.units(c.opp), { kind: 'target', ai: 'high', prompt: 'Return 1 unit to the hand' }); if (t != null) yield* c.bounce(t); }, { cond: (c) => c.units(c.opp).length > 0 })],
     art: ['crab', pal('tide', { c: 0xe8662e, c2: 0x9a3a1e, a: 0x7ffcff })],
   }),
   U('t_eel', 'Volt Eel', 'tide', 'Serpent', 3, 1300, 2250, 'common', {
@@ -274,13 +283,16 @@ const BASE_SET = [
     art: ['serpent', pal('tide', { c: 0x2fa39a, c2: 0x1d5f5a, a: 0xffe066, fins: true, size: 0.8 })],
   }),
   U('t_scout', 'Reef Scout', 'tide', 'Aqua', 2, 900, 1750, 'common', {
-    arch: 'reef', text: 'Arrive: Draw 1 card, then discard 1 card.',
-    fx: [arrive(function* (c) { yield* c.draw(1); yield* c.discard(c.me, 1); })],
+    arch: 'reef', text: 'Arrive: Draw 2 cards, then discard 1 card.',
+    fx: [arrive(function* (c) { yield* c.draw(2); yield* c.discard(c.me, 1); })],
     art: ['knight', { c: 0x2f7fd8, c2: 0x1d4f8c, c3: 0x6fd6ff, a: 0xffe066, head: 'fish', weapon: 'spear' }],
   }),
   U('t_serpent', 'Coil Serpent', 'tide', 'Serpent', 4, 1800, 2750, 'common', {
-    arch: 'reef', text: 'When this deals battle damage to your opponent: draw 1 card.',
-    fx: [hit(function* (c) { yield* c.draw(1); }, { cond: (c) => c.s.dmgStep && c.s.cards[c.s.dmgStep.a] && c.s.dmgStep.a === c.uid })],
+    arch: 'reef', text: 'Arrive: Return 1 Spell or Trap your opponent controls to the hand.\nWhen this deals battle damage to your opponent: draw 1 card.',
+    fx: [
+      arrive(function* (c) { const [t] = yield* c.choose(c.backs(c.opp), { kind: 'target', ai: 'high', prompt: 'Return 1 Spell or Trap to the hand' }); if (t != null) yield* c.bounce(t); }, { cond: (c) => c.backs(c.opp).length > 0 }),
+      hit(function* (c) { yield* c.draw(1); }),
+    ],
     art: ['serpent', pal('tide', { coils: 2 })],
   }),
   U('t_mira', 'Tidecaller Mira', 'tide', 'Mage', 4, 1500, 3750, 'rare', {
@@ -289,12 +301,13 @@ const BASE_SET = [
     art: ['mage', { c: 0x2f7fd8, c2: 0x9fe3ff, c3: 0x8fd0c8, a: 0x7ffcff, hat: 'hood', staff: true }],
   }),
   U('t_turtle', 'Bastion Turtle', 'tide', 'Aqua', 5, 1100, 6500, 'rare', {
-    arch: 'reef', kw: ['guard', 'sturdy'], text: 'Guard. Sturdy.',
+    arch: 'reef', kw: ['guard', 'sturdy'], text: 'Guard. Sturdy.\nArrive: Draw 1 card.',
+    fx: [arrive(function* (c) { yield* c.draw(1); })],
     art: ['crab', pal('tide', { c: 0x5fa03e, c2: 0x2f5a3a, c3: 0x9fe3ff, shell: 'turtle', size: 1.15 })],
   }),
   U('t_kraken', 'Abyssal Kraken', 'tide', 'Aqua', 7, 2700, 5750, 'epic', {
-    arch: 'reef', text: 'Arrive: Return up to 2 Spell or Trap cards your opponent controls to the hand.',
-    fx: [arrive(function* (c) { yield* c.bounce(c.targets); }, { target: { side: 'opp', zone: 'back', count: 2, min: 1 } })],
+    arch: 'reef', offer: archOffer('reef'), text: 'If you control a Reef unit, this needs only 1 offering.\nArrive: Return up to 2 cards your opponent controls to the hand.',
+    fx: [arrive(function* (c) { yield* c.bounce(c.targets); }, { target: { side: 'opp', zone: 'field', count: 2, min: 1 } })],
     art: ['kraken', pal('tide', { c: 0x7a55b0, c2: 0x3d2466, a: 0x7ffcff })],
   }),
   U('t_leviathan', 'Grid Leviathan', 'tide', 'Serpent', 8, 2900, 7500, 'legendary', {
@@ -313,8 +326,14 @@ const BASE_SET = [
     art: ['icon', { i: 'pearl', c: 0xfff6e0, c2: 0x2f7fd8, a: 0xff9fb8 }],
   }),
   S('t_sunken', 'Sunken Grid', 'terrain', 'rare', {
-    arch: 'reef', theme: 'water', text: 'All Tide units gain 200 ATK and 1000 HP.',
-    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'tide') ? { atk: 200, hp: 1000 } : null))],
+    arch: 'reef', theme: 'water', text: 'All Tide units gain 200 ATK and 1000 HP.\nOnce per turn (Act): Return 1 Tide unit you control to your hand; draw 1 card.',
+    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'tide') ? { atk: 200, hp: 1000 } : null)),
+      act(function* (c) {
+        const [u] = yield* c.choose(c.units(c.me, { el: 'tide' }), { kind: 'pick', ai: 'low', prompt: 'Return 1 Tide unit to your hand' });
+        if (u == null) return;
+        yield* c.bounce(u);
+        yield* c.draw(1);
+      }, { once: true, cond: (c) => c.units(c.me, { el: 'tide' }).length > 0 })],
     art: ['icon', { i: 'reef', ...PAL.tide }],
   }),
   T('t_whirlpool', 'Whirlpool', 'normal', 'common', {
@@ -323,19 +342,26 @@ const BASE_SET = [
     art: ['icon', { i: 'whirl', c: 0x2f7fd8, c2: 0x1d4f8c, a: 0x9fe3ff }],
   }),
   M('t_citadel', 'Coral Citadel', 'tide', 'Aqua', 5, 1500, 6750, 'rare', { min: 2, some: (d) => d.el === 'tide' }, {
-    arch: 'reef', kw: ['guard'], text: 'Stack: 2 or more units, including a Tide unit, with Tiers totalling 5.\nGuard.\nAt the start of your turn: gain 500 LP.',
-    fx: [atStart(function* (c) { yield* c.heal(c.me, 500); })],
+    arch: 'reef', kw: ['guard'], text: 'Stack: 2 or more units, including a Tide unit, with Tiers totalling 5.\nGuard.\nArrive: Return 1 card your opponent controls to the hand.\nAt the start of your turn: gain 500 LP.',
+    fx: [
+      arrive(function* (c) { const t = [...c.units(c.opp), ...c.backs(c.opp)]; const [x] = yield* c.choose(t, { kind: 'target', ai: 'high', prompt: 'Return 1 card to the hand' }); if (x != null) yield* c.bounce(x); }, { cond: (c) => c.units(c.opp).length + c.backs(c.opp).length > 0 }),
+      atStart(function* (c) { yield* c.heal(c.me, 500); }),
+    ],
     art: ['tower', pal('tide', { c: 0xff8f8f, c2: 0xc85a6a, a: 0x9fe3ff, coral: true })],
   }),
   M('t_hydra', 'Maelstrom Hydra', 'tide', 'Serpent', 7, 2600, 5500, 'epic', { min: 2, some: (d) => d.el === 'tide' }, {
-    arch: 'reef', kw: ['twin'], text: 'Stack: 2 or more units, including a Tide unit, with Tiers totalling 7.\nTwin.',
+    arch: 'reef', kw: ['twin'], text: 'Stack: 2 or more units, including a Tide unit, with Tiers totalling 7.\nTwin.\nArrive: Return up to 2 units your opponent controls to the hand.',
+    fx: [arrive(function* (c) { const t = c.units(c.opp); yield* c.bounce(yield* c.choose(t, { kind: 'target', count: Math.min(2, t.length), min: 1, ai: 'high', prompt: 'Return up to 2 units to the hand' })); }, { cond: (c) => c.units(c.opp).length > 0 })],
     art: ['serpent', pal('tide', { c: 0x2fa39a, c2: 0x1d5f5a, heads: 3, fins: true, size: 1.35 })],
   }),
 
   // ================================================================ grove: Moss
   U('g_seedling', 'Moss Seedling', 'grove', 'Plant', 1, 200, 1500, 'common', {
-    arch: 'moss', value: 0.5, text: 'Fall: Summon 1 Sprout token (Tier 1, 300 ATK / 750 HP).',
-    fx: [fall(function* (c) { yield* c.token('tok_sprout', 1); })],
+    arch: 'moss', value: 0.5, text: 'Arrive: Add 1 Moss Spell from your deck to your hand. Once per turn by name.\nFall: Summon 1 Sprout token (Tier 1, 300 ATK / 750 HP).',
+    fx: [
+      arrive(function* (c) { yield* c.search({ arch: 'moss', kind: 'spell' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'moss', kind: 'spell' }).length > 0 }),
+      fall(function* (c) { yield* c.token('tok_sprout', 1); }, { cond: (c) => c.free(c.me) > 0 }),
+    ],
     art: ['sprout', pal('grove', { c: 0x86c456, flower: true })],
   }),
   U('g_fox', 'Thicket Fox', 'grove', 'Beast', 3, 1300, 2000, 'common', {
@@ -344,7 +370,11 @@ const BASE_SET = [
     art: ['beast', { c: 0xe8862e, c2: 0x8a5a34, c3: 0xfff1dc, a: 0x5fa03e, ears: 'point', tail: 'bushy', size: 0.75, leaves: true }],
   }),
   U('g_boar', 'Bramble Boar', 'grove', 'Beast', 4, 1700, 3000, 'common', {
-    arch: 'moss', kw: ['pierce'], text: 'Pierce.',
+    arch: 'moss', kw: ['pierce'], text: 'Pierce.\nArrive: Summon 1 Sprout token.\nGains 300 ATK for each token you control.',
+    fx: [
+      arrive(function* (c) { yield* c.token('tok_sprout', 1); }, { cond: (c) => c.free(c.me) > 0 }),
+      aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 300 * s.players[src.side].units.filter((u) => u != null && s.cards[u].token).length } : null)),
+    ],
     art: ['beast', { c: 0x6b5138, c2: 0x3b2a1e, c3: 0xfff1dc, a: 0x5fa03e, ears: 'round', tusks: true, tail: 'thin', size: 0.9, leaves: true, bulk: 1 }],
   }),
   U('g_elm', 'Grove Warden Elm', 'grove', 'Plant', 4, 1300, 4250, 'rare', {
@@ -387,8 +417,8 @@ const BASE_SET = [
     art: ['icon', { i: 'flower', c: 0xff9fb8, c2: 0x4f9a3e, a: 0xffd23c }],
   }),
   S('g_sap', 'Sap Remedy', 'quick', 'common', {
-    arch: 'moss', handValue: 1.3, setValue: 1.6, text: 'Gain 1000 LP. If you control a Grove unit, gain 1600 LP instead.',
-    fx: [cast(function* (c) { yield* c.heal(c.me, c.units(c.me, { el: 'grove', faceUp: true }).length ? 1600 : 1000); })],
+    arch: 'moss', handValue: 1.3, setValue: 1.6, text: 'Gain 1000 LP (1600 if you control a Grove unit), then draw 1 card.',
+    fx: [cast(function* (c) { yield* c.heal(c.me, c.units(c.me, { el: 'grove', faceUp: true }).length ? 1600 : 1000); yield* c.draw(1); })],
     art: ['icon', { i: 'potion', c: 0x86c456, c2: 0x9a6a3c, a: 0xffd23c }],
   }),
   S('g_call', 'Call of the Thicket', 'normal', 'rare', {
@@ -397,17 +427,14 @@ const BASE_SET = [
     art: ['icon', { i: 'leaf', ...PAL.grove }],
   }),
   S('g_overgrown', 'Overgrown Grid', 'terrain', 'rare', {
-    arch: 'moss', theme: 'forest', text: 'All Grove units gain 300 ATK and 750 HP.',
-    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'grove') ? { atk: 300, hp: 750 } : null))],
+    arch: 'moss', theme: 'forest', text: 'All Grove units gain 300 ATK and 750 HP.\nOnce per turn (Act): Summon 1 Sprout token.',
+    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'grove') ? { atk: 300, hp: 750 } : null)),
+      act(function* (c) { yield* c.token('tok_sprout', 1); }, { once: true, cond: (c) => c.free(c.me) > 0 })],
     art: ['icon', { i: 'forest', ...PAL.grove }],
   }),
   T('g_thorn', 'Thorn Snare', 'normal', 'common', {
-    arch: 'moss', text: 'When an opponent\'s unit declares an attack: it loses 800 ATK until the end of this turn, then summon 1 Sprout token.',
-    fx: [cast(function* (c) {
-      const a = attacker(c);
-      if (a != null && c.onField(a)) yield* c.buff(a, -800, 0);
-      yield* c.token('tok_sprout', 1);
-    }, { when: 'attack' })],
+    arch: 'moss', text: 'When an opponent\'s unit declares an attack: destroy it, then summon 1 Sprout token.',
+    fx: [cast(function* (c) { const a = attacker(c); if (a != null) yield* c.destroy(a); if (c.free(c.me) > 0) yield* c.token('tok_sprout', 1); }, { when: 'attack', cond: (c) => attacker(c) != null })],
     art: ['icon', { i: 'thorn', c: 0x4f9a3e, c2: 0x2f6a2a, a: 0xff5d73 }],
   }),
   M('g_rootmother', 'Rootmother', 'grove', 'Plant', 5, 2200, 5000, 'epic', { min: 2, some: (d) => d.el === 'grove' }, {
@@ -426,7 +453,8 @@ const BASE_SET = [
 
   // ================================================================ stone: Brick
   U('s_pebble', 'Pebble Golem', 'stone', 'Golem', 1, 200, 2500, 'common', {
-    arch: 'brick', stackAs: [2], text: 'When used for a Stack Summon, this card can count as Tier 2.',
+    arch: 'brick', stackAs: [2], text: 'When used for a Stack Summon, this card can count as Tier 2.\nFall: If this card was used as a Stack material, draw 1 card.',
+    fx: [fall(function* (c) { yield* c.draw(1); }, { cond: (c) => c.extra.reason === 'stack' })],
     art: ['golem', pal('stone', { size: 0.55, round: true })],
   }),
   U('s_mason', 'Mason Bot', 'stone', 'Machine', 2, 600, 3000, 'common', {
@@ -435,12 +463,16 @@ const BASE_SET = [
     art: ['bot', { c: 0xd9a03c, c2: 0x5a6272, a: 0x7cf0ff, type: 'walker', trowel: true }],
   }),
   U('s_cobble', 'Cobble Guardian', 'stone', 'Golem', 4, 900, 5000, 'common', {
-    arch: 'brick', kw: ['guard'], text: 'Guard.',
+    arch: 'brick', kw: ['guard'], text: 'Guard.\nFall: Add 1 Brick unit from your deck to your hand. Once per turn by name.',
+    fx: [fall(function* (c) { yield* c.search({ arch: 'brick', kind: 'unit' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'brick', kind: 'unit' }).length > 0 })],
     art: ['golem', pal('stone', { shield: true })],
   }),
   U('s_brute', 'Rubble Brute', 'stone', 'Golem', 4, 1800, 1500, 'common', {
-    arch: 'brick', text: 'Gains 700 ATK while attacking a unit.',
-    fx: [aura((s, src, t) => (t.uid === src.uid && s.dmgStep && s.dmgStep.a === t.uid && s.dmgStep.t != null ? { atk: 700 } : null))],
+    arch: 'brick', text: 'Gains 700 ATK while attacking a unit.\nArrive: Summon 1 Tier 2 or lower Stone unit from your grave.',
+    fx: [
+      aura((s, src, t) => (t.uid === src.uid && s.dmgStep && s.dmgStep.a === t.uid && s.dmgStep.t != null ? { atk: 700 } : null)),
+      arrive(function* (c) { yield* c.summonFrom('grave', { kind: 'unit', el: 'stone', maxTier: 2, mono: false }); }, { cond: (c) => c.canSummonFrom('grave', { kind: 'unit', el: 'stone', maxTier: 2, mono: false }) }),
+    ],
     art: ['golem', pal('stone', { c: 0xa0826a, c2: 0x6b5138, a: 0xff7a2c, horns: true, size: 1.0 })],
   }),
   U('s_hauler', 'Quarry Hauler', 'stone', 'Machine', 3, 1000, 3750, 'rare', {
@@ -451,11 +483,13 @@ const BASE_SET = [
     art: ['bot', { c: 0xf2c14e, c2: 0x3b4252, a: 0xff9838, type: 'cart' }],
   }),
   U('s_granite', 'Granite Golem', 'stone', 'Golem', 6, 2200, 6500, 'rare', {
-    arch: 'brick', kw: ['sturdy'], text: 'Sturdy.',
+    arch: 'brick', kw: ['sturdy'], text: 'Sturdy.\nArrive: Summon 1 Tier 4 or lower Stone unit from your grave.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('grave', { kind: 'unit', el: 'stone', maxTier: 4, mono: false }); }, { cond: (c) => c.canSummonFrom('grave', { kind: 'unit', el: 'stone', maxTier: 4, mono: false }) })],
     art: ['golem', pal('stone', { c: 0x9aa3a8, c2: 0x5f645e, a: 0x7cf0ff, crystals: true, size: 1.2 })],
   }),
   U('s_juggernaut', 'Obsidian Juggernaut', 'stone', 'Golem', 7, 2700, 7000, 'epic', {
-    arch: 'brick', kw: ['pierce', 'ward'], text: 'Pierce. Ward.',
+    arch: 'brick', kw: ['pierce', 'ward'], text: 'Pierce. Ward.\nArrive: Destroy 1 card your opponent controls.',
+    fx: [arrive(function* (c) { const t = [...c.units(c.opp), ...c.backs(c.opp)]; const [x] = yield* c.choose(t, { kind: 'target', ai: 'high', prompt: 'Destroy 1 card' }); if (x != null) yield* c.destroy(x); }, { cond: (c) => c.units(c.opp).length + c.backs(c.opp).length > 0 })],
     art: ['golem', { c: 0x2b2f3a, c2: 0x15171f, c3: 0x4b5263, a: 0xff4fd8, crystals: true, size: 1.35, horns: true }],
   }),
   U('s_first', 'The First Block', 'stone', 'Golem', 8, 2500, 8000, 'legendary', {
@@ -472,13 +506,14 @@ const BASE_SET = [
     art: ['icon', { i: 'anvil', c: 0x5a6272, c2: 0x3b4252, a: 0xff9838 }],
   }),
   S('s_fortify', 'Fortify', 'quick', 'common', {
-    arch: 'brick', text: 'Target 1 unit you control: it recovers all its HP, and gains 2500 HP until the end of this turn.',
-    fx: [cast(function* (c) { if (c.target == null) return; yield* c.mend(c.target); yield* c.buff(c.target, 0, 2500); }, { target: myUnit() })],
+    arch: 'brick', text: 'Target 1 unit you control: it recovers all its HP, and gains 2500 HP until the end of this turn. Then draw 1 card.',
+    fx: [cast(function* (c) { if (c.target == null) return; yield* c.mend(c.target); yield* c.buff(c.target, 0, 2500); yield* c.draw(1); }, { target: myUnit() })],
     art: ['icon', { i: 'shield', c: 0x8f958c, c2: 0x5f645e, a: 0x7cf0ff, brick: true }],
   }),
   S('s_quarry', 'Quarry Grid', 'terrain', 'rare', {
-    arch: 'brick', theme: 'quarry', text: 'All Stone units gain 100 ATK and 1250 HP.',
-    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'stone') ? { atk: 100, hp: 1250 } : null))],
+    arch: 'brick', theme: 'quarry', text: 'All Stone units gain 100 ATK and 1250 HP.\nOnce per turn, when its controller Stack Summons a unit: they draw 1 card.',
+    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'stone') ? { atk: 100, hp: 1250 } : null)),
+      watch('summon', function* (c) { yield* c.draw(1); }, { once: true, cond: (c) => c.extra.player === c.me && c.extra.how === 'stack' })],
     art: ['icon', { i: 'quarry', ...PAL.stone }],
   }),
   T('s_avalanche', 'Avalanche', 'normal', 'rare', {
@@ -509,17 +544,28 @@ const BASE_SET = [
     art: ['knight', { c: 0xe9e4d4, c2: 0xd9a03c, c3: 0xf2c9a0, a: 0xf2c14e, weapon: 'sword', helm: 'none', hair: 0xe8862e, size: 0.85 }],
   }),
   U('l_archer', 'Halo Archer', 'lumen', 'Warrior', 3, 1100, 1750, 'common', {
-    arch: 'halo', kw: ['swift'], text: 'Swift (can attack directly).',
+    arch: 'halo', kw: ['swift'], text: 'Swift (can attack directly).\nWhen this deals battle damage to your opponent: add 1 Equip Spell from your grave to your hand.',
+    fx: [hit(function* (c) { yield* c.recover({ kind: 'spell', fn: (s, u, card, d) => d.sub === 'equip' }); }, { cond: (c) => c.grave(c.me, { kind: 'spell', fn: (s, u, card, d) => d.sub === 'equip' }).length > 0 })],
     art: ['knight', { c: 0xfff6e0, c2: 0x5fa03e, c3: 0xf2d0b0, a: 0x8ff3ff, weapon: 'bow', helm: 'hood', hair: 0xf2c14e }],
   }),
   U('l_knight', 'Sunsteel Knight', 'lumen', 'Warrior', 4, 1700, 3000, 'common', {
-    arch: 'halo', text: 'Gains 500 ATK while equipped with an Equip Spell.',
-    fx: [aura((s, src, t) => (t.uid === src.uid && unitUp(t) && equipped(s, t) ? { atk: 500 } : null))],
+    arch: 'halo', text: 'Gains 500 ATK while equipped with an Equip Spell.\nArrive: Equip 1 Equip Spell from your deck to this card. Once per turn by name.',
+    fx: [
+      aura((s, src, t) => (t.uid === src.uid && unitUp(t) && equipped(s, t) ? { atk: 500 } : null)),
+      arrive(function* (c) {
+        const [e] = yield* c.choose(c.deck(c.me, { kind: 'spell', fn: (s, u, card, d) => d.sub === 'equip' }), { kind: 'pick', ai: 'best', prompt: 'Equip 1 Equip Spell from your deck' });
+        if (e == null) return;
+        if (yield* c.toBack(e)) c.s.cards[e].attach = c.uid;
+      }, { nameOnce: true, cond: (c) => c.s.players[c.me].back.includes(null) && c.deck(c.me, { kind: 'spell', fn: (s, u, card, d) => d.sub === 'equip' }).length > 0 }),
+    ],
     art: ['knight', { c: 0xe9e4d4, c2: 0xd9a03c, c3: 0xf2c9a0, a: 0xf2c14e, weapon: 'sword', shield: true, helm: 'plume', cape: 0xd9483b }],
   }),
   U('l_cleric', 'Lantern Cleric', 'lumen', 'Mage', 3, 800, 3750, 'common', {
-    arch: 'halo', text: 'Arrive: Gain 800 LP.',
-    fx: [arrive(function* (c) { yield* c.heal(c.me, 800); })],
+    arch: 'halo', text: 'Arrive: Gain 800 LP.\nFall: Add 1 Halo unit from your deck to your hand. Once per turn by name.',
+    fx: [
+      arrive(function* (c) { yield* c.heal(c.me, 800); }),
+      fall(function* (c) { yield* c.search({ arch: 'halo', kind: 'unit' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'halo', kind: 'unit' }).length > 0 }),
+    ],
     art: ['mage', { c: 0xfff6e0, c2: 0xd9a03c, c3: 0xf2d0b0, a: 0xffe066, hat: 'hood', lantern: true }],
   }),
   U('l_paladin', 'Aegis Paladin', 'lumen', 'Warrior', 5, 2100, 4750, 'rare', {
@@ -528,7 +574,7 @@ const BASE_SET = [
     art: ['knight', { c: 0xd9a03c, c2: 0xfff6e0, c3: 0xf2c9a0, a: 0x8ff3ff, weapon: 'hammer', shield: true, helm: 'crown', cape: 0x4f7fd0, size: 1.1 }],
   }),
   U('l_seraph', 'Seraph of Facets', 'lumen', 'Fairy', 7, 2600, 5750, 'epic', {
-    arch: 'halo', kw: ['twin'], text: 'Twin.\nArrive: Add 1 Equip Spell from your grave to your hand.',
+    arch: 'halo', kw: ['twin'], offer: archOffer('halo'), text: 'If you control a Halo unit, this needs only 1 offering.\nTwin.\nArrive: Add 1 Equip Spell from your grave to your hand.',
     fx: [arrive(function* (c) { yield* c.recover({ kind: 'spell', sub: 'equip' }); })],
     art: ['knight', { c: 0xfff6e0, c2: 0x8ff3ff, c3: 0xf2d0b0, a: 0xffe066, weapon: 'spear', helm: 'halo', wings: true, hair: 0xfff1a0, size: 1.2 }],
   }),
@@ -541,10 +587,11 @@ const BASE_SET = [
     art: ['knight', { c: 0xf2c14e, c2: 0xfff6e0, c3: 0xfff1dc, a: 0xffffff, weapon: 'staff', helm: 'sun', wings: true, cape: 0xfff6e0, size: 1.4 }],
   }),
   S('l_blade', 'Prism Blade', 'equip', 'common', {
-    arch: 'halo', text: 'Equip to a unit you control. It gains 700 ATK.',
+    arch: 'halo', text: 'Equip to a unit you control. It gains 700 ATK.\nWhen this card is sent to the grave: add 1 Halo unit from your deck to your hand.',
     fx: [
       cast(function* (c) { c.attach(c.target); }, { target: myUnit({ filter: { faceUp: true } }) }),
       aura((s, src, t) => (src.attach === t.uid ? { atk: 700 } : null)),
+      leave(function* (c) { yield* c.search({ arch: 'halo', kind: 'unit' }); }, { cond: (c) => c.deck(c.me, { arch: 'halo', kind: 'unit' }).length > 0 }),
     ],
     art: ['icon', { i: 'sword', c: 0x8ff3ff, c2: 0xd9a03c, a: 0xffffff }],
   }),
@@ -557,13 +604,17 @@ const BASE_SET = [
     art: ['icon', { i: 'shield', c: 0xf2c14e, c2: 0xfff6e0, a: 0x8ff3ff, halo: true }],
   }),
   S('l_vow', 'Knight\'s Vow', 'quick', 'rare', {
-    arch: 'halo', text: 'Target 1 face-up unit you control: it gains 800 ATK and Pierce until the end of this turn.',
-    fx: [cast(function* (c) { if (c.target != null) yield* c.buff(c.target, 800, 0, { kw: ['pierce'] }); }, { target: myUnit({ filter: { faceUp: true } }) })],
+    arch: 'halo', text: 'Target 1 face-up unit you control: it gains 800 ATK and Pierce until the end of this turn. Then add 1 Equip Spell from your grave to your hand.',
+    fx: [cast(function* (c) {
+      if (c.target != null && c.s.cards[c.target]) yield* c.buff(c.target, 800, 0, { kw: ['pierce'] });
+      yield* c.recover({ kind: 'spell', fn: (s, u, card, d) => d.sub === 'equip' });
+    }, { target: myUnit({ filter: { faceUp: true } }) })],
     art: ['icon', { i: 'star', c: 0xffe066, c2: 0xd9a03c, a: 0xffffff }],
   }),
   S('l_nave', 'Sunlit Nave', 'terrain', 'rare', {
-    arch: 'halo', theme: 'temple', text: 'All Lumen units gain 300 ATK and 500 HP.',
-    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'lumen') ? { atk: 300, hp: 500 } : null))],
+    arch: 'halo', theme: 'temple', text: 'All Lumen units gain 300 ATK and 500 HP.\nOnce per turn (Act): Add 1 Equip Spell from your grave to your hand.',
+    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'lumen') ? { atk: 300, hp: 500 } : null)),
+      act(function* (c) { yield* c.recover({ kind: 'spell', fn: (s, u, card, d) => d.sub === 'equip' }); }, { once: true, cond: (c) => c.grave(c.me, { kind: 'spell', fn: (s, u, card, d) => d.sub === 'equip' }).length > 0 })],
     art: ['icon', { i: 'temple', ...PAL.lumen }],
   }),
   T('l_glare', 'Holy Glare', 'normal', 'rare', {
@@ -631,8 +682,11 @@ const BASE_SET = [
     art: ['icon', { i: 'grave', c: 0x8f958c, c2: 0x5a3d8f, a: 0xff4fd8 }],
   }),
   S('u_wither', 'Withering Hex', 'quick', 'common', {
-    arch: 'hex', text: 'Target 1 face-up unit your opponent controls: it loses 1000 ATK until the end of this turn.',
-    fx: [cast(function* (c) { if (c.target != null) yield* c.buff(c.target, -1000, 0); }, { target: oppUnit({ filter: { faceUp: true } }) })],
+    arch: 'hex', text: 'Target 1 face-up unit your opponent controls: it loses 1000 ATK until the end of this turn. If you control a Hex unit, your opponent also discards 1 random card.',
+    fx: [cast(function* (c) {
+      if (c.target != null && c.s.cards[c.target]) yield* c.buff(c.target, -1000, 0);
+      if (c.units(c.me, { arch: 'hex' }).length) yield* c.discard(c.opp, 1, { random: true });
+    }, { target: oppUnit({ filter: { faceUp: true } }) })],
     art: ['icon', { i: 'eye', c: 0x9b4dff, c2: 0x2e1f4a, a: 0xff4fd8 }],
   }),
   S('u_bargain', 'Dark Bargain', 'normal', 'common', {
@@ -641,8 +695,14 @@ const BASE_SET = [
     art: ['icon', { i: 'skull', c: 0xe8e4dc, c2: 0x5a3d8f, a: 0xff4fd8 }],
   }),
   S('u_hollow', 'Hollow Grid', 'terrain', 'rare', {
-    arch: 'hex', theme: 'void', text: 'All Umbra units gain 300 ATK. All Lumen units lose 200 ATK.',
-    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'umbra') ? { atk: 300 } : unitUp(t) && isEl(t, 'lumen') ? { atk: -200 } : null))],
+    arch: 'hex', theme: 'void', text: 'All Umbra units gain 300 ATK. All Lumen units lose 200 ATK.\nOnce per turn (Act): Send 1 Hex card from your hand to the grave; your opponent discards 1 random card.',
+    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isEl(t, 'umbra') ? { atk: 300 } : unitUp(t) && isEl(t, 'lumen') ? { atk: -200 } : null)),
+      act(function* (c) {
+        const [u] = yield* c.choose(c.hand(c.me, { arch: 'hex' }), { kind: 'discard', ai: 'low', prompt: 'Send 1 Hex card to the grave' });
+        if (u == null) return;
+        yield* c.discardCards(u);
+        yield* c.discard(c.opp, 1, { random: true });
+      }, { once: true, cond: (c) => c.hand(c.me, { arch: 'hex' }).length > 0 && c.hand(c.opp).length > 0 })],
     art: ['icon', { i: 'graveyard', ...PAL.umbra }],
   }),
   T('u_grudge', 'Grudge Return', 'normal', 'rare', {

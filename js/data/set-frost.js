@@ -1,8 +1,9 @@
 // Frost: Rime (snow beasts that Freeze) and Shard (crystal guardians that Bond into titans).
 import {
   pal, arrive, fall, hit, kill, act, cast, aura, atStart, unitUp, mineUp, theirsUp, isEl, isArch, frozenNow, self, attacking,
-  oppUnit, myUnit, attacker, summoned, U, M, B, S, T, searchFx, terrainFx, equipFx,
+  oppUnit, myUnit, attacker, summoned, U, M, B, S, T, searchFx, terrainFx, equipFx, leave
 } from './cardkit.js';
+import { UF, live, archOffer } from './nxkit.js';
 
 const FROST = (d) => d.el === 'frost';
 const ice = (o = {}) => pal('frost', o);
@@ -20,23 +21,30 @@ export const FROST_SET = [
     art: ['beast', { c: 0xe8f4fa, c2: 0x9fc4d8, c3: 0xffffff, a: 0x7fe9ff, ears: 'point', tail: 'bushy', size: 0.7 }],
   }),
   U('r_cub', 'Polar Cub', 'frost', 'Beast', 2, 800, 3000, 'common', {
-    arch: 'rime', kw: ['sturdy'], text: 'Sturdy.',
+    arch: 'rime', kw: ['sturdy'], text: 'Sturdy.\nArrive: Add 1 Rime Spell or Trap from your deck to your hand. Once per turn by name.',
     flavor: 'It has fallen off every glacier on the grid. None of them noticed.',
+    fx: [arrive(function* (c) { yield* c.search({ arch: 'rime', fn: (s, u, card, d) => d.kind !== 'unit' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'rime', fn: (s, u, card, d) => d.kind !== 'unit' }).length > 0 })],
     art: ['beast', { c: 0xfafcff, c2: 0xc8d8e0, c3: 0xe4eef4, a: 0x7fe9ff, ears: 'round', tail: 'stub', size: 0.7, bulk: 1 }],
   }),
   U('r_owl', 'Hoarfrost Owl', 'frost', 'Bird', 3, 1200, 2250, 'common', {
-    arch: 'rime', text: 'When this deals battle damage to your opponent: Freeze 1 unit they control.',
-    fx: [hit(function* (c) { yield* c.freeze(c.targets); }, { target: oppUnit(), cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid })],
+    arch: 'rime', text: 'Arrive: If your opponent controls a Frozen unit, add 1 Rime unit with Tier 4 or lower from your deck to your hand. Once per turn by name.\nWhen this deals battle damage to your opponent: Freeze 1 unit they control.',
+    fx: [
+      arrive(function* (c) { yield* c.search({ kind: 'unit', arch: 'rime', maxTier: 4 }); }, { nameOnce: true, cond: (c) => c.units(c.opp, { frozen: true }).length > 0 && c.deck(c.me, { kind: 'unit', arch: 'rime', maxTier: 4 }).length > 0 }),
+      hit(function* (c) { yield* c.freeze(c.targets); }, { target: oppUnit(), cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid }),
+    ],
     art: ['bird', ice({ c: 0xeef6ff, c2: 0x9fb8c8, a: 0xffd23c, kind: 'owl', size: 0.8 })],
   }),
   U('r_lynx', 'Whiteout Lynx', 'frost', 'Beast', 3, 1400, 1500, 'common', {
-    arch: 'rime', text: 'Arrive: If your opponent controls a Frozen unit, draw 1 card.',
-    fx: [arrive(function* (c) { yield* c.draw(1); }, { cond: (c) => c.units(c.opp, { frozen: true }).length > 0 })],
+    arch: 'rime', text: 'Arrive: Draw 1 card for each Frozen unit your opponent controls (up to 2).',
+    fx: [arrive(function* (c) { yield* c.draw(Math.min(2, c.units(c.opp, { frozen: true }).length)); }, { cond: (c) => c.units(c.opp, { frozen: true }).length > 0 })],
     art: ['beast', { c: 0xdfe8ee, c2: 0x8f9aa8, c3: 0xffffff, a: 0x7fe9ff, ears: 'point', tail: 'thin', size: 0.8 }],
   }),
   U('r_wolf', 'Rime Wolf', 'frost', 'Beast', 4, 1800, 2500, 'common', {
-    arch: 'rime', text: 'Gains 600 ATK while attacking a Frozen unit.',
-    fx: [aura((s, src, t) => (self(src, t) && attacking(s, t, 'frozen') ? { atk: 600 } : null))],
+    arch: 'rime', text: 'Gains 600 ATK while attacking a Frozen unit.\nArrive: Freeze 1 unit your opponent controls.',
+    fx: [
+      aura((s, src, t) => (self(src, t) && attacking(s, t, 'frozen') ? { atk: 600 } : null)),
+      arrive(function* (c) { yield* c.freeze(c.targets); }, { target: oppUnit() }),
+    ],
     art: ['beast', { c: 0xc8dce8, c2: 0x5f7f98, c3: 0xffffff, a: 0x7fe9ff, ears: 'point', tail: 'bushy', size: 0.95 }],
   }),
   U('r_yeti', 'Glacier Yeti', 'frost', 'Beast', 4, 1500, 4750, 'common', {
@@ -133,7 +141,8 @@ export const FROST_SET = [
     art: ['spirit', ice({ c: 0xcff4ff, c2: 0x8fc8e0, a: 0xffffff })],
   }),
   U('sh_sentry', 'Shardglass Sentry', 'frost', 'Construct', 3, 600, 4250, 'common', {
-    arch: 'shard', kw: ['guard'], text: 'Guard.',
+    arch: 'shard', kw: ['guard'], text: 'Guard.\nArrive: Add 1 Shard Spell or Trap from your deck to your hand. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.search({ arch: 'shard', fn: (s, u, card, d) => d.kind !== 'unit' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'shard', fn: (s, u, card, d) => d.kind !== 'unit' }).length > 0 })],
     art: ['bot', { c: 0xbfeeff, c2: 0x3f7f9f, a: 0xffffff, type: 'tower' }],
   }),
   U('sh_splinter', 'Splinter Shardling', 'frost', 'Construct', 3, 1300, 2250, 'common', {
@@ -142,12 +151,13 @@ export const FROST_SET = [
     art: ['golem', ice({ c: 0xaee6f8, c2: 0x5fa8cf, crystals: true, size: 0.75 })],
   }),
   U('sh_facet', 'Facet Golem', 'frost', 'Golem', 4, 1100, 5000, 'common', {
-    arch: 'shard', text: 'When your opponent takes battle damage from attacking this unit: deal 500 more damage to them.',
-    fx: [hit(function* (c) { yield* c.damage(c.opp, 500); }, { cond: (c) => c.s.dmgStep && c.s.dmgStep.t === c.uid })],
+    arch: 'shard', text: 'Act (once per turn): Target 1 face-up unit your opponent controls; it loses ATK equal to 20% of this card\'s HP until the end of this turn.',
+    fx: [act(function* (c) { if (live(c, c.target)) yield* c.buff(c.target, -Math.floor(c.hp(c.uid) / 5), 0); }, { target: oppUnit({ filter: { faceUp: true } }) })],
     art: ['golem', ice({ c: 0xcff4ff, c2: 0x7fb8d0, crystals: true, size: 1.0 })],
   }),
   U('sh_lancer', 'Icicle Lancer', 'frost', 'Warrior', 4, 1800, 2000, 'common', {
-    arch: 'shard', kw: ['pierce'], text: 'Pierce.',
+    arch: 'shard', kw: ['pierce'], text: 'Pierce.\nArrive: Summon 1 Tier 3 or lower Shard unit from your deck. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('deck', UF('shard', { maxTier: 3 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', UF('shard', { maxTier: 3 })) })],
     art: ['knight', { c: 0xcff4ff, c2: 0x3f7f9f, c3: 0xf2d0b0, a: 0xffffff, weapon: 'lance', helm: 'visor', crystal: true }],
   }),
   U('sh_blade', 'Glassblade Knight', 'frost', 'Warrior', 4, 1400, 3500, 'common', {
@@ -174,8 +184,8 @@ export const FROST_SET = [
     art: ['golem', { c: 0xf4fdff, c2: 0x9fd8f0, c3: 0xffffff, a: 0x7fe9ff, crystals: true, round: true, size: 1.2 }],
   }),
   U('sh_titan', 'Hollow Geode Titan', 'frost', 'Golem', 7, 2200, 7500, 'epic', {
-    arch: 'shard', kw: ['guard'], text: 'Guard.\nArrive: Units your opponent controls lose 500 ATK until the end of this turn.',
-    fx: [arrive(function* (c) { yield* c.buff(c.units(c.opp), -500, 0); }, { cond: (c) => c.units(c.opp).length > 0 })],
+    arch: 'shard', kw: ['guard'], offer: archOffer('shard'), text: 'If you control a Shard unit, this needs only 1 offering.\nGuard.\nArrive: Units your opponent controls lose 1500 ATK until the end of this turn.',
+    fx: [arrive(function* (c) { yield* c.buff(c.units(c.opp), -1500, 0); }, { cond: (c) => c.units(c.opp).length > 0 })],
     art: ['golem', { c: 0x6a5f80, c2: 0x3f3550, c3: 0xcff4ff, a: 0xff9fe8, crystals: true, horns: true, size: 1.4 }],
   }),
   U('sh_crystara', 'Crystara, Glass Empress', 'frost', 'Fairy', 8, 2600, 8000, 'legendary', {
@@ -192,8 +202,8 @@ export const FROST_SET = [
     art: ['icon', { i: 'crystal', c: 0xcff4ff, c2: 0x5fa8cf, a: 0xffffff }],
   }),
   S('sh_polish', 'Facet Polish', 'equip', 'common', {
-    arch: 'shard', text: 'Equip to a unit you control. It gains 2000 HP and Veil.',
-    fx: equipFx(() => ({ hp: 2000, kw: ['veil'] })),
+    arch: 'shard', text: 'Equip to a unit you control. It gains 2000 HP and Veil.\nWhen this card is sent to the grave: draw 1 card.',
+    fx: [...equipFx(() => ({ hp: 2000, kw: ['veil'] })), leave(function* (c) { yield* c.draw(1); })],
     art: ['icon', { i: 'gem', c: 0xcff4ff, c2: 0x5fa8cf, a: 0xffffff }],
   }),
   S('sh_cavern', 'Glittering Cavern', 'terrain', 'rare', {

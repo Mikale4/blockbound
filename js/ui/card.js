@@ -130,7 +130,7 @@ export function detailEl(id, extra = null) {
       d.kind === 'unit' ? h('div.d-stats', h('b.atk', `ATK ${extra && extra.atk != null ? extra.atk : d.atk}`), h('b.hp', `HP ${extra && extra.hp != null ? (extra.hp < extra.maxHp ? `${extra.hp} / ${extra.maxHp}` : extra.hp) : d.hp}`)) : null,
       d.bond ? h('p.d-note', `Bond unit: kept in your Forge, not your deck. Bond Summon it in your Main Phase by sending ${d.bondText} you control to the grave.`) : null,
       d.mono && !d.bond ? h('p.d-note', 'Monolith: kept in your Forge, not your deck. Stack Summon it during your Main Phase by sending units you control whose Tiers add up exactly to its Tier.') : null,
-      d.kind === 'unit' && !d.mono && d.tier >= 5 ? h('p.d-note', `Needs ${d.tier >= 7 ? 2 : 1} offering${d.tier >= 7 ? 's' : ''} to Normal Summon${d.ascend ? ', or Ascend Summon it instead' : ''}.`) : null,
+      d.kind === 'unit' && !d.mono && d.tier >= 5 ? h('p.d-note', `Needs ${d.tier >= 7 ? 2 : 1} offering${d.tier >= 7 ? 's' : ''} to Normal Summon${typeof d.offer === 'function' ? ' (fewer when its text says so)' : ''}${d.ascend ? ', or Ascend Summon it instead' : ''}.`) : null,
       h('div.d-text', textBlock(d)),
       kws.length ? h('div.d-kws', kws.map(([n, t]) => h('p', h('b', n + ': '), t))) : null,
       d.flavor && d.text ? h('p.flavor', d.flavor) : null,

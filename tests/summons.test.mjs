@@ -74,8 +74,11 @@ test('Rallying Horn units fall at the end of the turn; Warband Outrider recruits
   assert.equal(s2.cards[sham2].zone, 'unit', 'destroyed by battle: recruits');
   const s3 = setup();
   const boar = give(s3, 0, 'wb_boar', 'deck');
-  run(s3, specialSummon(s3, 0, boar));
-  assert.equal(atkOf(s3, boar), 1800 + 600, 'Boar from the deck gains 600');
+  const small = give(s3, 1, 'r_hare', 'unit');
+  const big3 = give(s3, 1, 'wb_ogre', 'unit');
+  run(s3, specialSummon(s3, 0, boar), [{ decide: 'choose', value: [small] }]);
+  assert.equal(s3.cards[small].zone, 'grave', 'Boar from the deck destroys a unit with 1500 or less ATK');
+  assert.equal(s3.cards[big3].zone, 'unit');
 });
 
 test('Echo: Reliquary Squire summons itself from the grave by banishing another Reliquary card', () => {

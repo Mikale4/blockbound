@@ -4,6 +4,7 @@ import {
   pal, arrive, fall, hit, act, cast, aura, atStart, watch, unitUp, mineUp, isEl, isArch, isKin, self, attacking,
   oppUnit, myUnit, oppBack, oppField, attacker, U, M, B, S, T, searchFx,
 } from './cardkit.js';
+import { archOffer } from './nxkit.js';
 
 const volt = (o = {}) => pal('volt', o);
 const isBird = (d) => d.kin === 'Bird';
@@ -16,8 +17,11 @@ export const VOLT_SET = [
 
   // ================================================================ volt: Dynamo
   U('dy_sparkling', 'Sparkling', 'volt', 'Elemental', 1, 400, 750, 'common', {
-    arch: 'dynamo', value: 0.4, text: 'Fall: Summon 1 Spark token (Tier 1, 300 ATK / 750 HP).',
-    fx: [fall(function* (c) { yield* c.token('tok_spark', 1); })],
+    arch: 'dynamo', value: 0.4, text: 'Arrive: Put 1 Charge on 1 Dynamo card you control.\nFall: Summon 1 Spark token (Tier 1, 300 ATK / 750 HP).',
+    fx: [
+      arrive(function* (c) { const [u] = yield* c.choose([...c.units(c.me, { arch: 'dynamo' }), ...c.backs(c.me, { arch: 'dynamo' })], { ai: 'best', prompt: 'Put 1 Charge on a Dynamo card' }); if (u != null) yield* c.addCharge(u, 1); }),
+      fall(function* (c) { yield* c.token('tok_spark', 1); }),
+    ],
     art: ['orb', volt({ kind: 'spark', size: 0.6 })],
   }),
   U('dy_battery', 'Lightning Battery', 'volt', 'Machine', 2, 600, 3500, 'common', {
@@ -89,9 +93,9 @@ export const VOLT_SET = [
     art: ['golem', volt({ c: 0x5a6272, c2: 0x3b4252, c3: 0xd8ff3a, crystals: true, size: 1.2 })],
   }),
   U('dy_reactor', 'Thunder Reactor', 'volt', 'Machine', 7, 2600, 6000, 'epic', {
-    arch: 'dynamo', text: 'Arrive: Put 1 Charge on this card.\nAct (once per turn): Remove 3 Charge from this card; destroy all units your opponent controls with less ATK than this unit.',
+    arch: 'dynamo', offer: archOffer('dynamo'), text: 'If you control a Dynamo unit, this needs only 1 offering.\nArrive: Put 3 Charge on this card.\nAct (once per turn): Remove 3 Charge from this card; destroy all units your opponent controls with less ATK than this unit.',
     fx: [
-      arrive(function* (c) { yield* c.addCharge(c.uid, 1); }),
+      arrive(function* (c) { yield* c.addCharge(c.uid, 3); }),
       act(function* (c) { const a = c.atk(c.uid); yield* c.destroy(c.units(c.opp, { faceUp: true }).filter((u) => c.atk(u) < a)); }, {
         cost: { counters: 3 }, cond: (c) => c.units(c.opp, { faceUp: true }).some((u) => c.atk(u) < c.atk(c.uid)),
       }),
@@ -130,11 +134,12 @@ export const VOLT_SET = [
     art: ['icon', { i: 'pylon', c: 0x9aa3b5, c2: 0x3b4252, a: 0xd8ff3a }],
   }),
   S('dy_discharge', 'Discharge', 'quick', 'rare', {
-    arch: 'dynamo', text: 'Remove all Charge from cards you control; deal 300 damage to your opponent for each Charge removed.',
+    arch: 'dynamo', text: 'Remove all Charge from cards you control; deal 300 damage to your opponent for each Charge removed. If you removed 3 or more, also destroy 1 card your opponent controls.',
     fx: [cast(function* (c) {
       let n = 0;
       for (const u of [...c.units(c.me), ...c.backs(c.me)]) if (c.counters(u)) { n += c.counters(u); yield* c.addCharge(u, -c.counters(u)); }
       if (n) yield* c.damage(c.opp, 300 * n);
+      if (n >= 3) { const [x] = yield* c.choose([...c.units(c.opp), ...c.backs(c.opp)], { kind: 'target', ai: 'high', prompt: 'Destroy 1 card' }); if (x != null) yield* c.destroy(x); }
     }, { cond: (c) => c.charge(c.me) > 0 })],
     art: ['icon', { i: 'bolt', c: 0xd8ff3a, c2: 0x7cf0ff, a: 0xffffff }],
   }),
@@ -144,12 +149,12 @@ export const VOLT_SET = [
     art: ['icon', { i: 'spark', c: 0xd8ff3a, c2: 0xff5d73, a: 0xffffff }],
   }),
   T('dy_feedback', 'Feedback Loop', 'normal', 'rare', {
-    arch: 'dynamo', text: 'When your opponent activates a Spell card: remove 3 Charge from a card you control to negate the activation.',
+    arch: 'dynamo', text: 'When your opponent activates a Spell card: remove 2 Charge from a card you control to negate the activation, then draw 1 card.',
     fx: [cast(function* (c) {
-      const opts = [...c.units(c.me), ...c.backs(c.me)].filter((u) => c.counters(u) >= 3);
-      const [u] = yield* c.choose(opts, { prompt: 'Remove 3 Charge from which card?', ai: 'low' });
-      if (u != null && (yield* c.spendCharge(u, 3))) c.negateLink(c.eventLink());
-    }, { when: 'spell', cond: (c) => [...c.units(c.me), ...c.backs(c.me)].some((u) => c.counters(u) >= 3) })],
+      const opts = [...c.units(c.me), ...c.backs(c.me)].filter((u) => c.counters(u) >= 2);
+      const [u] = yield* c.choose(opts, { prompt: 'Remove 2 Charge from which card?', ai: 'low' });
+      if (u != null && (yield* c.spendCharge(u, 2))) { c.negateLink(c.eventLink()); yield* c.draw(1); }
+    }, { when: 'spell', cond: (c) => [...c.units(c.me), ...c.backs(c.me)].some((u) => c.counters(u) >= 2) })],
     art: ['icon', { i: 'loop', c: 0xd8ff3a, c2: 0x3b4252, a: 0x7cf0ff }],
   }),
   M('dy_core', 'Stormcore Monolith', 'volt', 'Machine', 6, 2300, 5000, 'epic', { min: 2, some: (d) => d.el === 'volt' }, {
@@ -176,7 +181,8 @@ export const VOLT_SET = [
     art: ['bird', volt({ c: 0x8a6a55, c2: 0x5a4030, a: 0xd8ff3a, kind: 'hawk', size: 0.6 })],
   }),
   U('tp_finch', 'Squall Finch', 'volt', 'Bird', 2, 800, 1500, 'common', {
-    arch: 'tempest', kw: ['swift'], text: 'Swift.',
+    arch: 'tempest', kw: ['swift'], text: 'Swift.\nWhen this deals battle damage to your opponent: return 1 Spell or Trap card they control to the hand.',
+    fx: [hit(function* (c) { const [b] = yield* c.choose(c.backs(c.opp), { kind: 'target', ai: 'high', prompt: 'Return 1 Spell or Trap to the hand' }); if (b != null) yield* c.bounce(b); }, { cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid && c.backs(c.opp).length > 0 })],
     art: ['bird', volt({ c: 0xf2c14e, c2: 0x3b4252, a: 0x7cf0ff, kind: 'finch', size: 0.6 })],
   }),
   U('tp_sylph', 'Gale Sylph', 'volt', 'Fairy', 2, 700, 1750, 'common', {
@@ -195,16 +201,27 @@ export const VOLT_SET = [
     art: ['knight', { c: 0x4f7fd0, c2: 0xf2c14e, c3: 0xf2c9a0, a: 0xd8ff3a, weapon: 'spear', helm: 'hood', cape: 0xd8ff3a, hair: 0x6e4a28 }],
   }),
   U('tp_nimbus', 'Nimbus Drifter', 'volt', 'Elemental', 3, 600, 3500, 'common', {
-    arch: 'tempest', kw: ['veil'], text: 'Veil.',
+    arch: 'tempest', kw: ['veil'], text: 'Veil.\nAct (once per turn): Return 1 other Tempest unit you control to your hand; return 1 unit your opponent controls to the hand.',
+    fx: [act(function* (c) {
+      const [m] = yield* c.choose(c.units(c.me, { arch: 'tempest' }).filter((u) => u !== c.uid), { ai: 'low', prompt: 'Return 1 of your Tempest units to your hand' });
+      if (m == null) return;
+      yield* c.bounce(m);
+      const [t] = yield* c.choose(c.units(c.opp), { kind: 'target', ai: 'high', prompt: 'Return 1 unit to the hand' });
+      if (t != null) yield* c.bounce(t);
+    }, { once: true, cond: (c) => c.units(c.me, { arch: 'tempest' }).some((u) => u !== c.uid) && c.units(c.opp).length > 0 })],
     art: ['spirit', { c: 0xc9d3e0, c2: 0x6f7c99, a: 0xd8ff3a }],
   }),
   U('tp_hawk', 'Galecrest Hawk', 'volt', 'Bird', 4, 1500, 2500, 'common', {
-    arch: 'tempest', kw: ['swift'], text: 'Swift.',
+    arch: 'tempest', kw: ['swift'], text: 'Swift.\nWhen this deals battle damage to your opponent: add 1 Bird from your deck to your hand. Once per turn by name.',
+    fx: [hit(function* (c) { yield* c.search({ kind: 'unit', kin: 'Bird' }); }, { nameOnce: true, cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid && c.deck(c.me, { kind: 'unit', kin: 'Bird' }).length > 0 })],
     art: ['bird', volt({ c: 0x9a6a3c, c2: 0x5a3b26, c3: 0xfff1dc, a: 0xd8ff3a, kind: 'hawk', size: 0.9 })],
   }),
   U('tp_shrike', 'Voltshrike', 'volt', 'Bird', 4, 1900, 2000, 'common', {
-    arch: 'tempest', text: 'Gains 400 ATK while attacking directly.',
-    fx: [aura((s, src, t) => (self(src, t) && attacking(s, t, 'direct') ? { atk: 400 } : null))],
+    arch: 'tempest', text: 'Gains 400 ATK while attacking directly.\nArrive: If you control another Bird, draw 1 card.',
+    fx: [
+      aura((s, src, t) => (self(src, t) && attacking(s, t, 'direct') ? { atk: 400 } : null)),
+      arrive(function* (c) { yield* c.draw(1); }, { cond: (c) => c.units(c.me, { kin: 'Bird' }).some((u) => u !== c.uid) }),
+    ],
     art: ['bird', volt({ c: 0x9aa3b5, c2: 0x20232b, c3: 0xffffff, a: 0xd8ff3a, kind: 'shrike', size: 0.85 })],
   }),
   U('tp_heron', 'Thunder Heron', 'volt', 'Bird', 4, 1700, 3250, 'rare', {
@@ -218,8 +235,8 @@ export const VOLT_SET = [
     art: ['bird', volt({ c: 0x6b5138, c2: 0x3b2a1e, c3: 0xfff1dc, a: 0xd8ff3a, kind: 'roc', size: 1.25 })],
   }),
   U('tp_thunderbird', 'Thunderbird', 'volt', 'Bird', 7, 2600, 5000, 'epic', {
-    arch: 'tempest', kw: ['swift'], text: 'Swift.\nArrive: Deal 300 damage to your opponent for each Bird you control.',
-    fx: [arrive(function* (c) { const n = c.units(c.me, { kin: 'Bird', faceUp: true }).length; if (n) yield* c.damage(c.opp, 300 * n); })],
+    arch: 'tempest', kw: ['swift'], offer: archOffer('tempest'), text: 'If you control a Tempest unit, this needs only 1 offering.\nSwift.\nArrive: Deal 500 damage to your opponent for each Bird you control.',
+    fx: [arrive(function* (c) { const n = c.units(c.me, { kin: 'Bird', faceUp: true }).length; if (n) yield* c.damage(c.opp, 500 * n); })],
     art: ['bird', volt({ c: 0x2f4fa8, c2: 0x1d2f6a, c3: 0xd8ff3a, a: 0xffffff, kind: 'roc', crest: true, size: 1.35 })],
   }),
   U('tp_zephyra', 'Zephyra, Eye of the Storm', 'volt', 'Bird', 8, 2600, 6000, 'legendary', {
@@ -243,8 +260,13 @@ export const VOLT_SET = [
     art: ['icon', { i: 'cloud', c: 0x6f7c99, c2: 0x3b4252, a: 0xd8ff3a, bolt: true }],
   }),
   S('tp_downburst', 'Downburst', 'normal', 'rare', {
-    arch: 'tempest', text: 'Return up to 2 face-up units your opponent controls with 1500 or less ATK to the hand.',
-    fx: [cast(function* (c) { yield* c.bounce(c.targets); }, { target: oppUnit({ filter: { faceUp: true, maxAtk: 1500 }, count: 2, min: 1 }) })],
+    arch: 'tempest', text: 'Return 1 unit your opponent controls to the hand, then return 1 Spell or Trap card they control to the hand.',
+    fx: [cast(function* (c) {
+      const [t] = yield* c.choose(c.units(c.opp), { kind: 'target', ai: 'high', prompt: 'Return 1 unit to the hand' });
+      if (t != null) yield* c.bounce(t);
+      const [b] = yield* c.choose(c.backs(c.opp), { kind: 'target', ai: 'high', prompt: 'Return 1 Spell or Trap to the hand' });
+      if (b != null) yield* c.bounce(b);
+    }, { cond: (c) => c.units(c.opp).length + c.backs(c.opp).length > 0 })],
     art: ['icon', { i: 'cloud', c: 0xc9d3e0, c2: 0x6f7c99, a: 0x7cf0ff, rain: true }],
   }),
   T('tp_crosswind', 'Crosswind', 'normal', 'common', {
