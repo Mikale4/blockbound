@@ -347,12 +347,12 @@ const LIST = [
     fx: [arriveSearch(ST('telewarp'))],
     art: ['mage', pal('umbra', { c: 0xb9a7ff, c2: 0x2e1f4a, a: 0x9ff7ff, hat: true, staff: true })],
   }),
-  S('tw_teleport', 'Emergency Telewarp', 'quick', 'common', {
+  S('tw_teleport', 'Telewarp Panic Jump', 'quick', 'common', {
     ...tw(), text: 'Summon 1 Tier 3 or lower Psychic from your hand or deck.',
     fx: [cast(function* (c) { yield* c.summonFrom(['hand', 'deck'], { ...PSY, maxTier: 3 }); }, { cond: (c) => c.canSummonFrom(['hand', 'deck'], { ...PSY, maxTier: 3 }) })],
     art: ['icon', { i: 'portal', c: 0xb9a7ff, c2: 0x2e1f4a, a: 0xff4fd8 }],
   }),
-  S('tw_allure', 'Allure of Dusk', 'normal', 'rare', {
+  S('tw_allure', 'Whisper of Dusk', 'normal', 'rare', {
     ...tw(), text: 'Draw 2 cards, then banish 1 Umbra unit from your hand. If you cannot, send your whole hand to the grave.',
     fx: [cast(function* (c) {
       yield* c.draw(2);

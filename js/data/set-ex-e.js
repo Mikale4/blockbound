@@ -540,12 +540,12 @@ const LIST = [
     }, { nameOnce: true, cost: { offer: { count: 1 } }, cond: (c) => !inDoodle(c.s) && c.deck(c.me, WORLD).length + c.hand(c.me, WORLD).length > 0 })],
     art: ['beast', pal('aether', { c: 0xffe066, c2: 0x15101f, a: 0xff4f6a, ears: true, tail: true, size: 0.7 })],
   }),
-  U('dd_comiccat', 'Doodle Comic Cat', 'aether', 'Beast', 3, 1200, 2000, 'common', {
+  U('dd_comiccat', 'Doodle Inkpot Cat', 'aether', 'Beast', 3, 1200, 2000, 'common', {
     ...dd(), text: 'Arrive: Add 1 Doodle Spell from your deck to your hand. Once per turn by name.',
     fx: [arriveSearch({ arch: 'doodle', kind: 'spell' })],
     art: ['beast', pal('aether', { c: 0xff7ad9, c2: 0xffffff, a: 0x15101f, ears: true, tail: true, size: 0.85 })],
   }),
-  S('dd_bookmark', 'Doodle Bookmark', 'normal', 'common', {
+  S('dd_bookmark', 'Doodle Page Clip', 'normal', 'common', {
     ...dd(), text: 'Add 1 Doodle unit from your deck to your hand. If Doodle World is in play, you can summon it instead.',
     fx: [cast(function* (c) {
       const f = UF('doodle');
@@ -614,7 +614,7 @@ const LIST = [
     fx: [cast(function* (c) { yield* c.bury(DRAGON, { count: Math.min(2, c.deck(c.me, DRAGON).length), min: 1 }); }, { cond: (c) => c.deck(c.me, DRAGON).length > 0 })],
     art: ['icon', { i: 'temple', c: 0xd8432f, c2: 0x5f645e, a: 0xffe066 }],
   }),
-  S('wy_sevenblade', 'Seven-Star Blade', 'normal', 'rare', {
+  S('wy_sevenblade', 'Wyrmlord Star Sabre', 'normal', 'rare', {
     ...wy(), text: 'Banish 1 Tier 7 unit from your hand; draw 2 cards.',
     fx: [cast(function* (c) {
       const [u] = yield* c.choose(c.hand(c.me, { kind: 'unit', minTier: 7, maxTier: 7 }).filter((x) => c.canBanish(x)), { kind: 'pick', ai: 'low', prompt: 'Banish 1 Tier 7 unit from your hand' });
@@ -652,7 +652,7 @@ const LIST = [
     fx: [...scaleFx(), fall(function* (c) { yield* c.draw(1); }, { nameOnce: true })],
     art: ['lizard', pal('aether', { c: 0x4f9a3e, c2: 0xff7ad9, a: 0xffe066, size: 0.85 })],
   }),
-  U('pl_acrobat', 'Showpal Skull Acrobat', 'aether', 'Fiend', 4, 1700, 2500, 'common', {
+  U('pl_acrobat', 'Showpal Bone Tumbler', 'aether', 'Fiend', 4, 1700, 2500, 'common', {
     ...pl(), text: 'Arrive: Add 1 Showpal Spell or Trap from your deck to your hand. Once per turn by name.',
     fx: [arriveSearch(ST('showpal'))],
     art: ['imp', pal('aether', { c: 0xffffff, c2: 0x15101f, a: 0xff7ad9 })],
@@ -753,12 +753,12 @@ const LIST = [
     fx: [arriveSearch(notId(HELL, 'py_hellsmith'))],
     art: ['knight', pal('lumen', { c: 0xfff6e0, c2: 0x8c2a1f, a: 0xffe066, helm: 'horns', weapon: 'hammer' })],
   }),
-  B('py_requiem', 'Hellsmith Requiem', 'lumen', 'Fiend', 3, 1200, 3000, 'rare', [LUMEN_FIEND], '1 Lumen Fiend', {
+  B('py_requiem', 'Hellsmith Ember Hymn', 'lumen', 'Fiend', 3, 1200, 3000, 'rare', [LUMEN_FIEND], '1 Lumen Fiend', {
     ...py(), text: 'Bond: 1 Lumen Fiend.\nAct: Offer this card; summon 1 Hellsmith or Pyreborn unit from your hand or deck. Once per turn by name.',
     fx: [act(function* (c) { yield* c.toGrave(c.uid); yield* c.summonFrom(['hand', 'deck'], { kind: 'unit', mono: false, arch: 'pyreborn' }); }, { nameOnce: true, cond: (c) => c.summonable(['hand', 'deck'], { kind: 'unit', mono: false, arch: 'pyreborn' }).length > 0 })],
     art: ['spirit', pal('lumen', { c: 0xfff6e0, c2: 0x8c2a1f, a: 0xffe066 })],
   }),
-  B('py_lacrima', 'Hellsmith Lacrima', 'lumen', 'Fiend', 6, 2400, 5000, 'epic', [{ arch: 'pyreborn', kind: 'unit' }, { kind: 'unit', kin: 'Fiend' }], '1 Pyreborn unit + 1 Fiend', {
+  B('py_lacrima', 'Hellsmith Weeping Saint', 'lumen', 'Fiend', 6, 2400, 5000, 'epic', [{ arch: 'pyreborn', kind: 'unit' }, { kind: 'unit', kin: 'Fiend' }], '1 Pyreborn unit + 1 Fiend', {
     ...py(), text: 'Bond: 1 Pyreborn unit + 1 Fiend.\nArrive: Add 1 Pyreborn card from your grave to your hand.\nUnits your opponent controls lose 600 ATK.',
     fx: [
       arrive(function* (c) { yield* c.recover({ arch: 'pyreborn' }); }, { cond: (c) => c.grave(c.me, { arch: 'pyreborn' }).length > 0 }),
@@ -766,8 +766,8 @@ const LIST = [
     ],
     art: ['knight', pal('lumen', { c: 0xfff6e0, c2: 0x8c2a1f, a: 0xffe066, helm: 'halo', wings: true, weapon: 'staff' })],
   }),
-  B('py_desirae', 'Hellsmith Desirae', 'lumen', 'Fiend', 9, 3100, 6500, 'legendary', [unitId('py_lacrima'), { kind: 'unit' }], 'Hellsmith Lacrima + 1 unit', {
-    ...py(), limit: 1, text: 'Bond: Hellsmith Lacrima + 1 unit.\nQuick (once per turn): When your opponent activates a card or effect: negate it.',
+  B('py_desirae', 'Hellsmith Anvil Queen', 'lumen', 'Fiend', 9, 3100, 6500, 'legendary', [unitId('py_lacrima'), { kind: 'unit' }], 'Hellsmith Weeping Saint + 1 unit', {
+    ...py(), limit: 1, text: 'Bond: Hellsmith Weeping Saint + 1 unit.\nQuick (once per turn): When your opponent activates a card or effect: negate it.',
     fx: [quick('activate', function* (c) { c.negateLink(c.eventLink()); })],
     art: ['knight', pal('lumen', { c: 0xfff6e0, c2: 0x15101f, a: 0xd8432f, helm: 'crown', wings: true, weapon: 'sword', size: 1.4 })],
   }),

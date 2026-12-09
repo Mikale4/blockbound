@@ -108,7 +108,7 @@ test('Hollowhand Guardian cannot be destroyed by effects while its controller\'s
   assert.equal(zoneOf(s, g), 'grave', 'a card in hand: no protection');
 });
 
-test('Hellsmith Requiem is a Bond of 1 Lumen Fiend', () => {
+test('Hellsmith Ember Hymn is a Bond of 1 Lumen Fiend', () => {
   const s = setup();
   const fiend = give(s, 0, 'py_hellsmith', 'unit');
   const squire = give(s, 0, 'n_squire', 'unit');
