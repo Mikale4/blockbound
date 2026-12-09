@@ -9,7 +9,7 @@
 import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, watch, ambush, flash, quick, handAct, echo, hit, kill, canSelf, activation,
-  unitUp, mineUp, theirsUp, isArch, oppUnit, oppField, oppBack, myUnit, equipFx, U, M, B, S, T,
+  unitUp, mineUp, theirsUp, isArch, oppUnit, oppField, oppBack, myUnit, equipFx, U, M, B, S, T, attacker,
 } from './cardkit.js';
 import { A, live, UF, isA, backSlot, countArch, setTrap, arriveSearch, fallSearch, castSearch, onAttack, onSummon, buildDecks, buildSolo, scalesOf, archOffer } from './nxkit.js';
 
@@ -189,9 +189,12 @@ const LIST = [
     fx: [plate((a) => a >= 2000, '2000 or more')],
     art: ['beast', pal('ember', { c: 0x8c2a1f, c2: 0xd9a03c, a: 0xffe066, tusks: true, bulk: 1.2 })],
   }),
-  U('bi_consomme', 'Bistro Grand Consommé', 'ember', 'Elemental', 7, 2400, 6000, 'epic', {
-    ...bi(), rite: true, kw: ['ward'], text: 'Rite unit.\nWard.\nArrive: Draw 2 cards.\nOther Bistro units you control gain 500 ATK.',
-    fx: [arrive(function* (c) { yield* c.draw(2); }), aura((s, src, t) => (mineUp(src, t) && t.uid !== src.uid && isArch(t, 'bistro') ? { atk: 500 } : null))],
+  U('bi_consomme', 'Bistro Grand Consommé', 'ember', 'Elemental', 7, 2700, 6000, 'epic', {
+    ...bi(), rite: true, kw: ['ward'], text: 'Rite unit.\nWard.\nOther Bistro units you control gain 500 ATK and cannot be destroyed by card effects.\nArrive: Draw 2 cards, then add 1 Bistro Spell from your grave to your hand.',
+    fx: [
+      arrive(function* (c) { yield* c.draw(2); if (c.grave(c.me, { arch: 'bistro', kind: 'spell' }).length) yield* c.recover({ arch: 'bistro', kind: 'spell' }); }),
+      aura((s, src, t) => (mineUp(src, t) && t.uid !== src.uid && isArch(t, 'bistro') ? { atk: 500, effectSafe: true } : null)),
+    ],
     art: ['golem', pal('ember', { c: 0xd9a03c, c2: 0xf4f8ff, a: 0xd8432f, round: true })],
   }),
   U('bi_flambe', 'Bistro Flambé Dragon', 'ember', 'Dragon', 8, 3200, 7000, 'legendary', {
@@ -254,8 +257,12 @@ const LIST = [
     art: ['knight', pal('stone', { c: 0x3b6a2a, c2: 0x8c2a1f, a: 0x4f9a3e, helm: 'plume', weapon: 'lance', hair: 0x15101f })],
   }),
   U('ok_thunder', 'Oathkin Thunder Spear', 'stone', 'Warrior', 4, 1800, 2800, 'common', {
-    ...ok(), text: 'Quick (once per turn): When an opponent\'s unit declares an attack: this card gains 1000 ATK until the end of this turn.',
-    fx: [quick('attack', function* (c) { yield* c.buff(c.uid, 1000, 0); })],
+    ...ok(), text: 'Quick (once per turn): When an opponent\'s unit declares an attack: destroy that unit, then this card gains 1000 ATK until the end of this turn.',
+    fx: [quick('attack', function* (c) {
+      const a = attacker(c);
+      if (live(c, a)) yield* c.destroy(a);
+      if (c.onField(c.uid)) yield* c.buff(c.uid, 1000, 0);
+    })],
     art: ['knight', pal('stone', { c: 0x15101f, c2: 0x5f645e, a: 0xffe066, helm: 'horns', weapon: 'spear' })],
   }),
   U('ok_tyrant', 'Oathkin Ambitious Tyrant', 'stone', 'Warrior', 6, 2500, 5000, 'epic', {
@@ -381,8 +388,11 @@ const LIST = [
     art: ['icon', { i: 'hammer', c: 0x8f958c, c2: 0x8c2a1f, a: 0xffe066 }],
   }),
   T('db_chokeslam', 'Dinobrawler Chokeslam', 'normal', 'rare', {
-    ...db(), text: 'When an opponent\'s unit declares an attack, if you control a Dinobrawler unit: destroy the attacking unit.',
-    fx: [onAttack(function* (c, a) { yield* c.destroy(a); }, (c) => c.units(c.me, { arch: 'dinobrawl' }).length > 0)],
+    ...db(), text: 'When an opponent\'s unit declares an attack: destroy the attacking unit. Then, if your opponent controls more units than you, summon 1 Dinobrawler unit from your hand or grave.',
+    fx: [onAttack(function* (c, a) {
+      yield* c.destroy(a);
+      if (c.units(c.opp).length > c.units(c.me).length && c.canSummonFrom(['hand', 'grave'], UF('dinobrawl'))) yield* c.summonFrom(['hand', 'grave'], UF('dinobrawl'));
+    })],
     art: ['icon', { i: 'quake', c: 0x8f6a4a, c2: 0x8c2a1f, a: 0xffe066 }],
   }),
   B('db_king', 'Dinobrawler King Rex', 'stone', 'Dinosaur', 9, 3500, 7000, 'legendary', [UF('dinobrawl'), UF('dinobrawl')], '2 Dinobrawler units', {
@@ -417,8 +427,11 @@ const LIST = [
     art: ['lizard', pal('umbra', { c: 0x15101f, c2: 0x5a3d8f, a: 0x9ff7ff })],
   }),
   U('mp_bonecrest', 'Morphosaur Bonecrest', 'umbra', 'Dinosaur', 3, 1000, 2500, 'common', {
-    ...mp(), text: 'Fall: You gain 1500 LP. Once per turn by name.',
-    fx: [fall(function* (c) { yield* c.heal(c.me, 1500); }, { nameOnce: true })],
+    ...mp(), text: 'Fall: You gain 1000 LP, then summon 1 Tier 4 or lower Morphosaur unit from your deck (not Morphosaur Bonecrest). Once per turn by name.',
+    fx: [fall(function* (c) {
+      yield* c.heal(c.me, 1000);
+      if (c.canSummonFrom('deck', notId(UF('morphosaur', { maxTier: 4 }), 'mp_bonecrest'))) yield* c.summonFrom('deck', notId(UF('morphosaur', { maxTier: 4 }), 'mp_bonecrest'));
+    }, { nameOnce: true })],
     art: ['lizard', pal('umbra', { c: 0xe9e4d4, c2: 0x2b2f3a, a: 0xff4fd8, size: 0.9 })],
   }),
   U('mp_kentro', 'Morphosaur Kentro', 'umbra', 'Dinosaur', 4, 1800, 2800, 'common', {
@@ -452,8 +465,8 @@ const LIST = [
     art: ['icon', { i: 'horn', c: 0x8f958c, c2: 0x5a3d8f, a: 0xff4fd8 }],
   }),
   T('mp_fossilize', 'Morphosaur Fossilize', 'normal', 'rare', {
-    ...mp(), text: 'When your opponent activates a card or effect, if your LP are 2000 or less: negate it.',
-    fx: [cast(function* (c) { c.negateLink(c.eventLink()); }, { when: 'activate', cond: (c) => c.lp(c.me) <= 2000 })],
+    ...mp(), text: 'When your opponent activates a card or effect: pay half your LP; negate it.',
+    fx: [cast(function* (c) { yield* halfLp(c); c.negateLink(c.eventLink()); }, { when: 'activate', cond: (c) => c.lp(c.me) > 1 })],
     art: ['icon', { i: 'rocks', c: 0xe9e4d4, c2: 0x8f958c, a: 0xff4fd8 }],
   }),
   B('mp_rexterminus', 'Morphosaur Rexterminus', 'umbra', 'Dinosaur', 10, 3500, 7500, 'legendary', [UF('morphosaur'), UF('morphosaur')], '2 Morphosaur units', {
@@ -568,13 +581,20 @@ const LIST = [
     art: ['knight', pal('lumen', { c: 0xe9e4d4, c2: 0x2f7fd8, a: 0xffe066, helm: 'halo', weapon: 'hammer', wings: true })],
   }),
   U('vc_judge', 'Verdict High Judge', 'lumen', 'Fairy', 7, 2700, 5500, 'epic', {
-    ...vc(), text: 'Once per turn, when you activate a Counter Trap: draw 1 card.',
-    fx: [watch('activate', function* (c) { yield* c.draw(1); }, { once: true, cond: myCounter })],
+    ...vc(), offer: archOffer('verdict'), text: 'If you control a Verdict unit, this needs only 1 offering.\nArrive: Set 1 Verdict Counter Trap from your deck. It can be used this turn. Once per turn by name.\nOnce per turn, when you activate a Counter Trap: draw 1 card.',
+    fx: [
+      arrive(function* (c) { yield* setTrap(c, 'deck', COUNTER, true); }, { nameOnce: true, cond: (c) => backSlot(c) && c.deck(c.me, COUNTER).length > 0 }),
+      watch('activate', function* (c) { yield* c.draw(1); }, { once: true, cond: myCounter }),
+    ],
     art: ['mage', pal('lumen', { c: 0xf4f8ff, c2: 0x15101f, a: 0xffe066, staff: true, hat: true, size: 1.2 })],
   }),
   T('vc_ruling', 'Verdict: Solemn Ruling', 'normal', 'rare', {
-    ...vc(), counter: true, text: 'Counter Trap.\nWhen your opponent activates a Spell or Trap card: pay 1000 LP; negate it.',
-    fx: [cast(function* (c) { c.negateLink(c.eventLink()); }, { when: 'activate', cost: { lp: 1000 }, cond: (c) => isSpellTrap(c) && c.lp(c.me) > 1000 })],
+    ...vc(), counter: true, text: 'Counter Trap.\nWhen your opponent activates a Spell or Trap card: negate it, then draw 1 card. If you control no Verdict unit, pay 1000 LP to activate this.',
+    fx: [cast(function* (c) {
+      if (!c.units(c.me, { arch: 'verdict' }).length) yield* c.payLp(1000);
+      c.negateLink(c.eventLink());
+      yield* c.draw(1);
+    }, { when: 'activate', cond: (c) => isSpellTrap(c) && (c.units(c.me, { arch: 'verdict' }).length > 0 || c.lp(c.me) > 1000) })],
     art: ['icon', { i: 'scale', c: 0xffe066, c2: 0x4f9fff, a: 0xf4f8ff }],
   }),
   T('vc_warning', 'Verdict: Stern Warning', 'normal', 'rare', {

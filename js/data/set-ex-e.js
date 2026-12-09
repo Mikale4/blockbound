@@ -172,8 +172,11 @@ const LIST = [
     art: ['icon', { i: 'glacier', c: 0xcff4ff, c2: 0x5fa8cf, a: 0x7fe9ff }],
   }),
   T('mv_shatter', 'Mirrorveil Shatter', 'normal', 'common', {
-    ...mv(), text: 'When your opponent summons a unit, if you control a Mirrorveil Rite unit: banish it.',
-    fx: [onSummon(function* (c, u) { if (c.canBanish(u)) yield* c.banish(u); }, (c) => c.units(c.me, MV_RITE).length > 0)],
+    ...mv(), text: 'When your opponent summons a unit, if you control a Mirrorveil unit: banish it. Then, if you control a Mirrorveil Rite unit, draw 1 card.',
+    fx: [onSummon(function* (c, u) {
+      if (c.canBanish(u)) yield* c.banish(u);
+      if (c.units(c.me, MV_RITE).length) yield* c.draw(1);
+    }, (c) => c.units(c.me, { arch: 'mirrorveil' }).length > 0)],
     art: ['icon', { i: 'shards', c: 0xcff4ff, c2: 0x2f7fd8, a: 0xffffff }],
   }),
   B('mv_icecastle', 'Mirrorveil Ice Citadel', 'frost', 'Golem', 6, 2200, 5000, 'rare', [{ arch: 'mirrorveil', kind: 'unit' }, { kind: 'unit' }], '1 Mirrorveil unit + 1 unit', {
@@ -241,13 +244,14 @@ const LIST = [
     art: ['icon', { i: 'volcano', c: 0x8c2a1f, c2: 0x15101f, a: 0xffb259 }],
   }),
   T('up_reckoning', 'Underpath Reckoning', 'normal', 'common', {
-    ...up(), text: 'When your opponent activates a card or effect: send 1 Underpath unit you control to the grave; negate it.',
+    ...up(), text: 'When your opponent activates a card or effect: send 1 Underpath unit from your hand or field to the grave; negate it.',
     fx: [cast(function* (c) {
-      const [u] = yield* c.choose(c.units(c.me, UF('underpath')), { kind: 'pick', ai: 'low', prompt: 'Send 1 Underpath unit to the grave' });
+      const pool = [...c.hand(c.me, UF('underpath')), ...c.units(c.me, UF('underpath'))];
+      const [u] = yield* c.choose(pool, { kind: 'pick', ai: 'low', prompt: 'Send 1 Underpath unit to the grave' });
       if (u == null) return;
       yield* c.toGrave(u);
       c.negateLink(c.eventLink());
-    }, { when: 'activate', cond: (c) => c.units(c.me, UF('underpath')).length > 0 })],
+    }, { when: 'activate', cond: (c) => c.hand(c.me, UF('underpath')).length + c.units(c.me, UF('underpath')).length > 0 })],
     art: ['icon', { i: 'skull', c: 0xffffff, c2: 0x8c2a1f, a: 0xffe066 }],
   }),
   M('up_poet', 'Underpath Pilgrim Poet', 'umbra', 'Warrior', 6, 2300, 5000, 'rare', stackOf('underpath'), {
@@ -371,11 +375,12 @@ const LIST = [
     art: ['beast', pal('umbra', { c: 0x15101f, c2: 0xd8432f, a: 0xffb259, ears: true, tail: true })],
   }),
   U('hh_mirage', 'Hollowhand Mirage', 'umbra', 'Fiend', 1, 0, 1000, 'rare', {
-    ...hh(), text: 'Act: If you have no cards in your hand, offer this card; summon up to 2 Hollowhand units from your grave (not Hollowhand Mirage). Once per turn by name.',
+    ...hh(), text: 'Act: Offer this card; summon 1 Hollowhand unit from your grave (not Hollowhand Mirage). If you have no cards in your hand, summon up to 2 instead. Once per turn by name.',
     fx: [act(function* (c) {
+      const two = empty(c);
       yield* c.toGrave(c.uid);
-      yield* c.summonFrom('grave', notId(HOLLOW, 'hh_mirage'), { count: 2, min: 1 });
-    }, { nameOnce: true, cond: (c) => empty(c) && c.summonable('grave', notId(HOLLOW, 'hh_mirage')).length > 0 })],
+      yield* c.summonFrom('grave', notId(HOLLOW, 'hh_mirage'), two ? { count: 2, min: 1 } : {});
+    }, { nameOnce: true, cond: (c) => c.summonable('grave', notId(HOLLOW, 'hh_mirage')).length > 0 })],
     art: ['spirit', pal('umbra', { c: 0xd8432f, c2: 0x15101f, a: 0xffb259, size: 0.7 })],
   }),
   U('hh_launcher', 'Hollowhand Launcher', 'umbra', 'Fiend', 1, 300, 1200, 'common', {
@@ -407,18 +412,23 @@ const LIST = [
     art: ['icon', { i: 'smoke', c: 0x2e1f4a, c2: 0xd8432f, a: 0xffb259 }],
   }),
   T('hh_barrier', 'Hollowhand Barrier', 'normal', 'rare', {
-    ...hh(), counter: true, text: 'Counter Trap.\nWhen your opponent activates a card or effect, if you have no cards in your hand and control a Hollowhand unit: negate it.',
-    fx: [cast(function* (c) { c.negateLink(c.eventLink()); }, { when: 'activate', cond: (c) => empty(c) && c.units(c.me, HOLLOW).length > 0 })],
+    ...hh(), counter: true, text: 'Counter Trap.\nWhen your opponent activates a card or effect, if you control a Hollowhand unit: send 1 card from your hand to the grave (skip this if your hand is empty); negate it.',
+    fx: [cast(function* (c) {
+      if (!empty(c)) yield* c.discard(c.me, 1);
+      c.negateLink(c.eventLink());
+    }, { when: 'activate', cond: (c) => c.units(c.me, HOLLOW).length > 0 })],
     art: ['icon', { i: 'wall', c: 0x15101f, c2: 0xd8432f, a: 0xffb259 }],
   }),
   T('hh_break', 'Hollowhand Break', 'normal', 'common', {
-    ...hh(), text: 'If you have no cards in your hand: banish 1 Hollowhand card from your grave; destroy 1 card your opponent controls.',
+    ...hh(), text: 'Send your whole hand to the grave; destroy 1 card your opponent controls. If you sent 2 or more cards, destroy up to 2 instead.',
     fx: [cast(function* (c) {
-      const [g] = yield* c.choose(c.grave(c.me, { arch: 'hollow' }).filter((u) => c.canBanish(u)), { kind: 'pick', ai: 'low', prompt: 'Banish 1 Hollowhand card from your grave' });
-      if (g == null) return;
-      yield* c.banish(g);
-      if (c.s.cards[c.target]) yield* c.destroy(c.target);
-    }, { target: oppField(), cond: (c) => empty(c) && c.grave(c.me, { arch: 'hollow' }).some((u) => c.canBanish(u)) })],
+      const n = c.hand(c.me).length;
+      if (n) yield* c.discardCards(c.hand(c.me));
+      const t = [...c.units(c.opp), ...c.backs(c.opp)];
+      if (!t.length) return;
+      const k = Math.min(n >= 2 ? 2 : 1, t.length);
+      yield* c.destroy(yield* c.choose(t, { kind: 'target', count: k, min: 1, ai: 'high', prompt: `Destroy up to ${k} card${k > 1 ? 's' : ''}` }));
+    }, { cond: (c) => c.units(c.opp).length + c.backs(c.opp).length > 0 })],
     art: ['icon', { i: 'shards', c: 0xd8432f, c2: 0x15101f, a: 0xffb259 }],
   }),
   M('hh_doom', 'Hollowhand Doom Dragon', 'umbra', 'Dragon', 8, 3000, 6000, 'epic', stackOf('hollow'), {

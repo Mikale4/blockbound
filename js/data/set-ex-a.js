@@ -28,6 +28,10 @@ const conjurePool = (c) => [...c.units(c.me), ...c.grave(c.me, { kind: 'unit' })
 const WS_DRAGON = isId('ws_dragon');
 // ---- Duskmage
 const DM_MASTER = isId('dm_master');
+const duskPool = (c) => [
+  ...c.units(c.me), ...c.hand(c.me, { kind: 'unit' }), ...c.grave(c.me, { kind: 'unit' }).filter((u) => c.canBanish(u)),
+  ...(c.units(c.me, DM_MASTER).length ? c.deck(c.me, { kind: 'unit' }) : []),
+];
 const namesMaster = { fn: (s, u, card, d) => (d.kind === 'spell' || d.kind === 'trap') && /Duskmage Archmaster/.test(d.text || '') };
 const mastersIn = (s, side) => s.players[side].grave.filter((u) => s.cards[u].id === 'dm_master').length;
 // ---- Wyrmlord: banish 2 other Dragons from the hand or grave to summon a lord.
@@ -107,8 +111,11 @@ const LIST = [
     art: ['knight', pal('lumen', { c: 0xf4f8ff, c2: 0x9fc8e0, a: 0x4f9fff, helm: 'halo', wings: true, weapon: 'staff' })],
   }),
   U('ws_oracle', 'Whitescale Oracle', 'lumen', 'Mage', 3, 1000, 2000, 'common', {
-    ...ws(), text: 'Once per turn, when a Whitescale Dragon is summoned to your field: draw 1 card.',
-    fx: [watch('summon', function* (c) { yield* c.draw(1); }, { once: true, cond: (c) => c.extra.player === c.me && c.s.cards[c.extra.uid] && c.s.cards[c.extra.uid].id === 'ws_dragon' })],
+    ...ws(), text: 'Arrive: Send 1 Whitescale Dragon from your deck to the grave. Once per turn by name.\nOnce per turn, when a Whitescale Dragon is summoned to your field: draw 1 card.',
+    fx: [
+      arrive(function* (c) { yield* c.bury(WS_DRAGON); }, { nameOnce: true, cond: (c) => c.deck(c.me, WS_DRAGON).length > 0 }),
+      watch('summon', function* (c) { yield* c.draw(1); }, { once: true, cond: (c) => c.extra.player === c.me && c.s.cards[c.extra.uid] && c.s.cards[c.extra.uid].id === 'ws_dragon' }),
+    ],
     art: ['mage', pal('lumen', { c: 0xe9e4d4, c2: 0x4f9fff, a: 0xffe066, lantern: true })],
   }),
   U('ws_wardmaiden', 'Whitescale Wardmaiden', 'lumen', 'Fairy', 4, 1200, 3000, 'rare', {
@@ -127,8 +134,11 @@ const LIST = [
     art: ['drake', pal('lumen', { c: 0xdff4ff, c2: 0x7fe9ff, c3: 0xffffff, a: 0x4f9fff, wings: true, neck: 2, size: 1.3 })],
   }),
   U('ws_chaos', 'Whitescale Dawn Sovereign', 'lumen', 'Dragon', 8, 4000, 7000, 'legendary', {
-    ...ws(), rite: true, limit: 1, kw: ['ward', 'pierce'], text: 'Rite unit.\nWard. Pierce.\nArrive: Destroy 1 unit your opponent controls.',
-    fx: [arrive(function* (c) { if (live(c, c.target)) yield* c.destroy(c.target); }, { target: oppUnit() })],
+    ...ws(), rite: true, limit: 1, kw: ['ward', 'pierce'], text: 'Rite unit.\nWard. Pierce.\nArrive: Destroy up to 2 cards your opponent controls.\nFall: Summon 1 Whitescale Dragon from your hand or grave.',
+    fx: [
+      arrive(function* (c) { yield* c.destroy(c.targets.filter((u) => live(c, u))); }, { target: oppField({ count: 2, min: 1 }) }),
+      fall(function* (c) { yield* c.summonFrom(['hand', 'grave'], WS_DRAGON); }, { cond: (c) => c.canSummonFrom(['hand', 'grave'], WS_DRAGON) }),
+    ],
     art: ['drake', pal('lumen', { c: 0xf4f8ff, c2: 0x2e1f4a, c3: 0xffffff, a: 0xff4fd8, wings: true, horns: true, armor: true, size: 1.5 })],
   }),
   S('ws_rite', 'Rite of the White Dawn', 'normal', 'rare', {
@@ -185,8 +195,12 @@ const LIST = [
     art: ['mage', pal('umbra', { c: 0x5a3d8f, c2: 0x2e1f4a, a: 0x9ff7ff, staff: true, hat: true, size: 1.2 })],
   }),
   U('dm_apprentice', 'Duskmage Apprentice Lyra', 'umbra', 'Mage', 6, 2000, 4000, 'rare', {
-    ...dm(), text: 'Gains 300 ATK for each Duskmage Archmaster in either player\'s grave.',
-    fx: [aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 300 * (mastersIn(s, 0) + mastersIn(s, 1)) } : null))],
+    ...dm(), text: 'Hand Act: If you control a Duskmage Archmaster, summon this card. Once per turn by name.\nGains 300 ATK for each Duskmage Archmaster in either player\'s grave.\nFall: Summon 1 Duskmage Archmaster from your hand, deck or grave. Once per turn by name.',
+    fx: [
+      handAct(function* (c) { yield* c.summon(c.uid); }, { nameOnce: true, cond: (c) => canSelf(c) && c.units(c.me, DM_MASTER).length > 0 }),
+      aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 300 * (mastersIn(s, 0) + mastersIn(s, 1)) } : null)),
+      fall(function* (c) { yield* c.summonFrom(['hand', 'deck', 'grave'], DM_MASTER); }, { nameOnce: true, cond: (c) => c.canSummonFrom(['hand', 'deck', 'grave'], DM_MASTER) }),
+    ],
     art: ['mage', pal('aether', { c: 0x2f7fd8, c2: 0xff86dd, a: 0xffe066, staff: true, hat: true })],
   }),
   U('dm_wand', 'Duskmage Wandbearer', 'umbra', 'Mage', 3, 600, 1500, 'common', {
@@ -215,8 +229,15 @@ const LIST = [
     art: ['mage', pal('umbra', { c: 0x2e1f4a, c2: 0x5a3d8f, a: 0xff4fd8, lantern: true, bone: true })],
   }),
   S('dm_strike', 'Dusk Magic Strike', 'normal', 'rare', {
-    ...dm(), text: 'If you control a Duskmage Archmaster: destroy all Spell and Trap cards your opponent controls.',
-    fx: [cast(function* (c) { yield* c.destroy(c.backs(c.opp)); }, { cond: (c) => c.units(c.me, DM_MASTER).length > 0 && c.backs(c.opp).length > 0 })],
+    ...dm(), text: 'If you control a Duskmage unit: destroy all Spell and Trap cards your opponent controls. Then, if you control a Duskmage Archmaster, destroy 1 unit your opponent controls.',
+    fx: [cast(function* (c) {
+      yield* c.destroy(c.backs(c.opp));
+      const them = c.units(c.opp);
+      if (c.units(c.me, DM_MASTER).length && them.length) {
+        const [u] = yield* c.choose(them, { kind: 'target', ai: 'high', prompt: 'Destroy 1 unit' });
+        if (u != null && live(c, u)) yield* c.destroy(u);
+      }
+    }, { cond: (c) => c.units(c.me, UF('duskmage')).length > 0 && (c.backs(c.opp).length > 0 || (c.units(c.me, DM_MASTER).length > 0 && c.units(c.opp).length > 0)) })],
     art: ['icon', { i: 'whirl', c: 0x9b8ac0, c2: 0x2e1f4a, a: 0x9ff7ff }],
   }),
   S('dm_circle', 'Dusk Circle', 'cont', 'epic', {
@@ -236,11 +257,10 @@ const LIST = [
     art: ['icon', { i: 'mirror', c: 0x9b8ac0, c2: 0x2e1f4a, a: 0x9ff7ff }],
   }),
   S('dm_bond', 'Duskmage Pact', 'normal', 'rare', {
-    ...dm(), text: 'Bond Summon 1 Duskmage Forge unit, using units from your hand, field and/or grave as materials (grave materials are banished). It must use Duskmage Archmaster.',
+    ...dm(), text: 'Bond Summon 1 Duskmage Forge unit, using units from your hand, field and/or grave as materials (grave materials are banished). It must use Duskmage Archmaster. If you control a Duskmage Archmaster, you can also use units from your deck (they are sent to the grave).',
     fx: [cast(function* (c) {
-      const pool = [...c.units(c.me), ...c.hand(c.me, { kind: 'unit' }), ...c.grave(c.me, { kind: 'unit' }).filter((u) => c.canBanish(u))];
-      yield* c.bondUsing(pool, { arch: 'duskmage' });
-    }, { cond: (c) => { const pool = [...c.units(c.me), ...c.hand(c.me, { kind: 'unit' }), ...c.grave(c.me, { kind: 'unit' }).filter((u) => c.canBanish(u))]; return c.free(c.me) > 0 && c.canBondUsing(pool, { arch: 'duskmage' }); } })],
+      yield* c.bondUsing(duskPool(c), { arch: 'duskmage' });
+    }, { cond: (c) => c.free(c.me) > 0 && c.canBondUsing(duskPool(c), { arch: 'duskmage' }) })],
     art: ['icon', { i: 'scroll', c: 0x9b8ac0, c2: 0x2e1f4a, a: 0xffe066 }],
   }),
   T('dm_eternal', 'Everdusk Seal', 'cont', 'epic', {
@@ -253,11 +273,12 @@ const LIST = [
     art: ['icon', { i: 'coffin', c: 0x5a3d8f, c2: 0x2e1f4a, a: 0x9ff7ff }],
   }),
   T('dm_barrier', 'Duskmage Barrier', 'normal', 'rare', {
-    ...dm(), text: 'When an opponent\'s unit declares an attack, if you control a Duskmage unit: destroy the attacker and up to 1 other unit your opponent controls.',
+    ...dm(), text: 'When an opponent\'s unit declares an attack, if you control a Duskmage unit: destroy the attacker and up to 1 other unit your opponent controls, then summon 1 Duskmage Archmaster from your hand or grave.',
     fx: [onAttack(function* (c, a) {
       const more = c.units(c.opp).filter((u) => u !== a);
       const extra = more.length ? yield* c.choose(more, { kind: 'target', count: 1, min: 0, ai: 'high', prompt: 'Destroy up to 1 other unit' }) : [];
       yield* c.destroy([a, ...extra]);
+      if (c.canSummonFrom(['hand', 'grave'], DM_MASTER)) yield* c.summonFrom(['hand', 'grave'], DM_MASTER);
     }, (c) => c.units(c.me, { arch: 'duskmage' }).length > 0)],
     art: ['icon', { i: 'shield', c: 0x9b8ac0, c2: 0x2e1f4a, a: 0xff4fd8 }],
   }),

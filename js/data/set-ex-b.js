@@ -82,8 +82,11 @@ const LIST = [
     art: ['golem', pal('stone', { c: 0x8f958c, c2: 0x5f645e, a: 0xffb259, shield: true })],
   }),
   U('wr_obsidian', 'Warstone Obsidian', 'stone', 'Warrior', 3, 1400, 2500, 'common', {
-    ...wr(), text: 'Act (once per turn): 1 Warstone unit you control gains 600 ATK until the end of this turn.',
-    fx: [act(function* (c) { if (live(c, c.target)) yield* c.buff(c.target, 600, 0); }, { once: true, target: myUnit({ filter: { arch: 'warstone', faceUp: true } }) })],
+    ...wr(), text: 'Arrive: Summon 1 Tier 4 or lower Warstone unit from your hand. Once per turn by name.\nAct (once per turn): 1 Warstone unit you control gains 600 ATK until the end of this turn.',
+    fx: [
+      arrive(function* (c) { yield* c.summonFrom('hand', UF('warstone', { maxTier: 4 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('hand', UF('warstone', { maxTier: 4 })) }),
+      act(function* (c) { if (live(c, c.target)) yield* c.buff(c.target, 600, 0); }, { once: true, target: myUnit({ filter: { arch: 'warstone', faceUp: true } }) }),
+    ],
     art: ['knight', pal('stone', { c: 0x15101f, c2: 0x5a3d8f, a: 0xffb259, helm: 'bandana', weapon: 'spear' })],
   }),
   U('wr_shaman', 'Warstone Shaman', 'stone', 'Mage', 4, 1500, 3000, 'rare', {
@@ -126,8 +129,12 @@ const LIST = [
     art: ['icon', { i: 'horn', c: 0x8f6a4a, c2: 0x5f645e, a: 0xd8432f }],
   }),
   T('wr_laststand', 'Warstone Last Stand', 'normal', 'rare', {
-    ...wr(), text: 'When an opponent\'s unit declares an attack, if you control a Warstone unit: destroy the attacking unit, then all Warstone units you control gain 200 ATK.',
-    fx: [onAttack(function* (c, a) { yield* c.destroy(a); yield* rally()(c); }, (c) => c.units(c.me, { arch: 'warstone' }).length > 0)],
+    ...wr(), text: 'When an opponent\'s unit declares an attack, if you control a Warstone unit: destroy the attacking unit, then summon 1 Tier 4 or lower Warstone unit from your deck, then all Warstone units you control gain 300 ATK.',
+    fx: [onAttack(function* (c, a) {
+      yield* c.destroy(a);
+      if (c.canSummonFrom('deck', UF('warstone', { maxTier: 4 }))) yield* c.summonFrom('deck', UF('warstone', { maxTier: 4 }));
+      yield* rally(300)(c);
+    }, (c) => c.units(c.me, { arch: 'warstone' }).length > 0)],
     art: ['icon', { i: 'shield', c: 0x8f958c, c2: 0x8c2a1f, a: 0xffb259 }],
   }),
   T('wr_ground', 'Warstone Proving Ground', 'cont', 'epic', {
@@ -212,8 +219,12 @@ const LIST = [
     art: ['icon', { i: 'horn', c: 0xb98c5a, c2: 0x4f9a3e, a: 0xd9a03c }],
   }),
   T('iv_ambuscade', 'Ironvine Ambuscade', 'normal', 'rare', {
-    ...iv(), text: 'When an opponent\'s unit declares an attack, if you control 2 or more Ironvine units: destroy the attacking unit, and your opponent takes 500 damage.',
-    fx: [onAttack(function* (c, a) { yield* c.destroy(a); yield* c.damage(c.opp, 500); }, (c) => c.units(c.me, { arch: 'ironvine' }).length >= 2)],
+    ...iv(), text: 'When an opponent\'s unit declares an attack, if you control an Ironvine unit: destroy the attacking unit and your opponent takes 500 damage. Then summon 1 Tier 4 or lower Ironvine unit from your grave.',
+    fx: [onAttack(function* (c, a) {
+      yield* c.destroy(a);
+      yield* c.damage(c.opp, 500);
+      if (c.canSummonFrom('grave', UF('ironvine', { maxTier: 4 }))) yield* c.summonFrom('grave', UF('ironvine', { maxTier: 4 }));
+    }, (c) => c.units(c.me, { arch: 'ironvine' }).length > 0)],
     art: ['icon', { i: 'thorn', c: 0x4f9a3e, c2: 0x15101f, a: 0xd9a03c }],
   }),
   T('iv_drums', 'Ironvine War Drums', 'cont', 'common', {
@@ -451,11 +462,12 @@ const LIST = [
     art: ['icon', { i: 'loop', c: 0x4f9a3e, c2: 0x3b3f45, a: 0xffe066 }],
   }),
   T('tl_overload', 'Toolbot Overload', 'normal', 'rare', {
-    ...tl(), text: 'If you control 3 or more Toolbot units: destroy up to 2 cards your opponent controls.',
+    ...tl(), text: 'If you control a Toolbot unit: destroy up to 2 cards your opponent controls. Then, if you control 3 or more Toolbot units, draw 1 card.',
     fx: [cast(function* (c) {
       const t = [...c.units(c.opp), ...c.backs(c.opp)];
       yield* c.destroy(yield* c.choose(t, { kind: 'target', count: Math.min(2, t.length), min: 1, ai: 'high', prompt: 'Destroy up to 2 cards' }));
-    }, { cond: (c) => c.units(c.me, { arch: 'toolbot' }).length >= 3 && c.units(c.opp).length + c.backs(c.opp).length > 0 })],
+      if (c.units(c.me, { arch: 'toolbot' }).length >= 3) yield* c.draw(1);
+    }, { cond: (c) => c.units(c.me, { arch: 'toolbot' }).length >= 1 && c.units(c.opp).length + c.backs(c.opp).length > 0 })],
     art: ['icon', { i: 'bolt', c: 0xffe066, c2: 0xd8432f, a: 0x4f9a3e }],
   }),
   B('tl_trinity', 'Toolbot Trinity', 'stone', 'Machine', 9, 3300, 6500, 'legendary', [isId('tl_red'), isId('tl_yellow'), isId('tl_green')], 'Red, Yellow and Green Toolbot', {
@@ -528,8 +540,11 @@ const LIST = [
     art: ['icon', { i: 'thorn', c: 0x3b6a2a, c2: 0x7cc96a, a: 0xffe066 }],
   }),
   T('ff_pollen', 'Fernfolk Pollen Veil', 'normal', 'rare', {
-    ...ff(), text: 'When your opponent activates a card or effect, if you control a Fernfolk Forge unit: negate it.',
-    fx: [cast(function* (c) { c.negateLink(c.eventLink()); }, { when: 'activate', cond: forgeUnit('fernfolk') })],
+    ...ff(), text: 'When your opponent activates a card or effect, if you control a Fernfolk unit: negate it. Then, if you control a Fernfolk Forge unit, summon 1 Tier 3 or lower Fernfolk unit from your deck.',
+    fx: [cast(function* (c) {
+      c.negateLink(c.eventLink());
+      if (forgeUnit('fernfolk')(c) && c.canSummonFrom('deck', UF('fernfolk', { maxTier: 3 }))) yield* c.summonFrom('deck', UF('fernfolk', { maxTier: 3 }));
+    }, { when: 'activate', cond: (c) => c.units(c.me, { arch: 'fernfolk' }).length > 0 })],
     art: ['icon', { i: 'cloud', c: 0xffe066, c2: 0x7cc96a, a: 0xff86dd }],
   }),
   M('ff_wildbeast', 'Fernfolk Wildbeast', 'grove', 'Beast', 5, 2200, 4000, 'epic', stackOf('fernfolk'), {
@@ -638,14 +653,18 @@ const LIST = [
     art: ['icon', { i: 'goblet', c: 0x8c2a1f, c2: 0xd9a03c, a: 0xffe066 }],
   }),
   T('gm_roar', 'Gorgemaw Roar', 'normal', 'common', {
-    ...gm(), text: 'When an opponent\'s unit declares an attack, if you control a Gorgemaw unit: destroy the attacking unit, then equip it to a Gorgemaw unit you control.',
+    ...gm(), text: 'When an opponent\'s unit declares an attack: destroy the attacking unit. Then, if you control a Gorgemaw unit, equip the destroyed unit to it; otherwise, summon 1 Gorgemaw unit from your hand or grave.',
     fx: [onAttack(function* (c, a) {
       yield* c.destroy(a);
-      if (c.s.cards[a] && c.s.cards[a].zone === 'grave' && myMaws(c).length && backSlot(c)) {
+      if (!myMaws(c).length) {
+        if (c.canSummonFrom(['hand', 'grave'], UF('gorgemaw'))) yield* c.summonFrom(['hand', 'grave'], UF('gorgemaw'));
+        return;
+      }
+      if (c.s.cards[a] && c.s.cards[a].zone === 'grave' && backSlot(c)) {
         const [to] = yield* c.choose(myMaws(c), { kind: 'pick', ai: 'best', prompt: 'Equip it to which Gorgemaw?' });
         if (to != null) yield* equipTo(c, a, to);
       }
-    }, (c) => myMaws(c).length > 0)],
+    })],
     art: ['icon', { i: 'paw', c: 0xd9a03c, c2: 0x8c2a1f, a: 0xffe066 }],
   }),
   B('gm_chimera', 'Gorgemaw Chimera', 'ember', 'Beast', 9, 3000, 6500, 'epic', [UF('gorgemaw'), UF('gorgemaw')], '2 Gorgemaw units', {

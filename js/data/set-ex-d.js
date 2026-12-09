@@ -429,8 +429,14 @@ const LIST = [
     art: ['icon', { i: 'gear', c: 0xffe066, c2: 0x2f7fd8, a: 0xd8432f }],
   }),
   S('tt_key', 'Tin Toy Winding Key', 'quick', 'common', {
-    ...tt(), text: '1 Tin Toy unit you control is wound up again (its "once while on the field" effect can be used again), and gains 500 ATK until the end of this turn.',
-    fx: [cast(function* (c) { if (live(c, c.target)) { c.flag(c.target, 'wound', -1); yield* c.buff(c.target, 500, 0); } }, { target: myUnit({ filter: { arch: 'tintoy', faceUp: true } }) })],
+    ...tt(), text: 'Summon 1 Tier 4 or lower Tin Toy unit from your hand or grave. Then 1 Tin Toy unit you control is wound up again (its "once while on the field" effect can be used again) and gains 500 ATK until the end of this turn.',
+    fx: [cast(function* (c) {
+      const f = { ...TOY, maxTier: 4 };
+      if (c.canSummonFrom(['hand', 'grave'], f)) yield* c.summonFrom(['hand', 'grave'], f);
+      const mine = c.units(c.me, TOY).filter((u) => c.faceUp(u));
+      const [u] = mine.length ? yield* c.choose(mine, { kind: 'pick', ai: 'best', prompt: 'Wind up 1 Tin Toy unit' }) : [];
+      if (u != null && live(c, u)) { c.flag(u, 'wound', -1); yield* c.buff(u, 500, 0); }
+    }, { cond: (c) => c.canSummonFrom(['hand', 'grave'], { ...TOY, maxTier: 4 }) || c.units(c.me, TOY).some((u) => c.faceUp(u)) })],
     art: ['icon', { i: 'wrench', c: 0xffe066, c2: 0x8f958c, a: 0x2f7fd8 }],
   }),
   T('tt_box', 'Tin Toy Box', 'normal', 'common', {
@@ -519,14 +525,14 @@ const LIST = [
     art: ['icon', { i: 'nest', c: 0x5a3d8f, c2: 0x15101f, a: 0xffe066 }],
   }),
   T('cp_swarm', 'Carapace Swarm', 'normal', 'common', {
-    ...cp(), text: 'When your opponent activates a card or effect, if a unit you control is equipped with a Carapace card: send 1 such Carapace card to the grave; negate it.',
+    ...cp(), text: 'When your opponent activates a card or effect, if you control a Carapace unit: negate it. Then you can send 1 Carapace card equipped to a unit you control to the grave.',
     fx: [cast(function* (c) {
-      const eqs = c.units(c.me).flatMap((u) => equipsOf(c.s, u)).filter((u) => c.d(u).arch === 'carapace');
-      const [x] = yield* c.choose(eqs, { kind: 'pick', ai: 'low', prompt: 'Send 1 equipped Carapace card to the grave' });
-      if (x == null) return;
-      yield* c.toGrave(x);
       c.negateLink(c.eventLink());
-    }, { when: 'activate', cond: (c) => c.units(c.me).some((u) => equipsOf(c.s, u).some((x) => c.d(x).arch === 'carapace')) })],
+      const eqs = c.units(c.me).flatMap((u) => equipsOf(c.s, u)).filter((u) => c.d(u).arch === 'carapace');
+      if (!eqs.length) return;
+      const [x] = yield* c.choose(eqs, { kind: 'pick', min: 0, ai: 'best', prompt: 'Send 1 equipped Carapace card to the grave, or skip' });
+      if (x != null) yield* c.toGrave(x);
+    }, { when: 'activate', cond: (c) => c.units(c.me, CARA).length > 0 })],
     art: ['icon', { i: 'bug', c: 0x15101f, c2: 0x5a3d8f, a: 0xffe066 }],
   }),
   M('cp_titan', 'Carapace Titan Beetle', 'umbra', 'Insect', 6, 2200, 5500, 'legendary', stackOf('carapace'), {
