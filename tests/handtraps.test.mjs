@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../js/data/cards.js';
 import { createDuel, place, newCard, DECK_MIN } from '../js/engine/core.js';
-import { doAction, duel } from '../js/engine/rules.js';
+import { doAction, duel, mainActions } from '../js/engine/rules.js';
 import { runSync } from '../js/engine/runner.js';
 import { makeAI } from '../js/engine/ai.js';
 
@@ -80,5 +80,34 @@ for (const level of ['normal', 'auto']) {
     assert.ok(attacked);
     assert.equal(s.cards[oneira].zone, 'grave', 'Oneira was used');
     assert.equal(s.players[1].units.filter((u) => u != null).length, 0, 'their units are gone');
+  });
+
+  // Snowball Ogre destroys the card that activated, but the effect still resolves. A Normal or
+  // Quick Spell or a Normal Trap goes to the grave once it resolves anyway: destroying it is wasted.
+  const ogreCase = (id, set) => {
+    const s = setup(7);
+    const ogre = give(s, 0, 'ht_ogre', 'hand');
+    give(s, 0, 'n_squire', 'hand'); give(s, 0, 'n_squire', 'unit');
+    give(s, 1, 'n_squire', 'unit'); give(s, 1, 'n_squire', 'hand'); give(s, 1, 'n_squire', 'deck');
+    const card = set ? newCard(s, id, 1, 'limbo') : give(s, 1, id, 'hand');
+    if (set) { place(s, card, 'back', { side: 1, faceUp: false }); s.cards[card].setTurn = 1; }
+    const act = mainActions(s, 1).find((a) => a.uid === card);
+    assert.ok(act, id);
+    const ai = makeAI(level);
+    let offered = false, used = false;
+    runSync(doAction(s, 1, act), s, (st, req) => {
+      if (req.player === 0 && req.decide === 'respond' && req.options.some((o) => st.cards[o.uid].id === 'ht_ogre')) offered = true;
+      return req.player === 0 ? ai(st, req) : ender(st, req);
+    }, { onEvent: (ev) => { if (ev.t === 'activate' && ev.uid === ogre) used = true; } });
+    assert.ok(offered, `${id}: Ogre could answer it`);
+    return used;
+  };
+  test(`${level}: Snowball Ogre is not wasted on a Spell or Trap that leaves the field anyway`, () => {
+    for (const id of ['n_secondwind', 'n_crusher', 'n_patch', 'u_witheringcurse']) assert.equal(ogreCase(id, false), false, id);
+    assert.equal(ogreCase('n_retreat', false), false, 'Quick Spell');
+    assert.equal(ogreCase('n_rebuild', true), false, 'Normal Trap');
+  });
+  test(`${level}: Snowball Ogre destroys an Equip Spell that would stay on the field`, () => {
+    assert.equal(ogreCase('n_crown', false), true);
   });
 }
