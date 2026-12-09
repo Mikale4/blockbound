@@ -2,6 +2,7 @@
 import {
   pal, arrive, fall, hit, act, cast, aura, flash, unitUp, mineUp, isEl, isArch, self,
   oppUnit, myUnit, oppBack, oppField, myGrave, attacker, summoned, U, M, B, S, T, searchFx, terrainFx,
+  bounceWaste,
 } from './cardkit.js';
 
 const aeth = (o = {}) => pal('aether', o);
@@ -230,7 +231,7 @@ export const AETHER_SET = [
   }),
   T('mg_gate', 'Looking-Glass Gate', 'normal', 'rare', {
     arch: 'mirage', text: 'When your opponent summons a unit: return it to the hand.',
-    fx: [cast(function* (c) { const u = summoned(c); if (u != null && c.onField(u)) yield* c.bounce(u); }, { when: 'summon', cond: (c) => { const u = summoned(c); return u != null && c.onField(u); } })],
+    fx: [cast(function* (c) { const u = summoned(c); if (u != null && c.onField(u)) yield* c.bounce(u); }, { when: 'summon', aiValue: bounceWaste, cond: (c) => { const u = summoned(c); return u != null && c.onField(u); } })],
     art: ['icon', { i: 'mirror', c: 0xffd6f4, c2: 0x8f7ab0, a: 0xffffff }],
   }),
   M('mg_hall', 'Hall of Mirrors', 'aether', 'Construct', 6, 2200, 5500, 'epic', { min: 2, some: AETHER }, {

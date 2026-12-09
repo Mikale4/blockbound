@@ -81,7 +81,7 @@ const LIST = [
   }),
   T('t_backwash', 'Backwash', 'normal', 'rare', {
     arch: 'reef', text: 'When your opponent summons a unit: return it to the hand. If you control a Reef unit, draw 1 card.',
-    fx: [cast(function* (c) { const u = summoned(c); if (live(c, u)) yield* c.bounce(u); if (archUnits(c, 'reef').length) yield* c.draw(1); }, { when: 'summon', cond: (c) => live(c, summoned(c)) })],
+    fx: [cast(function* (c) { const u = summoned(c); if (live(c, u)) yield* c.bounce(u); if (archUnits(c, 'reef').length) yield* c.draw(1); }, { when: 'summon', aiValue: bounceWaste, cond: (c) => live(c, summoned(c)) })],
     art: ['icon', { i: 'whirl', c: 0x2f7fd8, c2: 0x0d2b33, a: 0xffffff }],
   }),
   M('t_coralbastion', 'Coral Bastion', 'tide', 'Aqua', 6, 2000, 6500, 'epic', { min: 2, some: (d) => d.arch === 'reef' }, {

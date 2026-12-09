@@ -9,6 +9,7 @@ import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, atStart, atEnd, watch, echo, handAct, buried, backAct, canSelf,
   unitUp, mineUp, theirsUp, isArch, oppUnit, myUnit, oppField, oppBack, attacker, summoned, fromForge, U, M, B, S, T,
+  bounceWaste,
 } from './cardkit.js';
 import { A, live, UF, isA, setTrap, graveArch, arriveSearch, castSearch, onAttack, onSummon, scaleFx, scaleText, buildDecks, buildSolo } from './nxkit.js';
 
@@ -180,7 +181,7 @@ const LIST = [
   }),
   T('og_requiem', 'Dirge Requiem', 'normal', 'common', {
     ...og(), text: 'When your opponent summons a unit: banish 1 Dirge card from your grave; return that unit to the hand.',
-    fx: [onSummon(function* (c, u) { const g = c.grave(c.me, { arch: 'dirge' }).filter((x) => c.canBanish(x)); const [x] = yield* c.choose(g, { kind: 'pick', ai: 'low', prompt: 'Banish 1 Dirge card' }); if (x == null) return; yield* c.banish(x); if (live(c, u)) yield* c.bounce(u); }, (c) => c.grave(c.me, { arch: 'dirge' }).some((x) => c.canBanish(x)))],
+    fx: [{ ...onSummon(function* (c, u) { const g = c.grave(c.me, { arch: 'dirge' }).filter((x) => c.canBanish(x)); const [x] = yield* c.choose(g, { kind: 'pick', ai: 'low', prompt: 'Banish 1 Dirge card' }); if (x == null) return; yield* c.banish(x); if (live(c, u)) yield* c.bounce(u); }, (c) => c.grave(c.me, { arch: 'dirge' }).some((x) => c.canBanish(x))), aiValue: bounceWaste }],
     art: ['icon', { i: 'coffin', c: 0xeeeeee, c2: 0x15101f, a: 0xff86dd }],
   }),
   B('og_galatea', 'Dirge Galatea', 'umbra', 'Machine', 5, 2000, 3500, 'rare', [{ kin: 'Machine' }, { kin: 'Machine' }], '2 Machines', {

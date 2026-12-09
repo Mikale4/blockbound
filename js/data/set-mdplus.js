@@ -6,6 +6,7 @@ import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, watch, flash, ambush, echo, handAct, vanish, buried, canSelf,
   unitUp, mineUp, isArch, oppUnit, myUnit, oppField, attacker, summoned, fromForge, U, M, B, S, T,
+  bounceWaste,
 } from './cardkit.js';
 
 const A = (arch) => (o = {}) => ({ arch, ...o });
@@ -95,7 +96,7 @@ const LIST = [
   }),
   T('lm_heartbreak', 'Heartbreak Tide', 'normal', 'common', {
     ...lm(), text: 'When your opponent summons a unit: send the top 2 cards of your deck to the grave, then return that unit to the hand.',
-    fx: [cast(function* (c) { const u = summoned(c); yield* c.mill(2); if (live(c, u)) yield* c.bounce(u); }, { when: 'summon', cond: (c) => live(c, summoned(c)) })],
+    fx: [cast(function* (c) { const u = summoned(c); yield* c.mill(2); if (live(c, u)) yield* c.bounce(u); }, { when: 'summon', aiValue: bounceWaste, cond: (c) => live(c, summoned(c)) })],
     art: ['icon', { i: 'wave', c: 0x2f5fa8, c2: 0x9a2a3a, a: 0xffffff }],
   }),
 
@@ -122,7 +123,7 @@ const LIST = [
   }),
   T('pw_featherstorm', 'Feather Storm', 'normal', 'common', {
     ...pw(), text: 'When your opponent summons a unit, if you control a Normal Summoned Plumewild unit: return that unit to the hand.',
-    fx: [cast(function* (c) { const u = summoned(c); if (live(c, u)) yield* c.bounce(u); }, { when: 'summon', cond: (c) => live(c, summoned(c)) && c.units(c.me, { arch: 'plumewild' }).some((u) => c.how(u) === 'normal') })],
+    fx: [cast(function* (c) { const u = summoned(c); if (live(c, u)) yield* c.bounce(u); }, { when: 'summon', aiValue: bounceWaste, cond: (c) => live(c, summoned(c)) && c.units(c.me, { arch: 'plumewild' }).some((u) => c.how(u) === 'normal') })],
     art: ['icon', { i: 'tornado', c: 0xffd23c, c2: 0x2e4a1f, a: 0xffffff }],
   }),
 

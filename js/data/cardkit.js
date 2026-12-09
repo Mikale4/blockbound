@@ -85,15 +85,26 @@ export const attacker = (c) => (c.event && c.event.t === 'attack' ? c.event.uid 
 // The unit being attacked (null for a direct attack).
 export const attacked = (c) => (c.event && c.event.t === 'attack' ? c.event.target ?? null : c.event && c.event.base && c.event.base.t === 'attack' ? c.event.base.target ?? null : null);
 export const summoned = (c) => (c.event && c.event.t === 'summon' ? c.event.uid : null);
-// A unit its controller can simply summon again for nothing (a Normal Summon without offerings,
-// and Normal Summons are unlimited): sending it back to the hand answers nothing. The AI keeps
-// bounce answers for Forge, Offering, effect and token summons instead (see aiValue).
+// A unit its controller can simply summon again for nothing once it is back in the hand: one that
+// can be Normal Summoned without offerings (Normal Summons are unlimited), however it got onto the
+// field this time. Sending it back answers nothing and may hand them its Arrive again. The AI keeps
+// bounce answers for Forge units (back to the Forge), tokens, units that needed offerings, and
+// units that cannot be Normal Summoned (see aiValue).
 export const resummonable = (c, u) => {
   const t = u != null && c.s.cards[u];
-  if (!t || t.token || CARDS[t.id].mono) return false;
-  return t.how === 'normal' && offeringsFor(c.s, t.side, CARDS[t.id]) === 0;
+  if (!t || t.token) return false;
+  const d = CARDS[t.id];
+  if (d.kind !== 'unit' || d.mono || d.rite || d.noNormal || (d.summonCond && !d.summonCond(c.s, t.side))) return false;
+  return offeringsFor(c.s, t.side, d) === 0;
 };
-export const bounceWaste = (c) => (resummonable(c, summoned(c)) ? -8 : 0);
+// Only on the summoner's own turn: on the other player's turn the bounce still clears the way.
+// Large enough to outweigh what else the card brings (Illusoria's own big body), so it is held
+// unless holding it would lose the duel.
+export const BOUNCE_WASTE = 30;
+export const bounceWaste = (c) => {
+  const u = summoned(c);
+  return resummonable(c, u) && c.s.active === c.s.cards[u].side ? -BOUNCE_WASTE : 0;
+};
 // The activation being answered (timings 'activate', 'effect', 'spell', 'trap'): its chain link, the
 // card it came from (uid and definition) and the effect used.
 export const activation = (c) => {

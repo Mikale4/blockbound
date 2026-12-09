@@ -744,6 +744,7 @@ export function* summonWindows(s) {
     if (!c || c.zone !== 'unit' || !c.faceUp || c.moved !== moved) continue;
     yield* runChain(s, p, { t: 'summon', uid, player: p, special: true });
   }
+  yield* pendingTriggers(s);
 }
 
 export function* resolveChain(s) {
@@ -755,7 +756,7 @@ export function* resolveChain(s) {
     yield ev({ t: 'resolve', uid: link.uid, negated: link.negated });
     if (!link.negated) {
       const targets = link.targets.filter(([u, m]) => s.cards[u] && s.cards[u].moved === m).map(([u]) => u);
-      const ctx = makeCtx(s, link.player, link.uid, { targets, link, event: link.event, allTargets: link.targets.length });
+      const ctx = makeCtx(s, link.player, link.uid, { ...(link.extra || {}), targets, link, event: link.event, allTargets: link.targets.length });
       // While an effect resolves, summons it makes get their response window after the chain.
       s.resolving = (s.resolving || 0) + 1;
       try { if (e.run) yield* e.run(ctx); } finally { s.resolving--; }
@@ -1268,11 +1269,23 @@ export function* trigger(s, uid, kind, extra = {}) {
   }
 }
 
+// Arrive effects are activated on the field: like an Act, each one goes on a chain of its own and
+// the opponent may answer it (Snowball Ogre destroys the unit, Cinder Wisp negates a search...).
+// One that comes up while a chain is open or resolving (a unit summoned by an effect) waits until
+// that chain is done, then activates, as the summon's own response window does.
+const CHAINED = new Set(['arrive']);
+const chainBusy = (s) => !!(s.chain.length || s.resolving || s.window);
+
 function* runTrigger(s, me, uid, i, extra) {
   const c = s.cards[uid];
   if (!c) return;
   const d = CARDS[c.id];
   const e = d.fx[i];
+  const chained = CHAINED.has(e.kind) && c.zone === 'unit';
+  if (chained && chainBusy(s)) {
+    (s.pendingTriggers ||= []).push({ uid, me, i, extra, moved: c.moved });
+    return;
+  }
   const ctx = makeCtx(s, me, uid, { ...extra, eff: i });
   if (e.cond && !e.cond(ctx)) return;
   if (e.once && c.used['fx' + i] === s.turn) return;
@@ -1297,7 +1310,24 @@ function* runTrigger(s, me, uid, i, extra) {
   if (e.once) c.used['fx' + i] = s.turn;
   markLimits(s, me, c, i, e);
   yield ev({ t: 'trigger', uid, kind: e.kind });
+  if (chained) {
+    const targets = (ctx.targets || []).filter((u) => s.cards[u]).map((u) => [u, s.cards[u].moved]);
+    s.chain.push({ uid, id: c.id, eff: i, player: me, targets, negated: false, event: extra.event || null, extra: { ...extra, eff: i } });
+    log(s, `${P(s, me).name} activates ${d.name}'s effect.`);
+    yield* runChain(s, me, { t: 'activate', uid, player: me, kind: 'effect', trigger: e.kind, linkIndex: s.chain.length - 1 });
+    return;
+  }
   yield* e.run(ctx);
+}
+
+// Arrive effects that waited for a chain to finish: each activates now if its unit is still there.
+export function* pendingTriggers(s) {
+  for (let guard = 0; guard < 40 && s.pendingTriggers && s.pendingTriggers.length && s.winner == null && !chainBusy(s); guard++) {
+    const t = s.pendingTriggers.shift();
+    const c = s.cards[t.uid];
+    if (!c || c.zone !== 'unit' || !c.faceUp || c.moved !== t.moved) continue;
+    yield* runTrigger(s, t.me, t.uid, t.i, t.extra);
+  }
 }
 
 const stillOnField = (s, u) => !!s.cards[u] && isField(s.cards[u].zone) && s.cards[u].faceUp;

@@ -8,6 +8,7 @@ import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, watch, ambush, handAct, canSelf, forgeAmbush,
   unitUp, mineUp, theirsUp, isArch, oppUnit, myUnit, oppField, oppBack, attacker, summoned, U, M, B, S, T,
+  bounceWaste,
 } from './cardkit.js';
 import { A, live, UF, isA, arriveSearch, castSearch, onAttack, onSummon, ambushSelf, buildDecks, buildSolo } from './nxkit.js';
 
@@ -124,7 +125,7 @@ const LIST = [
   }),
   T('ap_review', 'Critical Review', 'normal', 'rare', {
     ...ap(), text: 'When your opponent summons a unit, if you control an Art Patron unit: return it to the hand.',
-    fx: [onSummon(function* (c, u) { if (live(c, u)) yield* c.bounce(u); }, (c) => c.units(c.me, { arch: 'patron' }).length > 0)],
+    fx: [{ ...onSummon(function* (c, u) { if (live(c, u)) yield* c.bounce(u); }, (c) => c.units(c.me, { arch: 'patron' }).length > 0), aiValue: bounceWaste }],
     art: ['icon', { i: 'eye', c: 0xff86dd, c2: 0x15101f, a: 0xffffff }],
   }),
   B('ap_opus', 'Magnum Opus', 'aether', 'Fairy', 7, 2600, 5000, 'epic', [{ arch: 'patron' }, { arch: 'patron' }], '2 Art Patron units', {

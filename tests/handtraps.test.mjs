@@ -110,4 +110,56 @@ for (const level of ['normal', 'auto']) {
   test(`${level}: Snowball Ogre destroys an Equip Spell that would stay on the field`, () => {
     assert.equal(ogreCase('n_crown', false), true);
   });
+
+  // Arrive effects are activations on the field: Snowball Ogre can answer them.
+  const arriveCase = (answer, how) => {
+    const s = setup(4);
+    const a = give(s, 0, answer, 'hand');
+    give(s, 0, 'n_squire', 'hand'); give(s, 0, 'n_squire', 'unit');
+    give(s, 1, 'n_squire', 'hand'); give(s, 1, 'k9_callout', 'deck');
+    let u, act;
+    if (how === 'normal') { u = give(s, 1, 'k9_rookie', 'hand'); act = { type: 'summon', uid: u }; } else {
+      u = give(s, 1, 'k9_rookie', 'grave');
+      act = { type: 'cast', uid: give(s, 1, 'n_rekindle', 'hand') };
+    }
+    const ai = makeAI(level);
+    let offered = false, used = false;
+    runSync(doAction(s, 1, act), s, (st, req) => {
+      if (req.player === 0 && req.decide === 'respond' && req.event.t === 'activate' && req.event.uid === u) offered = true;
+      return req.player === 0 ? ai(st, req) : ender(st, req);
+    }, { onEvent: (ev) => { if (ev.t === 'activate' && ev.uid === a) used = true; } });
+    return { s, u, offered, used };
+  };
+  for (const how of ['normal', 'revive']) {
+    test(`${level}: Snowball Ogre answers an Arrive effect (${how === 'normal' ? 'Normal Summon' : 'summoned by an effect'})`, () => {
+      const { s, u, offered, used } = arriveCase('ht_ogre', how);
+      assert.ok(offered, 'the Arrive opened a response window');
+      assert.ok(used, 'Ogre was used');
+      assert.equal(s.cards[u].zone, 'grave', 'the unit was destroyed');
+      assert.ok(s.players[1].hand.some((x) => s.cards[x].id === 'k9_callout'), 'its effect still resolved');
+    });
+  }
+
+  // A bounce answers nothing against a unit that can just be Normal Summoned again without
+  // offerings, however it was summoned this time.
+  const bounceCase = (answer, what) => {
+    const s = setup(4);
+    const a = give(s, 0, answer, 'hand');
+    give(s, 0, 'n_squire', 'hand'); give(s, 0, 'n_squire', 'unit');
+    give(s, 1, 'n_squire', 'hand'); give(s, 1, 'wb_raider', 'hand');
+    let act;
+    if (what === 'revive') { give(s, 1, 'n_trooper', 'grave'); act = { type: 'cast', uid: give(s, 1, 'n_rekindle', 'hand') }; }
+    if (what === 'normal') act = { type: 'summon', uid: give(s, 1, 'n_trooper', 'hand') };
+    if (what === 'offer') { give(s, 1, 'n_squire', 'unit'); act = { type: 'summon', uid: give(s, 1, 'wb_ogre', 'hand') }; }
+    let used = false;
+    runSync(doAction(s, 1, act), s, withAI(level), { onEvent: (ev) => { if (ev.t === 'activate' && ev.uid === a) used = true; } });
+    return used;
+  };
+  test(`${level}: Illusoria and Siren keep away from units that can be Normal Summoned again`, () => {
+    for (const answer of ['mg_illusoria', 't_siren']) {
+      assert.equal(bounceCase(answer, 'revive'), false, `${answer}: Tier 3 revived from the grave`);
+      assert.equal(bounceCase(answer, 'normal'), false, `${answer}: Tier 3 Normal Summoned`);
+      assert.equal(bounceCase(answer, 'offer'), true, `${answer}: Tier 6 that needed an offering`);
+    }
+  });
 }

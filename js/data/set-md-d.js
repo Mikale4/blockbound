@@ -9,6 +9,7 @@ import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, watch, flash, ambush, echo, buried, vanish, canSelf,
   unitUp, mineUp, isArch, self, oppUnit, myUnit, attacker, summoned, activation, fromForge, U, M, B, S, T,
+  bounceWaste,
 } from './cardkit.js';
 
 const A = (arch) => (o = {}) => ({ arch, ...o });
@@ -263,7 +264,7 @@ const LIST = [
   }),
   T('lb_closet', 'Labyrinth Closet', 'normal', 'common', {
     ...lb(), text: 'When your opponent summons a unit: return it to the hand.',
-    fx: [cast(function* (c) { const u = summoned(c); if (live(c, u)) yield* c.bounce(u); }, { when: 'summon', cond: (c) => live(c, summoned(c)) })],
+    fx: [cast(function* (c) { const u = summoned(c); if (live(c, u)) yield* c.bounce(u); }, { when: 'summon', aiValue: bounceWaste, cond: (c) => live(c, summoned(c)) })],
     art: ['icon', { i: 'trapdoor', c: 0x6e4a28, c2: 0x2e1f4a, a: 0xffffff }],
   }),
   S('lb_lair', 'Lair of the Labyrinth', 'terrain', 'rare', {

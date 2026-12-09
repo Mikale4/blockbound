@@ -2,7 +2,7 @@
 // result; attacks and responses are judged the same way. It does not peek at face-down cards
 // (except on Hard) and it shuffles both decks in its copies so it cannot read the next draw.
 import { CARDS, defineCards, atkOf, hpOf, maxHpOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen, restricted, offeringsFor, HAND_LIMIT, HAND_START } from './core.js';
-import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks, canNormal, canStack, canBond, mainActions, targetOptions, makeCtx, finishAttack } from './rules.js';
+import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks, canNormal, canStack, canBond, mainActions, targetOptions, makeCtx, finishAttack, pendingTriggers } from './rules.js';
 import { runSync } from './runner.js';
 import { forgeAnswer } from '../data/deckfill.js';
 
@@ -640,6 +640,8 @@ function* continueWindow(s, me, event, option) {
     const prep = yield* prepare(s, me, option.uid, d.fx[option.eff], { cancel: false, event });
     if (prep) yield* pushLink(s, me, option.uid, option.eff, prep, event);
   }
+  // As in the duel: the window closes, then the chain resolves.
+  s.window = null;
   yield* resolveChain(s);
   if (s.winner != null) return;
   if (s.battle) {
@@ -651,6 +653,8 @@ function* continueWindow(s, me, event, option) {
   } else if (w && w.t === 'summon' && !w.flip && !w.special && s.cards[w.uid] && s.cards[w.uid].zone === 'unit' && s.cards[w.uid].faceUp) {
     yield* trigger(s, w.uid, 'arrive');
   }
+  // Arrive effects of units summoned while the chain resolved.
+  yield* pendingTriggers(s);
 }
 
 // The opponent's obvious answer, on their own turn: Normal Summons are unlimited, so a unit of

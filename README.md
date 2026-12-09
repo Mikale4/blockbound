@@ -98,7 +98,8 @@ There is no online play: every opponent is the AI on your device.
   replayed: the attacker picks a new target or calls it off.
 - Traps are set first and can be used from the next turn, usually in response to attacks or
   summons (including summons made by effects, once they finish). Activations form a chain that
-  resolves last in, first out.
+  resolves last in, first out. Arrive effects are activations too, so hand traps can answer
+  them; a unit summoned by an effect mid-chain activates its Arrive once the chain is done.
 - Monoliths live in your Forge. Send units whose Tiers add up exactly to a Monolith's Tier to
   Stack Summon it. Generic Monoliths take any units; others need a certain kind among them.
 - Bond units also live in the Forge. Send units that match each material they list (for
