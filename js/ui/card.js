@@ -31,6 +31,7 @@ const TERMS = [
   [/\bPhase out\b/i, 'Phase out', 'The unit is banished, then returns to its controller\'s field at the end of the turn (its Arrive effects happen again).'],
   [/\bRite\b/, 'Rite Summon', 'Rite units cannot be Normal Summoned. A Rite Spell or effect summons one by offering units (from your hand or field, sometimes your grave) whose Tiers add up to its Tier or more.'],
   [/(^|\n)Back Act|\bBack Quick\b|\bback row\b/, 'Back row', 'Some units can be put face-up in your back row, where they act like Lasting cards. A Back Act is used there in your Main Phase; a Back Quick answers your opponent from there, like a Trap. Either can bring the unit back out.'],
+  [/(^|\n)Quick \(once per turn\):/, 'Quick', 'Used by this unit while it is face-up on the field, when the opponent does the named thing, even on their turn. Once per turn.'],
   [/\bForge Ambush\b/, 'Forge Ambush', 'A Forge unit that summons itself from your Forge (Stack or Bond) when your opponent does the named thing, even on their turn.'],
   [/\bScale \d/, 'Scale', 'Put a unit with a Scale in your back row. With 2 Scales there, once per turn you can summon up to 2 units from your hand and/or grave whose Tiers are between their numbers, with no offerings.'],
   [/\bSealed piece/, 'Sealed pieces', 'Five Sealed pieces exist (the Head, both Arms and both Legs). Holding all five in your hand wins the duel.'],

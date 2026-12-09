@@ -1238,6 +1238,7 @@ export function rulesBody() {
     h('p', 'Cards with a Flash effect can be used from your hand when your opponent does the named thing, like summoning a unit or declaring an attack. Discard the card to use the effect. You are asked when it is possible.'),
     h('p', 'Flash and Ambush cards are often called hand traps. In Cards and the deck builder, the Effect filter finds them (Flash, Ambush, Forge Ambush, Back Quick and more).'),
     h('p', 'An Arrive effect is activated on the field, like an Act, so cards that answer "a card or effect" can answer it (Snowball Ogre destroys the unit; the effect still resolves). A unit summoned by an effect while a chain resolves activates its Arrive once the chain has finished.'),
+    h('p', 'Some units have a Quick effect: while face-up on the field, they can use it once per turn when the opponent does the named thing, even on the opponent\'s turn.'),
     h('h3', 'Summoning from anywhere'),
     h('p', 'Besides Normal Summons, effects can Summon units straight from your deck, hand, grave or banished pile, and often without offerings. A unit remembers where it came from while it stays on the field (some cards care).'),
     h('ul',

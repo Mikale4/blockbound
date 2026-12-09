@@ -45,6 +45,8 @@ export const forgeAmbush = (when, run, o = {}) => ({ kind: 'forgeAmbush', when, 
 // (answering the opponent, like a Trap), and a continuous effect there.
 export const backAct = (run, o = {}) => ({ kind: 'backAct', run, ...o });
 export const backQuick = (when, run, o = {}) => ({ kind: 'backQuick', when, run, ...o });
+// Quick: a face-up unit on the field answers the opponent, like a Trap (once per turn).
+export const quick = (when, run, o = {}) => ({ kind: 'fieldQuick', when, run, ...o });
 export const backAura = (fn) => ({ kind: 'backAura', aura: fn });
 // When this Spell or Trap leaves the field for the grave (c.extra.attach is what it was attached to).
 export const leave = (run, o = {}) => ({ kind: 'leave', run, ...o });

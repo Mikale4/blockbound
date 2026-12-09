@@ -100,6 +100,7 @@ There is no online play: every opponent is the AI on your device.
   summons (including summons made by effects, once they finish). Activations form a chain that
   resolves last in, first out. Arrive effects are activations too, so hand traps can answer
   them; a unit summoned by an effect mid-chain activates its Arrive once the chain is done.
+  Quick effects (once per turn) let a face-up unit answer the opponent on either turn.
 - Monoliths live in your Forge. Send units whose Tiers add up exactly to a Monolith's Tier to
   Stack Summon it. Generic Monoliths take any units; others need a certain kind among them.
 - Bond units also live in the Forge. Send units that match each material they list (for
@@ -150,6 +151,8 @@ js/data/set-*.js            the expansions: rally (Warband, Corsair), relic (Rel
                             fields (neutral summons and rule-changing Terrains), frost, volt,
                             aether, wilds (Mothkin, Vesper,
                             Gearwright) and support (neutral cards and generic Monoliths)
+js/data/set-ex-*.js         later expansions (registered in nx.js): new archetypes such as
+                            Whitescale, Duskmage and Showpals, and new cards for older ones
 js/data/decks.js            starter and champion decks
 js/data/deckfill.js         what fills a deck's empty slots (lists and auto-fill)
 js/data/meta.js             packs, solo paths, ranks, missions

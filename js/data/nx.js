@@ -9,6 +9,7 @@ import { NX_UMBRA_SET, ARCHES_UMBRA, DECKS_UMBRA, SOLO_UMBRA } from './set-nx-um
 import { NX_FROST_SET, ARCHES_FROST, DECKS_FROST, SOLO_FROST } from './set-nx-frost.js';
 import { NX_VOLT_SET, ARCHES_VOLT, DECKS_VOLT, SOLO_VOLT } from './set-nx-volt.js';
 import { NX_AETHER_SET, ARCHES_AETHER, DECKS_AETHER, SOLO_AETHER } from './set-nx-aether.js';
+import { EX_A_SET, ARCHES_EX_A, DECKS_EX_A, SOLO_EX_A } from './set-ex-a.js';
 
 const PARTS = [
   { set: NX_EMBER_SET, arches: ARCHES_EMBER, decks: DECKS_EMBER, solo: SOLO_EMBER },
@@ -20,6 +21,8 @@ const PARTS = [
   { set: NX_FROST_SET, arches: ARCHES_FROST, decks: DECKS_FROST, solo: SOLO_FROST },
   { set: NX_VOLT_SET, arches: ARCHES_VOLT, decks: DECKS_VOLT, solo: SOLO_VOLT },
   { set: NX_AETHER_SET, arches: ARCHES_AETHER, decks: DECKS_AETHER, solo: SOLO_AETHER },
+  // Expansions (set 'ex'): new archetypes, and new cards for older ones.
+  { set: EX_A_SET, arches: ARCHES_EX_A, decks: DECKS_EX_A, solo: SOLO_EX_A },
 ];
 
 export const NX_SET = PARTS.flatMap((p) => p.set);

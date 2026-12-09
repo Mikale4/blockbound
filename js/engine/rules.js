@@ -676,6 +676,8 @@ export function responseOptions(s, p, event) {
     }
   };
   for (const uid of backOf(s, p)) if (s.cards[uid].faceUp && def(s, uid).kind === 'unit' && !isMuted(s, s.cards[uid])) quick(uid, ['backQuick']);
+  // Quick effects of face-up units on the field (once per turn each).
+  for (const uid of unitsOf(s, p)) if (s.cards[uid].faceUp && !isMuted(s, s.cards[uid])) quick(uid, ['fieldQuick']);
   for (const uid of P(s, p).forge) if (!summonLocked(s, p, uid, 'forge')) quick(uid, ['forgeAmbush']);
   // Flash and Ambush: effects of cards in the hand that answer the opponent's moves.
   for (const uid of P(s, p).hand) {

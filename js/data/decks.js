@@ -6,6 +6,7 @@ import { CARDS } from '../engine/core.js';
 const CARDS_ARCH = (id, arch) => !!CARDS[id] && CARDS[id].arch === arch;
 import { LEGACY_ADDS } from './set-legacy.js';
 import { MDPLUS_ADDS } from './set-mdplus.js';
+import { EX_A_ADDS } from './set-ex-a.js';
 import { refineList, fillCounts, isPadding, isGenericFiller, planOf, RESERVE, FORGE_FIRST, FORGE_SECOND, ASHMARK_FORGE } from './deckfill.js';
 const expand = (list) => {
   const out = [];
@@ -387,11 +388,14 @@ for (const [arch, x] of Object.entries({ ...MD_DECKS, ...NX_DECKS })) {
   MASTER[arch] = { name: x.master.name, arch, main: expand([...x.main, ...x.master.extra]), forge: expand([...x.forge, ...(x.master.forge || [])]) };
 }
 
+const mergeAdds = (...maps) => { const out = {}; for (const m of maps) for (const [k, v] of Object.entries(m)) out[k] = [...(out[k] || []), ...v]; return out; };
 // Legacy starters take in their new support: 2 copies of each new card, in place of generic cards.
-for (const [arch, adds] of Object.entries({ ...LEGACY_ADDS, ...MDPLUS_ADDS })) {
+for (const [arch, adds] of Object.entries(mergeAdds(LEGACY_ADDS, MDPLUS_ADDS, EX_A_ADDS))) {
   const d = STARTERS[arch];
   if (!d) continue;
   for (const id of adds) {
+    // Forge add-ons go in the Forge (1 copy), not the main deck.
+    if (CARDS[id] && CARDS[id].mono) { if (!d.forge.includes(id) && d.forge.length < 20) d.forge.push(id); continue; }
     for (let k = 0; k < 2; k++) {
       const i = d.main.findIndex((x) => /^(n|e|t|g|s|l|u|ht)_/.test(x) && !CARDS_ARCH(x, arch));
       if (i >= 0) d.main.splice(i, 1);
