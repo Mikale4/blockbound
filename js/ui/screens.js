@@ -4,7 +4,7 @@ import { COLLECTIBLE, ARCHES, ELEMENTS, RARITY, cardLimit } from '../data/cards.
 import { tossChoice } from '../data/deckfill.js';
 // A CPU-vs-CPU coin toss: the winner picks first or second by their deck's plan.
 const coinToss = (a, b) => { const w = Math.random() < 0.5 ? 0 : 1; return tossChoice(w, w === 0 ? a : b); };
-import { STARTERS, MASTER } from '../data/decks.js';
+import { STARTERS, MASTER, PILES } from '../data/decks.js';
 import { PACKS, SPOTLIGHT, packById, PACK_COST, KIT_COST, SOLO, RANKS, STARS_PER_RANK, RIVAL_NAMES } from '../data/meta.js';
 import { board, claim, claimAll, readyCounts, resets, checkMedals, record, payText, firstStepsLeft, CHAIN_CATS, MEDAL_CATS, MEDAL_PAY, TIER_PAY } from '../meta/quests.js';
 import {
@@ -388,8 +388,11 @@ function rankedDuel(app) {
 const LEVEL_OPTS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['master', 'Master']];
 const segOf = (opts, cur, set, redraw) => h('div.seg', opts.map(([k, l]) => h('button', { class: k === cur ? 'on' : '', onclick: () => { set(k); redraw(); } }, l)));
 
-// Pick a CPU deck: Element tabs, the archetypes of that Element, Starter or Champion list, AI level.
-// The choice is kept in `mem` ({ el, arch, list, level }). Champion lists default to the Master AI.
+// The CPU's list for `mem`: Starter, Champion, or (for a few archetypes) a 60-card Pile.
+const listOf = (mem) => (mem.list === 'pile' && PILES[mem.arch]) || (mem.list === 'starter' ? STARTERS : MASTER)[mem.arch];
+
+// Pick a CPU deck: Element tabs, the archetypes of that Element, Starter, Champion or Pile list, AI level.
+// The choice is kept in `mem` ({ el, arch, list, level }). Champion lists and Piles default to the Master AI.
 function cpuPicker(mem, title = null) {
   mem.el ||= ARCH_ELS[0];
   if (!mem.arch || !ARCHES[mem.arch]) mem.arch = archesOf(mem.el)[0];
@@ -397,20 +400,21 @@ function cpuPicker(mem, title = null) {
   mem.level ||= 'normal';
   const box = h('div.picker');
   const draw = () => {
-    const d = (mem.list === 'master' ? MASTER : STARTERS)[mem.arch];
+    const d = listOf(mem);
+    const lists = [['starter', 'Starter list'], ['master', 'Champion list'], ...(PILES[mem.arch] ? [['pile', '60-card Pile']] : [])];
     clear(box).append(
       title ? h('div.pk-h', h('b', title), h('span', `${d.name} · ${LEVEL_OPTS.find(([k]) => k === mem.level)[1]} AI`)) : null,
       elTabs(mem.el, (el) => { mem.el = el; if (ARCHES[mem.arch].el !== el) mem.arch = archesOf(el)[0]; draw(); }),
       h('div.filters.cf-chips', archesOf(mem.el).map((k) => h('button', { class: k === mem.arch ? 'on' : '', onclick: () => { mem.arch = k; draw(); } }, ARCHES[k].name))),
       h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-        segOf([['starter', 'Starter list'], ['master', 'Champion list']], mem.list, (k) => { mem.list = k; if (k === 'master') mem.level = 'master'; }, draw),
+        segOf(lists, PILES[mem.arch] || mem.list !== 'pile' ? mem.list : 'master', (k) => { mem.list = k; if (k !== 'starter') mem.level = 'master'; }, draw),
         segOf(LEVEL_OPTS, mem.level, (k) => { mem.level = k; }, draw)));
   };
   draw();
   return {
     el: box,
     random() { const all = Object.keys(STARTERS); mem.arch = all[Math.floor(Math.random() * all.length)]; mem.el = ARCHES[mem.arch].el; draw(); },
-    deck() { const d = (mem.list === 'master' ? MASTER : STARTERS)[mem.arch]; return { name: d.name, main: d.main.slice(), forge: (d.forge || []).slice(), level: mem.level, avatar: STARTERS[mem.arch].mascot }; },
+    deck() { const d = listOf(mem); return { name: d.name, main: d.main.slice(), forge: (d.forge || []).slice(), level: mem.level, avatar: STARTERS[mem.arch].mascot }; },
   };
 }
 

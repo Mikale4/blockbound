@@ -2,11 +2,12 @@
 // Main decks hold 40 to 60 cards: starters have 40, champion decks 42.
 import { MD_DECKS } from './md.js';
 import { NX_DECKS } from './nx.js';
-import { CARDS } from '../engine/core.js';
+import { CARDS, DECK_MAX } from '../engine/core.js';
 const CARDS_ARCH = (id, arch) => !!CARDS[id] && CARDS[id].arch === arch;
 import { LEGACY_ADDS } from './set-legacy.js';
 import { MDPLUS_ADDS } from './set-mdplus.js';
 import { EX_A_ADDS } from './set-ex-a.js';
+import { EX_C_ADDS } from './set-ex-c.js';
 import { refineList, fillCounts, isPadding, isGenericFiller, planOf, RESERVE, FORGE_FIRST, FORGE_SECOND, ASHMARK_FORGE } from './deckfill.js';
 const expand = (list) => {
   const out = [];
@@ -389,14 +390,14 @@ for (const [arch, x] of Object.entries({ ...MD_DECKS, ...NX_DECKS })) {
 }
 
 const mergeAdds = (...maps) => { const out = {}; for (const m of maps) for (const [k, v] of Object.entries(m)) out[k] = [...(out[k] || []), ...v]; return out; };
-// Legacy starters take in their new support: 2 copies of each new card, in place of generic cards.
-for (const [arch, adds] of Object.entries(mergeAdds(LEGACY_ADDS, MDPLUS_ADDS, EX_A_ADDS))) {
+// Legacy starters take in their new support: 2 copies of each new card (1 if it is limited to 1), in place of generic cards.
+for (const [arch, adds] of Object.entries(mergeAdds(LEGACY_ADDS, MDPLUS_ADDS, EX_A_ADDS, EX_C_ADDS))) {
   const d = STARTERS[arch];
   if (!d) continue;
   for (const id of adds) {
     // Forge add-ons go in the Forge (1 copy), not the main deck.
     if (CARDS[id] && CARDS[id].mono) { if (!d.forge.includes(id) && d.forge.length < 20) d.forge.push(id); continue; }
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < Math.min(2, (CARDS[id] && CARDS[id].limit) || 3); k++) {
       const i = d.main.findIndex((x) => /^(n|e|t|g|s|l|u|ht)_/.test(x) && !CARDS_ARCH(x, arch));
       if (i >= 0) d.main.splice(i, 1);
       else if (d.main.length >= 40) d.main.splice(d.main.length - 1, 1);
@@ -531,3 +532,30 @@ for (const [arch, d] of Object.entries(STARTERS)) {
   d.forge = forgeFor(arch, d.main, plan, { starter: true, base: d.forge });
 }
 for (const arch of Object.keys(STARTERS)) MASTER[arch] = championOf(arch, STARTERS[arch], (MASTER[arch] && MASTER[arch].name) || `${STARTERS[arch].name} Elite`);
+
+// ------------------------------------------------------------------ 60-card Pile lists
+// A Pile is the champion list grown to 60 cards: every archetype card at full copies, any extra
+// cards the Pile is built around (Lush Pastures mills the difference between two decks), then generic
+// cards. Pick one for the CPU in a Free Duel (the deck picker's "60-card Pile" option).
+const PILE_EXTRA = {
+  wayfarer: [],
+  delver: [['lp_pastures', 3]],
+  duskmage: [],
+  lament: [['lp_pastures', 3]],
+};
+export const PILES = {};
+for (const [arch, extra] of Object.entries(PILE_EXTRA)) {
+  const champ = MASTER[arch];
+  if (!champ) continue;
+  const count = {};
+  for (const id of champ.main) count[id] = (count[id] || 0) + 1;
+  for (const [id, n] of extra) if (CARDS[id]) count[id] = Math.min(n, cardLimit(id));
+  for (const id of COLLECTIBLE) {
+    const d = CARDS[id];
+    if (d.arch === arch && !d.mono && !d.token) count[id] = Math.max(count[id] || 0, cardLimit(id));
+  }
+  fillCounts(arch, count, DECK_MAX, { plan: champ.plan, allowAlbin: true });
+  const total = () => Object.values(count).reduce((a, b) => a + b, 0);
+  while (total() > DECK_MAX) { const id = Object.keys(count).filter((x) => !CARDS[x].arch).sort((a, b) => count[b] - count[a])[0] || Object.keys(count)[0]; count[id]--; if (!count[id]) delete count[id]; }
+  PILES[arch] = { name: `${STARTERS[arch].name} Pile`, arch, plan: champ.plan, main: expand(Object.entries(count)), forge: champ.forge.slice() };
+}

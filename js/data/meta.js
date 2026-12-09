@@ -5,8 +5,10 @@ import { MD_SOLO } from './md.js';
 import { NX_SOLO } from './nx.js';
 import { EX_A_SET } from './set-ex-a.js';
 import { ARCHES_EX_B } from './set-ex-b.js';
+import { EX_C_SET } from './set-ex-c.js';
 
 const EX_A_IDS = new Set(EX_A_SET.map((c) => c.id));
+const EX_C_IDS = new Set(EX_C_SET.map((c) => c.id));
 
 export const PACK_COST = 100;
 export const KIT_COST = 600;
@@ -39,6 +41,7 @@ export const PACKS = [
   { id: 'nx_aether', name: 'Crafts & Storms', blurb: 'Mostly the newest Aether archetypes: Enneacraft, Art Patrons, Radiant Typhoon, Vanquish Soul and Soundword.', arches: ['ennea', 'patron', 'typhoon', 'vsoul', 'soundword'], cover: 'sw_hope', color: ['#6a3f9a', '#140f24'] },
   { id: 'ex_a', name: 'Dawn & Dusk', blurb: 'Whitescale dragons, Duskmages and the Showpal circus, with new Puppet, Arcanum and Wyrmlord cards.', pick: (d) => EX_A_IDS.has(d.id), focus: 0.85, cover: 'ws_ultimate', color: ['#e9f2ff', '#2e1f4a'] },
   { id: 'ex_b', name: 'Iron & Ivy', blurb: 'Warstone, Ironvine, Tickblade, Cogsworn, Toolbots, Fernfolk, Gorgemaw and the Skyrig Crew.', arches: Object.keys(ARCHES_EX_B), cover: 'gm_king', color: ['#8f6a4a', '#1c2030'] },
+  { id: 'ex_c', name: 'Tides of Judgment', blurb: 'Coralcode, Bistro, Oathkin, Dinobrawlers, Morphosaurs, Wayfarers and the Verdict Choir, with new cards for seven older decks.', pick: (d) => EX_C_IDS.has(d.id), focus: 0.85, cover: 'vc_archangel', color: ['#f4f8ff', '#1d3f6a'] },
   { id: 'legacy', name: 'Legacy Reforged', blurb: 'Mostly new support for the original archetypes, from Cinder to Blink, and for the decks that came after them.', pick: (d) => d.set === 'legacy' || (d.set === 'md' && /^(wy_dustscale|wy_emberling|wy_ascendant|wy_pact|wy_retribution|lm_tidebell|lm_kallia|lm_sorrowqueen|lm_tearfall|lm_heartbreak|pw_wren|pw_owlet|pw_skyemperor|pw_greatmigration|pw_featherstorm|dv_shardseeker|dv_rockmancer|dv_crystalwyrm|dv_deepdig|dv_seismic|br_wanderer|br_cinderclaw|br_dragonemperor|br_brandofexile|br_ashretribution|ml_backbeat|ml_remixdj|ml_anthem|ml_encorecall|ml_feedbackloop|rf_shardling|rf_forgeseer|rf_zenith|rf_rupture|rf_voidlock|fa_minnow|fa_ghotieel|fa_abyssking|fa_paletrilobite|fa_opabinia|fa_dinomischus|fa_ghotiking|sf_tombwarden|sf_apophis|sf_keeper|sf_suntemple|sf_tombcurse)$/.test(d.id)), focus: 0.85, cover: 'e_infernax', color: ['#9a6a3c', '#1c2030'] },
   { id: 'vault', name: 'Monolith Vault', blurb: 'Mostly Forge cards: Monoliths and Bond units, including the generic Monoliths any deck can stack.', mono: true, arches: null, cover: 'n_omnicube', color: ['#6f7c99', '#15171f'] },
 ];

@@ -101,6 +101,7 @@ There is no online play: every opponent is the AI on your device.
   resolves last in, first out. Arrive effects are activations too, so hand traps can answer
   them; a unit summoned by an effect mid-chain activates its Arrive once the chain is done.
   Quick effects (once per turn) let a face-up unit answer the opponent on either turn.
+  Counter Traps are Traps marked "Counter Trap"; some cards act whenever you activate one.
 - Monoliths live in your Forge. Send units whose Tiers add up exactly to a Monolith's Tier to
   Stack Summon it. Generic Monoliths take any units; others need a certain kind among them.
 - Bond units also live in the Forge. Send units that match each material they list (for
@@ -153,9 +154,10 @@ js/data/set-*.js            the expansions: rally (Warband, Corsair), relic (Rel
                             Gearwright) and support (neutral cards and generic Monoliths)
 js/data/set-ex-*.js         later expansions (registered in nx.js): new archetypes such as
                             Whitescale, Duskmage, Showpals, Warstone, Ironvine, Tickblade,
-                            Cogsworn, Toolbots, Fernfolk, Gorgemaw and Skyrig, and new cards
-                            for older ones
-js/data/decks.js            starter and champion decks
+                            Cogsworn, Toolbots, Fernfolk, Gorgemaw, Skyrig, Coralcode, Bistro,
+                            Oathkin, Dinobrawlers, Morphosaurs, Wayfarers and the Verdict
+                            Choir, and new cards for older ones
+js/data/decks.js            starter and champion decks, and the 60-card Piles the CPU can play
 js/data/deckfill.js         what fills a deck's empty slots (lists and auto-fill)
 js/data/meta.js             packs, solo paths, ranks, missions
 js/meta/save.js             collection, crafting, decks, missions, ranks
