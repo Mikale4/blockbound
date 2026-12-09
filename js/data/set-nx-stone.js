@@ -10,7 +10,7 @@ import {
   pal, arrive, fall, act, cast, aura, atStart, watch, leave, backAct, canSelf,
   unitUp, mineUp, theirsUp, isArch, oppUnit, myUnit, oppField, oppBack, attacker, summoned, fromForge, U, M, B, S, T,
 } from './cardkit.js';
-import { A, live, UF, isA, setTrap, arriveSearch, castSearch, onAttack, onSummon, scaleFx, scaleText, buildDecks, buildSolo } from './nxkit.js';
+import { A, live, UF, isA, setTrap, arriveSearch, castSearch, onAttack, onSummon, scaleFx, scaleText, buildDecks, buildSolo, archOffer } from './nxkit.js';
 
 const ov = A('overlord'), gx = A('fossil'), al = A('alloy'), cx = A('codex'), qm = A('quickmetal'), ed = A('eldraco');
 const DINO = { kind: 'unit', kin: 'Dinosaur', mono: false };
@@ -40,17 +40,17 @@ const LIST = [
     art: ['imp', pal('stone', { c: 0x5a6272, c2: 0xd9a03c, horns: true, size: 0.7 })],
   }),
   U('ov_dragons', 'Overlord of Dragons', 'stone', 'Dragon', 9, 3000, 6000, 'epic', {
-    ...ov(), text: 'Act (once per turn): Offer 1 other unit you control; destroy 1 card your opponent controls.',
+    ...ov(), offer: archOffer('overlord'), text: 'If you control an Overlord unit, this needs only 1 offering.\nAct (once per turn): Offer 1 other unit you control; destroy 1 card your opponent controls.',
     fx: [act(function* (c) { if ((yield* offerOne(c)) && live(c, c.target)) yield* c.destroy(c.target); }, { once: true, target: oppField(), cond: (c) => c.units(c.me).some((u) => u !== c.uid) })],
     art: ['drake', pal('stone', { c: 0x3b4252, c2: 0xd9a03c, wings: true, horns: true, armor: true, size: 1.45 })],
   }),
   U('ov_giants', 'Overlord of Giants', 'stone', 'Golem', 9, 2800, 8000, 'epic', {
-    ...ov(), text: 'Act (once per turn): Offer 1 other unit you control; draw 2 cards.',
+    ...ov(), offer: archOffer('overlord'), text: 'If you control an Overlord unit, this needs only 1 offering.\nAct (once per turn): Offer 1 other unit you control; draw 2 cards.',
     fx: [act(function* (c) { if (yield* offerOne(c)) yield* c.draw(2); }, { once: true, cond: (c) => c.units(c.me).some((u) => u !== c.uid) })],
     art: ['golem', pal('stone', { c: 0x9a8a7a, c2: 0xd9a03c, crown: true, size: 1.5 })],
   }),
   U('ov_storms', 'Overlord of Storms', 'stone', 'Bird', 9, 3000, 6000, 'epic', {
-    ...ov(), text: 'Act (once per turn): Offer 1 other unit you control; return up to 2 cards your opponent controls to the hand.',
+    ...ov(), offer: archOffer('overlord'), text: 'If you control an Overlord unit, this needs only 1 offering.\nAct (once per turn): Offer 1 other unit you control; return up to 2 cards your opponent controls to the hand.',
     fx: [act(function* (c) { if (yield* offerOne(c)) yield* c.bounce(c.targets.filter((u) => live(c, u))); }, { once: true, target: oppField({ count: 2, min: 1 }), cond: (c) => c.units(c.me).some((u) => u !== c.uid) })],
     art: ['bird', pal('stone', { c: 0x5a6272, c2: 0x9ff7ff, kind: 'hawk', size: 1.45 })],
   }),
@@ -251,8 +251,11 @@ const LIST = [
     art: ['bot', pal('stone', { c: 0xeeeeee, c2: 0x15101f, type: 'mech', size: 1.35 })],
   }),
   U('cx_apocrypha', 'Codex Apocrypha', 'stone', 'Machine', 10, 4000, 8000, 'legendary', {
-    ...cx(), limit: 1, offer: 3, kw: ['ward', 'sturdy'], text: 'Needs 3 offerings to Normal Summon.\nWard.\nSturdy.\nYour opponent\'s units lose 500 ATK.',
-    fx: [aura((s, src, t) => (theirsUp(src, t) ? { atk: -500 } : null))],
+    ...cx(), limit: 1, offer: archOffer('codex', 3), kw: ['ward', 'sturdy'], text: 'Needs 3 offerings to Normal Summon (2 if you control a Codex unit).\nWard.\nSturdy.\nYour opponent\'s units lose 500 ATK.\nArrive: Destroy up to 2 cards your opponent controls.',
+    fx: [
+      aura((s, src, t) => (theirsUp(src, t) ? { atk: -500 } : null)),
+      arrive(function* (c) { yield* c.destroy(c.targets.filter((u) => live(c, u))); }, { target: oppField({ count: 2, min: 1 }) }),
+    ],
     art: ['bot', pal('stone', { c: 0x15101f, c2: 0xeeeeee, a: 0xd8432f, type: 'mech', size: 1.6 })],
   }),
   S('cx_recompile', 'Codex Recompile', 'normal', 'common', {
@@ -295,8 +298,8 @@ const LIST = [
     art: ['golem', pal('stone', { c: 0x9aa0aa, c2: 0xff4f6a, size: 1.0 })],
   }),
   U('qm_lancer', 'Quickmetal Lancer', 'stone', 'Machine', 5, 2100, 3500, 'rare', {
-    ...qm(), kw: ['pierce'], ascend: { arch: 'quickmetal', maxTier: 4 }, text: 'Ascend: from a face-up Quickmetal unit with Tier 4 or lower.\nPierce.',
-    fx: [],
+    ...qm(), kw: ['pierce'], ascend: { arch: 'quickmetal', maxTier: 4 }, text: 'Ascend: from a face-up Quickmetal unit with Tier 4 or lower.\nPierce.\nArrive: If this was Ascend Summoned, destroy 1 Spell or Trap card your opponent controls.',
+    fx: [arrive(function* (c) { const [b] = yield* c.choose(c.backs(c.opp), { kind: 'target', ai: 'high', prompt: 'Destroy 1 Spell or Trap' }); if (b != null) yield* c.destroy(b); }, { cond: (c) => c.how(c.uid) === 'ascend' && c.backs(c.opp).length > 0 })],
     art: ['knight', pal('stone', { c: 0xcfd6e0, c2: 0xd9a03c, weapon: 'spear', helm: 'horned' })],
   }),
   U('qm_dragon', 'Quickmetal Dragon', 'stone', 'Dragon', 7, 2700, 5500, 'epic', {

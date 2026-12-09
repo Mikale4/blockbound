@@ -11,7 +11,7 @@ export const backSlot = (c, side = c.me) => c.s.players[side].back.indexOf(null)
 export const topOf = (c, p) => { const d = c.s.players[p].deck; return d.length ? d[d.length - 1] : null; };
 export const countArch = (s, side, a, zone = 'unit') => Object.values(s.cards).filter((x) => x.zone === zone && x.side === side && CARDS[x.id].arch === a).length;
 // `offer` for a Tier 5+ unit that needs 1 offering fewer while its owner controls a unit of the archetype.
-export const archOffer = (a, base = 2) => (s, p) => (countArch(s, p, a) > 0 ? base - 1 : base);
+export const archOffer = (a, base = 2) => Object.assign((s, p) => (countArch(s, p, a) > 0 ? base - 1 : base), { base });
 export const graveArch = (s, side, a) => s.players[side].grave.filter((u) => CARDS[s.cards[u].id].arch === a).length;
 
 // Set 1 Trap from the deck or grave (`now`: it can be activated this turn).

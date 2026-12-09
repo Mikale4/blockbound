@@ -10,7 +10,7 @@ import {
   pal, arrive, fall, act, cast, aura, atStart, atEnd, watch, echo, handAct, vanish, canSelf,
   unitUp, mineUp, theirsUp, isArch, oppUnit, myUnit, oppField, oppBack, attacker, summoned, U, M, B, S, T,
 } from './cardkit.js';
-import { A, live, UF, countArch, arriveSearch, fallSearch, castSearch, onAttack, onSummon, buildDecks, buildSolo } from './nxkit.js';
+import { A, live, UF, countArch, arriveSearch, fallSearch, castSearch, onAttack, onSummon, buildDecks, buildSolo, archOffer } from './nxkit.js';
 
 const np = A('nightparade'), gn = A('genesis'), vr = A('vrealm'), pk = A('mischief'), sr = A('serprite'), mr = A('moonrise');
 
@@ -73,7 +73,7 @@ const LIST = [
     art: ['golem', pal('tide', { c: 0xeeeeee, c2: 0x15101f, size: 1.4 })],
   }),
   U('np_nurarihyon', 'Night Parade Lord Nurarihyon', 'tide', 'Zombie', 8, 2900, 6000, 'legendary', {
-    ...np(), limit: 1, text: 'Your Night Parade units that were summoned from the grave gain 800 ATK.\nAt the end of your turn: summon 1 Night Parade unit from your grave.',
+    ...np(), limit: 1, offer: archOffer('nightparade'), text: 'If you control a Night Parade unit, this needs only 1 offering.\nYour Night Parade units that were summoned from the grave gain 800 ATK.\nAt the end of your turn: summon 1 Night Parade unit from your grave.',
     fx: [
       aura((s, src, t) => (mineUp(src, t) && isArch(t, 'nightparade') && t.flags.from === 'grave' ? { atk: 800 } : null)),
       atEnd(function* (c) { yield* c.summonFrom('grave', UF('nightparade')); }, { cond: (c) => c.canSummonFrom('grave', UF('nightparade')) }),
@@ -119,8 +119,8 @@ const LIST = [
     art: ['mage', pal('tide', { c: 0x9fe3ff, c2: 0x2f5fa8, hat: 'point', staff: true })],
   }),
   U('gn_warden', 'Genesis Warden', 'tide', 'Warrior', 4, 2500, 2500, 'rare', {
-    ...gn(), kw: ['sturdy'], text: 'Sturdy.',
-    fx: [],
+    ...gn(), kw: ['sturdy'], text: 'Sturdy.\nFall: Summon 1 Genesis unit with 2500 printed ATK from your deck. Once per turn by name.',
+    fx: [fall(function* (c) { yield* c.summonFrom('deck', UF('genesis', { fn: (s, u, card, d) => d.atk === 2500 && d.tier <= 5 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('deck', UF('genesis', { fn: (s, u, card, d) => d.atk === 2500 && d.tier <= 5 })) })],
     art: ['knight', pal('tide', { c: 0xffffff, c2: 0x2f5fa8, weapon: 'spear', helm: 'visor' })],
   }),
   U('gn_lord', 'Genesis Lord', 'tide', 'Warrior', 5, 2500, 4000, 'epic', {
@@ -132,8 +132,11 @@ const LIST = [
     art: ['knight', pal('tide', { c: 0x2f5fa8, c2: 0xffffff, weapon: 'sword', helm: 'crown', size: 1.1 })],
   }),
   U('gn_tyrant', 'Genesis Tyrant', 'tide', 'Dragon', 7, 2500, 6000, 'epic', {
-    ...gn(), text: 'Your units whose printed ATK is 2500 have Pierce.',
-    fx: [aura((s, src, t) => (mineUp(src, t) && printed2500(s, t.uid) ? { kw: ['pierce'] } : null))],
+    ...gn(), offer: archOffer('genesis'), text: 'If you control a Genesis unit, this needs only 1 offering.\nYour units whose printed ATK is 2500 have Pierce.\nArrive: Summon 1 Genesis unit with 2500 printed ATK from your deck.',
+    fx: [
+      aura((s, src, t) => (mineUp(src, t) && printed2500(s, t.uid) ? { kw: ['pierce'] } : null)),
+      arrive(function* (c) { yield* c.summonFrom('deck', UF('genesis', { fn: (s, u, card, d) => d.atk === 2500 && d.tier <= 5 })); }, { cond: (c) => c.canSummonFrom('deck', UF('genesis', { fn: (s, u, card, d) => d.atk === 2500 && d.tier <= 5 })) }),
+    ],
     art: ['drake', pal('tide', { c: 0x2f5fa8, c2: 0x9fe3ff, wings: true, size: 1.3 })],
   }),
   U('gn_prime', 'Regenesis Prime', 'tide', 'Dragon', 8, 2500, 7500, 'legendary', {

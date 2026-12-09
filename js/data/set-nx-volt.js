@@ -39,7 +39,8 @@ const LIST = [
     art: ['bot', pal('volt', { c: 0xd8432f, c2: 0xffe066, type: 'walker', size: 0.7 })],
   }),
   U('bz_drifter', 'Blitz Clique Drifter', 'volt', 'Machine', 4, 1700, 2000, 'rare', {
-    ...bz(), kw: ['twin'], text: 'Twin.', fx: [],
+    ...bz(), kw: ['twin'], text: 'Twin.\nWhen this deals battle damage to your opponent: draw 1 card. Once per turn by name.',
+    fx: [hit(function* (c) { yield* c.draw(1); }, { nameOnce: true, cond: (c) => c.s.dmgStep && c.s.dmgStep.a === c.uid })],
     art: ['bot', pal('volt', { c: 0x2f5fa8, c2: 0xffe066, type: 'walker' })],
   }),
   U('bz_nitro', 'Blitz Clique Nitro', 'volt', 'Machine', 4, 1600, 2500, 'rare', {
@@ -73,7 +74,8 @@ const LIST = [
     art: ['icon', { i: 'quake', c: 0xffe066, c2: 0x15101f, a: 0xffffff }],
   }),
   B('bz_supercar', 'Blitz Clique Supercar', 'volt', 'Machine', 7, 2700, 4500, 'epic', [{ arch: 'blitz' }, { arch: 'blitz' }], '2 Blitz units', {
-    ...bz(), kw: ['swift', 'twin', 'pierce'], text: 'Bond: 2 Blitz units.\nSwift.\nTwin.\nPierce.', fx: [],
+    ...bz(), kw: ['swift', 'twin', 'pierce'], text: 'Bond: 2 Blitz units.\nSwift.\nTwin.\nPierce.\nArrive: Destroy 1 Spell or Trap card your opponent controls.',
+    fx: [arrive(function* (c) { const [b] = yield* c.choose(c.backs(c.opp), { kind: 'target', ai: 'high', prompt: 'Destroy 1 Spell or Trap' }); if (b != null) yield* c.destroy(b); }, { cond: (c) => c.backs(c.opp).length > 0 })],
     art: ['bot', pal('volt', { c: 0xd8432f, c2: 0xffe066, type: 'mech', size: 1.3 })],
   }),
 
@@ -89,7 +91,8 @@ const LIST = [
     art: ['knight', pal('volt', { c: 0x2f5fa8, c2: 0xffe066, weapon: 'sword', helm: 'visor' })],
   }),
   U('od_golem', 'Overdrive Golem', 'volt', 'Golem', 6, 2200, 5000, 'rare', {
-    ...od(), kw: ['guard'], text: 'Guard.', fx: [],
+    ...od(), kw: ['guard'], text: 'Guard.\nArrive: Add 1 Activate Overdrive from your deck to your hand. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.search({ fn: (s, u, card, d) => d.id === 'od_activate' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { fn: (s, u, card, d) => d.id === 'od_activate' }).length > 0 })],
     art: ['golem', pal('volt', { c: 0x5a6272, c2: 0xffe066, shield: true })],
   }),
   U('od_dragon', 'Overdrive Red Dragon', 'volt', 'Dragon', 7, 2700, 5000, 'epic', {
@@ -103,7 +106,11 @@ const LIST = [
     art: ['knight', pal('volt', { c: 0x15101f, c2: 0xffe066, weapon: 'sword', helm: 'horned', cape: 0xd8432f, size: 1.3 })],
   }),
   U('od_golem_x', 'Overdrive Golem /Assault', 'volt', 'Golem', 8, 3000, 7500, 'epic', {
-    ...od(), ascend: fromBase('od_golem'), kw: ['ward', 'sturdy', 'guard'], text: 'Ascend: from a face-up Overdrive Golem.\nWard.\nSturdy.\nGuard.', fx: [],
+    ...od(), ascend: fromBase('od_golem'), kw: ['ward', 'sturdy', 'guard'], text: 'Ascend: from a face-up Overdrive Golem.\nWard.\nSturdy.\nGuard.\nArrive: Your opponent\'s units lose 1000 ATK until the end of the turn.\nFall: Summon 1 Overdrive Golem from your grave.',
+    fx: [
+      arrive(function* (c) { yield* c.buff(c.units(c.opp), -1000, 0); }, { cond: (c) => c.units(c.opp).length > 0 }),
+      fall(function* (c) { yield* c.summonFrom('grave', fromBase('od_golem')); }, { cond: (c) => c.canSummonFrom('grave', fromBase('od_golem')) }),
+    ],
     art: ['golem', pal('volt', { c: 0x15101f, c2: 0xffe066, shield: true, crown: true, size: 1.45 })],
   }),
   U('od_dragon_x', 'Overdrive Red Dragon /Assault', 'volt', 'Dragon', 9, 3500, 7000, 'legendary', {
@@ -195,8 +202,8 @@ const LIST = [
 
   // ================================================================ AGENTS
   U('sp_drone', 'Agent Gadget Drone', 'volt', 'Machine', 1, 300, 1000, 'common', {
-    ...sp(), text: 'Arrive: Look at the top card of your opponent\'s deck; if it is a Spell or Trap, banish it.',
-    fx: [arrive(function* (c) { const k = yield* reveal(c); if (k && k !== 'unit') yield* c.banish(topOf(c, c.opp)); }, { cond: (c) => topOf(c, c.opp) != null })],
+    ...sp(), text: 'Arrive: Look at the top card of your opponent\'s deck. If it is a Spell or Trap, banish it; if it is a unit, draw 1 card.',
+    fx: [arrive(function* (c) { const k = yield* reveal(c); if (k && k !== 'unit') yield* c.banish(topOf(c, c.opp)); else if (k === 'unit') yield* c.draw(1); }, { cond: (c) => topOf(c, c.opp) != null })],
     art: ['bot', pal('volt', { c: 0x15101f, c2: 0x9ff7ff, type: 'drone', size: 0.45 })],
   }),
   U('sp_quickfix', 'Agent Quick-Fix', 'volt', 'Warrior', 3, 1200, 2000, 'common', {
@@ -270,7 +277,8 @@ const LIST = [
     art: ['tower', pal('volt', { c: 0x4fd88a, c2: 0x15101f, size: 0.55 })],
   }),
   U('nm_wall', 'Numeral Wall', 'volt', 'Golem', 2, 0, 5000, 'common', {
-    ...nm(), kw: ['guard'], text: 'Guard.', fx: [],
+    ...nm(), kw: ['guard'], text: 'Guard.\nArrive: Summon 1 Numeral Gate from your grave. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.summonFrom('grave', UF('numeral', { maxTier: 1 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', UF('numeral', { maxTier: 1 })) })],
     art: ['golem', pal('volt', { c: 0x15101f, c2: 0xffe066, shield: true, size: 0.8 })],
   }),
   S('nm_network', 'Numeral Network', 'terrain', 'rare', {

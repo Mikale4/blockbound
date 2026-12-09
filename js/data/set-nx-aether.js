@@ -41,8 +41,11 @@ const LIST = [
     art: ['knight', pal('aether', { c: 0x6e4a28, c2: 0xffe066, weapon: 'hammer', helm: 'visor', size: 0.8 })],
   }),
   U('en_weaver', 'Enneacraft Weaver', 'aether', 'Mage', 4, 1500, 3000, 'rare', {
-    ...en(), text: 'Gains 200 ATK for each Enneacraft card with a different name in your grave.',
-    fx: [aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 200 * crafts(s, src.side) } : null))],
+    ...en(), text: 'Gains 200 ATK for each Enneacraft card with a different name in your grave.\nArrive: Send 1 Enneacraft card from your deck to the grave. Once per turn by name.',
+    fx: [
+      aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 200 * crafts(s, src.side) } : null)),
+      arrive(function* (c) { yield* c.bury({ arch: 'ennea' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'ennea' }).length > 0 }),
+    ],
     art: ['mage', pal('aether', { c: 0xff86dd, c2: 0x9ff7ff, hat: 'point', staff: true })],
   }),
   U('en_grandmaster', 'Enneacraft Grandmaster', 'aether', 'Mage', 8, 2800, 6000, 'legendary', {
@@ -103,8 +106,11 @@ const LIST = [
     art: ['imp', pal('aether', { c: 0x15101f, c2: 0xff86dd, horns: true })],
   }),
   U('ap_mogul', 'Power Patron Mogul', 'aether', 'Warrior', 5, 2000, 3500, 'rare', {
-    ...ap(), text: 'Your other Art Patron units gain 500 ATK.',
-    fx: [aura((s, src, t) => (mineUp(src, t) && t.uid !== src.uid && isArch(t, 'patron') ? { atk: 500 } : null))],
+    ...ap(), text: 'Your other Art Patron units gain 500 ATK.\nArrive: Summon 1 Tier 2 or lower Art Patron unit from your grave. Once per turn by name.',
+    fx: [
+      aura((s, src, t) => (mineUp(src, t) && t.uid !== src.uid && isArch(t, 'patron') ? { atk: 500 } : null)),
+      arrive(function* (c) { yield* c.summonFrom('grave', UF('patron', { maxTier: 2 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', UF('patron', { maxTier: 2 })) }),
+    ],
     art: ['knight', pal('aether', { c: 0xffe066, c2: 0x15101f, weapon: 'staff', helm: 'crown' })],
   }),
   U('ap_masterpiece', 'Ars Magna Masterpiece', 'aether', 'Fairy', 8, 2900, 6000, 'legendary', {
@@ -169,8 +175,8 @@ const LIST = [
     art: ['icon', { i: 'whirl', c: 0xffe066, c2: 0x2a1048, a: 0x9ff7ff }],
   }),
   S('rt_eye', 'Eye of the Storm', 'quick', 'common', {
-    ...rt(), text: 'Freeze 1 unit your opponent controls.',
-    fx: [cast(function* (c) { if (live(c, c.target)) yield* c.freeze(c.target); }, { target: oppUnit() })],
+    ...rt(), text: 'Freeze up to 2 units your opponent controls.',
+    fx: [cast(function* (c) { yield* c.freeze(c.targets.filter((u) => live(c, u))); }, { target: oppUnit({ count: 2, min: 1 }) })],
     art: ['icon', { i: 'eye', c: 0x9ff7ff, c2: 0x15101f, a: 0xffe066 }],
   }),
   T('rt_warning', 'Typhoon Warning', 'normal', 'common', {
@@ -274,8 +280,8 @@ const LIST = [
     art: ['icon', { i: 'note', c: 0xffe066, c2: 0x15101f, a: 0x9ff7ff }],
   }),
   T('sw_shout', 'Soundword Shout', 'normal', 'common', {
-    ...sw(), text: 'When your opponent summons a unit, if you control 2 or more Soundword units: destroy it.',
-    fx: [onSummon(function* (c, u) { if (live(c, u)) yield* c.destroy(u); }, (c) => c.units(c.me, { arch: 'soundword' }).length >= 2)],
+    ...sw(), text: 'When your opponent summons a unit, if you control a Soundword unit: destroy it.',
+    fx: [onSummon(function* (c, u) { if (live(c, u)) yield* c.destroy(u); }, (c) => c.units(c.me, { arch: 'soundword' }).length >= 1)],
     art: ['icon', { i: 'horn', c: 0xffe066, c2: 0x15101f, a: 0xff4f6a }],
   }),
   M('sw_ray', 'Soundword Hope Ray', 'aether', 'Warrior', 8, 2800, 5500, 'epic', { min: 2, max: 2, each: (d) => d.tier === 4 }, {

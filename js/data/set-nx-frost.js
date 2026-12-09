@@ -9,7 +9,7 @@ import {
   pal, arrive, fall, act, cast, aura, watch, echo, handAct, vanish, ambush, hit, canSelf, forgeAmbush,
   unitUp, mineUp, theirsUp, isArch, oppUnit, myUnit, oppField, oppBack, attacker, summoned, fromForge, U, M, B, S, T,
 } from './cardkit.js';
-import { A, live, UF, isA, setTrap, arriveSearch, castSearch, onAttack, onSummon, ambushSelf, buildDecks, buildSolo } from './nxkit.js';
+import { A, live, UF, isA, setTrap, arriveSearch, castSearch, onAttack, onSummon, ambushSelf, buildDecks, buildSolo, archOffer } from './nxkit.js';
 
 const cy = A('prism'), zd = A('zodiac'), gg = A('glitch'), cc = A('carnival'), ms = A('glass');
 const selfBanish = function* (c) { if (!c.canBanish(c.uid)) return false; yield* c.banish(c.uid); return true; };
@@ -233,12 +233,15 @@ const LIST = [
     art: ['imp', pal('frost', { c: 0xff7a2c, c2: 0xffe066, horns: true })],
   }),
   U('cc_strongman', 'Carnival Strongman', 'frost', 'Warrior', 5, 2200, 4000, 'rare', {
-    ...cc(), kw: ['guard'], text: 'Guard.\nYour other Carnival units gain 300 ATK.',
-    fx: [aura((s, src, t) => (mineUp(src, t) && t.uid !== src.uid && isArch(t, 'carnival') ? { atk: 300 } : null))],
+    ...cc(), kw: ['guard'], text: 'Guard.\nYour other Carnival units gain 300 ATK.\nArrive: Summon 1 Tier 3 or lower Carnival unit from your grave. Once per turn by name.',
+    fx: [
+      aura((s, src, t) => (mineUp(src, t) && t.uid !== src.uid && isArch(t, 'carnival') ? { atk: 300 } : null)),
+      arrive(function* (c) { yield* c.summonFrom('grave', UF('carnival', { maxTier: 3 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', UF('carnival', { maxTier: 3 })) }),
+    ],
     art: ['knight', pal('frost', { c: 0xff4f6a, c2: 0xffffff, weapon: 'hammer' })],
   }),
   U('cc_ringmaster', 'Carnival Ringmaster', 'frost', 'Fiend', 8, 2800, 6000, 'legendary', {
-    ...cc(), limit: 1, text: 'Arrive: Return any number of other units you control to the hand; destroy that many cards your opponent controls.',
+    ...cc(), limit: 1, offer: archOffer('carnival'), text: 'If you control a Carnival unit, this needs only 1 offering.\nArrive: Return any number of other units you control to the hand; destroy that many cards your opponent controls.',
     fx: [arrive(function* (c) {
       const mine = c.units(c.me).filter((u) => u !== c.uid);
       const t = [...c.units(c.opp), ...c.backs(c.opp)];

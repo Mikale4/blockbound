@@ -307,8 +307,8 @@ const LIST = [
     art: ['icon', { i: 'heart', c: 0xff86dd, c2: 0x15101f, a: 0xffe066 }],
   }),
   T('lv_vow', 'Vow of Devotion', 'normal', 'common', {
-    ...lv(), text: 'When an opponent\'s unit declares an attack, if you control a Lovelorn unit: summon 1 Lovelorn unit from your hand.',
-    fx: [onAttack(function* (c) { yield* c.summonFrom('hand', UF('lovelorn')); }, (c) => c.units(c.me, { arch: 'lovelorn' }).length > 0 && c.canSummonFrom('hand', UF('lovelorn')))],
+    ...lv(), text: 'When an opponent\'s unit declares an attack, if you control a Lovelorn unit: summon 1 Lovelorn unit from your hand or grave.',
+    fx: [onAttack(function* (c) { yield* c.summonFrom(['hand', 'grave'], UF('lovelorn')); }, (c) => c.units(c.me, { arch: 'lovelorn' }).length > 0 && c.canSummonFrom(['hand', 'grave'], UF('lovelorn')))],
     art: ['icon', { i: 'rings', c: 0xff86dd, c2: 0x5a3d8f, a: 0xffe066 }],
   }),
   B('lv_wraith', 'Lovelorn Wraith', 'umbra', 'Fiend', 6, 0, 6000, 'rare', [{ arch: 'lovelorn', kind: 'unit' }, { kind: 'unit' }], '1 Lovelorn unit + 1 unit', {

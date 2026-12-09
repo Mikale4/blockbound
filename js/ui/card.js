@@ -4,6 +4,14 @@ import { withArt, artReady } from '../gfx/art.js';
 import { ELEMENTS, RARITY } from '../data/cards.js';
 import { h } from './dom.js';
 
+// How many offerings a Normal Summon needs, as printed on the card (some cards need fewer in play).
+function offerNote(d) {
+  const base = d.tier >= 7 ? 2 : 1;
+  const n = typeof d.offer === 'number' ? d.offer : typeof d.offer === 'function' ? (d.offer.base ?? base) : base;
+  if (n <= 0) return null;
+  return h('p.d-note', `Needs ${n} offering${n > 1 ? 's' : ''} to Normal Summon${typeof d.offer === 'function' ? ' (fewer when its text says so)' : ''}${d.ascend ? ', or Ascend Summon it instead' : ''}.`);
+}
+
 const SUB = { normal: 'Spell', quick: 'Quick Spell', equip: 'Equip Spell', cont: 'Lasting', terrain: 'Terrain Spell' };
 const KW = {
   guard: ['Guard', 'Opponents must attack this unit first.'],
@@ -130,7 +138,7 @@ export function detailEl(id, extra = null) {
       d.kind === 'unit' ? h('div.d-stats', h('b.atk', `ATK ${extra && extra.atk != null ? extra.atk : d.atk}`), h('b.hp', `HP ${extra && extra.hp != null ? (extra.hp < extra.maxHp ? `${extra.hp} / ${extra.maxHp}` : extra.hp) : d.hp}`)) : null,
       d.bond ? h('p.d-note', `Bond unit: kept in your Forge, not your deck. Bond Summon it in your Main Phase by sending ${d.bondText} you control to the grave.`) : null,
       d.mono && !d.bond ? h('p.d-note', 'Monolith: kept in your Forge, not your deck. Stack Summon it during your Main Phase by sending units you control whose Tiers add up exactly to its Tier.') : null,
-      d.kind === 'unit' && !d.mono && d.tier >= 5 ? h('p.d-note', `Needs ${d.tier >= 7 ? 2 : 1} offering${d.tier >= 7 ? 's' : ''} to Normal Summon${typeof d.offer === 'function' ? ' (fewer when its text says so)' : ''}${d.ascend ? ', or Ascend Summon it instead' : ''}.`) : null,
+      d.kind === 'unit' && !d.mono && d.tier >= 5 ? offerNote(d) : null,
       h('div.d-text', textBlock(d)),
       kws.length ? h('div.d-kws', kws.map(([n, t]) => h('p', h('b', n + ': '), t))) : null,
       d.flavor && d.text ? h('p.flavor', d.flavor) : null,

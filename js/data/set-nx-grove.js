@@ -118,8 +118,11 @@ const LIST = [
     art: ['beast', pal('grove', { c: 0xffd23c, c2: 0x9a6a3c, ears: 'long', size: 0.65 })],
   }),
   U('ym_creampuff', 'Yumtail Cream Puff', 'grove', 'Beast', 4, 1600, 3000, 'rare', {
-    ...ym(), text: 'Your Yumtail units gain 300 ATK and 500 HP.',
-    fx: [aura((s, src, t) => (mineUp(src, t) && isArch(t, 'yumtail') ? { atk: 300, hp: 500 } : null))],
+    ...ym(), text: 'Your Yumtail units gain 300 ATK and 500 HP.\nArrive: Summon 1 Tier 2 or lower Yumtail unit from your grave. Once per turn by name.',
+    fx: [
+      aura((s, src, t) => (mineUp(src, t) && isArch(t, 'yumtail') ? { atk: 300, hp: 500 } : null)),
+      arrive(function* (c) { yield* c.summonFrom('grave', UF('yumtail', { maxTier: 2 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', UF('yumtail', { maxTier: 2 })) }),
+    ],
     art: ['beast', pal('grove', { c: 0xfff0f0, c2: 0xff86a8, ears: 'round', tail: 'bushy' })],
   }),
   S('ym_feast', 'Yumtail Feast', 'terrain', 'rare', {
@@ -199,8 +202,8 @@ const LIST = [
     art: ['icon', { i: 'chain', c: 0x4f9a3e, c2: 0x15101f, a: 0xffe066 }],
   }),
   B('wt_guivre', 'Wyrmtail Guivre', 'grove', 'Dragon', 6, 2300, 4500, 'rare', [{ kin: 'Dragon' }, { kin: 'Dragon' }], '2 Dragons', {
-    ...wt(), kw: ['twin'], text: 'Bond: 2 Dragons.\nTwin.',
-    fx: [],
+    ...wt(), kw: ['twin'], text: 'Bond: 2 Dragons.\nTwin.\nArrive: Return 1 card your opponent controls to the hand.',
+    fx: [arrive(function* (c) { if (live(c, c.target)) yield* c.bounce(c.target); }, { target: oppField() })],
     art: ['drake', pal('grove', { c: 0x2fbf6a, c2: 0xffe066, wings: true, size: 1.15 })],
   }),
   B('wt_faimena', 'Wyrmtail Faimena', 'grove', 'Dragon', 7, 2600, 5000, 'epic', [{ arch: 'wyrmtail' }, { kind: 'unit' }], '1 Wyrmtail unit + 1 unit', {
@@ -249,8 +252,8 @@ const LIST = [
     art: ['icon', { i: 'horn', c: 0x2f5fa8, c2: 0x2e1f14, a: 0xd9a03c }],
   }),
   S('k9_raid', 'K-9 Raid', 'quick', 'common', {
-    ...k9(), text: 'If you control 2 or more K-9 units: destroy 1 card your opponent controls.',
-    fx: [cast(function* (c) { if (live(c, c.target)) yield* c.destroy(c.target); }, { target: oppField(), cond: (c) => c.units(c.me, { arch: 'canine' }).length >= 2 })],
+    ...k9(), text: 'If you control a K-9 unit: destroy 1 card your opponent controls.',
+    fx: [cast(function* (c) { if (live(c, c.target)) yield* c.destroy(c.target); }, { target: oppField(), cond: (c) => c.units(c.me, { arch: 'canine' }).length >= 1 })],
     art: ['icon', { i: 'paw', c: 0x2f5fa8, c2: 0x15101f, a: 0xffffff }],
   }),
   T('k9_cuffs', 'Cuffs!', 'normal', 'common', {

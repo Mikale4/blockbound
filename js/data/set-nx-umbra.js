@@ -62,8 +62,8 @@ const LIST = [
     art: ['icon', { i: 'feather', c: 0xff86dd, c2: 0x15101f, a: 0xffffff }],
   }),
   S('lv_mirror', 'Mirror of Devotion', 'quick', 'common', {
-    ...lv(), text: 'Choose 1 unit you control: it gains Sturdy until the end of the turn. Then draw 1 card.',
-    fx: [cast(function* (c) { if (live(c, c.target)) yield* c.buff(c.target, 0, 0, { kw: ['sturdy'] }); yield* c.draw(1); }, { target: myUnit() })],
+    ...lv(), text: 'Choose 1 Lovelorn unit you control: it gains Guard until the end of the turn (your opponent\'s units must attack it). Then draw 1 card.',
+    fx: [cast(function* (c) { if (live(c, c.target)) yield* c.buff(c.target, 0, 0, { kw: ['guard'] }); yield* c.draw(1); }, { target: myUnit({ filter: { arch: 'lovelorn' } }) })],
     art: ['icon', { i: 'mirror', c: 0xff86dd, c2: 0x2e1f4a, a: 0xffffff }],
   }),
   T('lv_curse', 'Lovelorn Curse', 'normal', 'rare', {
@@ -314,8 +314,11 @@ const LIST = [
     art: ['golem', pal('umbra', { c: 0xeeeeee, c2: 0x2e1f4a, size: 1.35 })],
   }),
   B('bs_dragon', 'Bone Dragon of Ages', 'umbra', 'Zombie', 8, 2500, 6000, 'epic', [{ kin: 'Zombie' }, { kin: 'Zombie' }], '2 Zombies', {
-    ...bs(), text: 'Bond: 2 Zombies.\nGains 300 ATK for each Bone card in your grave.',
-    fx: [aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 300 * bones(s, src.side) } : null))],
+    ...bs(), text: 'Bond: 2 Zombies.\nGains 300 ATK for each Bone card in your grave.\nArrive: Send up to 2 Bone cards from your deck to the grave.',
+    fx: [
+      aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 300 * bones(s, src.side) } : null)),
+      arrive(function* (c) { yield* c.bury({ arch: 'bone' }, { count: 2, min: 1 }); }, { cond: (c) => c.deck(c.me, { arch: 'bone' }).length > 0 }),
+    ],
     art: ['drake', pal('umbra', { c: 0xeeeeee, c2: 0x2e1f4a, wings: true, size: 1.4 })],
   }),
 
@@ -358,8 +361,11 @@ const LIST = [
     art: ['icon', { i: 'moon', c: 0x6a3f9a, c2: 0x15101f, a: 0xffe066 }],
   }),
   B('lc_sabre', 'Lunarcat Sabre Dancer', 'umbra', 'Beast', 5, 2000, 3500, 'rare', [{ arch: 'lunarcat' }, { kin: 'Beast' }], '1 Lunarcat unit + 1 Beast', {
-    ...lc(), text: 'Bond: 1 Lunarcat unit + 1 Beast.\nGains 300 ATK for each Beast in your grave.',
-    fx: [aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 300 * s.players[src.side].grave.filter((u) => CARDS[s.cards[u].id].kin === 'Beast').length } : null))],
+    ...lc(), text: 'Bond: 1 Lunarcat unit + 1 Beast.\nGains 300 ATK for each Beast in your grave.\nArrive: Add 1 Lunarcat Spell from your grave to your hand.',
+    fx: [
+      aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 300 * s.players[src.side].grave.filter((u) => CARDS[s.cards[u].id].kin === 'Beast').length } : null)),
+      arrive(function* (c) { yield* c.recover({ kind: 'spell', arch: 'lunarcat' }); }, { cond: (c) => c.grave(c.me, { kind: 'spell', arch: 'lunarcat' }).length > 0 }),
+    ],
     art: ['beast', pal('umbra', { c: 0x6a3f9a, c2: 0xd9a03c, ears: 'point', tail: 'bushy', size: 1.1 })],
   }),
   B('lc_catdancer', 'Lunarcat Cat Dancer', 'umbra', 'Beast', 7, 2600, 5000, 'epic', [{ arch: 'lunarcat' }, { arch: 'lunarcat' }], '2 Lunarcat units', {

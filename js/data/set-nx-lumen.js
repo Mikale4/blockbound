@@ -10,7 +10,7 @@ import {
   pal, arrive, fall, act, cast, aura, atEnd, watch, echo, handAct, hit, canSelf, forgeAmbush,
   unitUp, mineUp, theirsUp, isArch, oppUnit, myUnit, oppField, oppBack, attacker, summoned, fromForge, U, M, B, S, T,
 } from './cardkit.js';
-import { A, live, UF, isA, arriveSearch, castSearch, onAttack, onSummon, ambushSelf, buildDecks, buildSolo } from './nxkit.js';
+import { A, live, UF, isA, arriveSearch, castSearch, onAttack, onSummon, ambushSelf, buildDecks, buildSolo, archOffer } from './nxkit.js';
 
 const dg = A('dogma'), se = A('starengine'), mn = A('manna'), tm = A('tome'), ts = A('starlet'), rz = A('ryzeal');
 const forgeUnits = (c, side = c.me) => c.s.players[side].forge.filter((u) => c.d(u).kind === 'unit');
@@ -65,7 +65,7 @@ const LIST = [
     art: ['knight', pal('lumen', { c: 0xd9a03c, c2: 0xffffff, weapon: 'sword', helm: 'crown', cape: 0x9a2a3a, size: 1.3 })],
   }),
   U('dg_nexus', 'Dogma Grand Saint Nexus', 'lumen', 'Fairy', 8, 2500, 7000, 'legendary', {
-    ...dg(), limit: 1, text: 'Arrive: Send 1 unit from your Forge to the grave; destroy every unit your opponent controls that was summoned from their Forge.\nUnits summoned from a Forge lose 500 ATK.',
+    ...dg(), limit: 1, offer: archOffer('dogma'), text: 'If you control a Dogma unit, this needs only 1 offering.\nArrive: Send 1 unit from your Forge to the grave; destroy every unit your opponent controls that was summoned from their Forge.\nUnits summoned from a Forge lose 500 ATK.',
     fx: [
       arrive(function* (c) { if ((yield* forgeTithe(c)) >= 0) yield* c.destroy(c.units(c.opp).filter((u) => fromAForge(c.s, c.s.cards[u]))); }, { cond: (c) => forgeUnits(c).length > 0 }),
       aura((s, src, t) => (fromAForge(s, t) ? { atk: -500 } : null)),
@@ -263,8 +263,11 @@ const LIST = [
     art: ['icon', { i: 'book', c: 0x2f5fa8, c2: 0xffe066, a: 0xffffff }],
   }),
   S('tm_power', 'Tome of Power', 'quick', 'common', {
-    ...tm(), text: 'Choose 1 Mage you control: it gains 1000 ATK until the end of the turn.',
-    fx: [cast(function* (c) { if (live(c, c.target)) yield* c.buff(c.target, 1000, 0); }, { target: myUnit({ filter: { kin: 'Mage' } }) })],
+    ...tm(), text: 'Choose 1 Mage you control: it gains 1000 ATK until the end of the turn. Then add 1 Tome Spell from your grave to your hand (not Tome of Power).',
+    fx: [cast(function* (c) {
+      if (live(c, c.target)) yield* c.buff(c.target, 1000, 0);
+      yield* c.recover({ kind: 'spell', arch: 'tome', fn: (s, u, card, d) => d.id !== 'tm_power' });
+    }, { target: myUnit({ filter: { kin: 'Mage' } }) })],
     art: ['icon', { i: 'book', c: 0xd8432f, c2: 0xffe066, a: 0xffffff }],
   }),
   S('tm_fate', 'Tome of Fate', 'quick', 'rare', {
@@ -281,8 +284,8 @@ const LIST = [
     art: ['icon', { i: 'book', c: 0x6a3f9a, c2: 0xffe066, a: 0xffffff }],
   }),
   S('tm_moon', 'Tome of the Moon', 'quick', 'common', {
-    ...tm(), text: 'Freeze 1 unit your opponent controls.',
-    fx: [cast(function* (c) { if (live(c, c.target)) yield* c.freeze(c.target); }, { target: oppUnit() })],
+    ...tm(), text: 'Freeze 1 unit your opponent controls, then draw 1 card.',
+    fx: [cast(function* (c) { if (live(c, c.target)) yield* c.freeze(c.target); yield* c.draw(1); }, { target: oppUnit() })],
     art: ['icon', { i: 'moon', c: 0x9ff7ff, c2: 0x2f5fa8, a: 0xffffff }],
   }),
   T('tm_seal', 'Tome Seal', 'normal', 'rare', {
@@ -313,8 +316,11 @@ const LIST = [
     art: ['mage', pal('lumen', { c: 0xff86dd, c2: 0xffe066, hat: 'crown' })],
   }),
   U('ts_holly', 'Starlet Holly', 'lumen', 'Fairy', 4, 1600, 2500, 'rare', {
-    ...ts(), text: 'Your opponent\'s units lose 200 ATK for each card in their hand.',
-    fx: [aura((s, src, t) => (theirsUp(src, t) ? { atk: -200 * handOf(s, t.side) } : null))],
+    ...ts(), text: 'Your opponent\'s units lose 200 ATK for each card in their hand.\nArrive: Deal 200 damage to your opponent for each card in their hand.',
+    fx: [
+      aura((s, src, t) => (theirsUp(src, t) ? { atk: -200 * handOf(s, t.side) } : null)),
+      arrive(function* (c) { yield* c.damage(c.opp, 200 * c.hand(c.opp).length); }, { cond: (c) => c.hand(c.opp).length > 0 }),
+    ],
     art: ['mage', pal('lumen', { c: 0x9fd88a, c2: 0xffffff, hat: 'point' })],
   }),
   U('ts_nova', 'Starlet Diva Nova', 'lumen', 'Fairy', 8, 2800, 6000, 'legendary', {
@@ -369,13 +375,13 @@ const LIST = [
     art: ['knight', pal('lumen', { c: 0xffe066, c2: 0x2f5fa8, weapon: 'spear', helm: 'visor' })],
   }),
   U('rz_plasma', 'Ryzeal Plasma', 'lumen', 'Warrior', 4, 1500, 3000, 'rare', {
-    ...rz(), text: 'Ambush: When your opponent activates a card or effect: summon this card from your hand.',
-    fx: [ambushSelf('activate')],
+    ...rz(), text: 'Ambush: When your opponent activates a card or effect: summon this card from your hand.\nArrive: Summon 1 Tier 4 Ryzeal unit from your grave. Once per turn by name.',
+    fx: [ambushSelf('activate'), arrive(function* (c) { yield* c.summonFrom('grave', UF('ryzeal', { minTier: 4, maxTier: 4 })); }, { nameOnce: true, cond: (c) => c.canSummonFrom('grave', UF('ryzeal', { minTier: 4, maxTier: 4 })) })],
     art: ['knight', pal('lumen', { c: 0xff86dd, c2: 0xffffff, weapon: 'staff', helm: 'visor' })],
   }),
   U('rz_node', 'Ryzeal Node', 'lumen', 'Machine', 4, 1400, 2500, 'common', {
-    ...rz(), graveStack: true, text: 'It can be used as a Stack material from your grave (it is banished).',
-    fx: [],
+    ...rz(), graveStack: true, text: 'It can be used as a Stack material from your grave (it is banished).\nArrive: Send 1 Ryzeal card from your deck to the grave. Once per turn by name.',
+    fx: [arrive(function* (c) { yield* c.bury({ arch: 'ryzeal' }); }, { nameOnce: true, cond: (c) => c.deck(c.me, { arch: 'ryzeal' }).length > 0 })],
     art: ['bot', pal('lumen', { c: 0xffffff, c2: 0x9ff7ff, type: 'drone' })],
   }),
   S('rz_cross', 'Ryzeal Cross', 'normal', 'common', {

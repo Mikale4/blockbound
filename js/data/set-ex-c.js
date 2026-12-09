@@ -11,7 +11,7 @@ import {
   pal, arrive, fall, act, cast, aura, watch, ambush, flash, quick, handAct, echo, hit, kill, canSelf, activation,
   unitUp, mineUp, theirsUp, isArch, oppUnit, oppField, oppBack, myUnit, equipFx, U, M, B, S, T,
 } from './cardkit.js';
-import { A, live, UF, isA, backSlot, countArch, setTrap, arriveSearch, fallSearch, castSearch, onAttack, onSummon, buildDecks, buildSolo, scalesOf } from './nxkit.js';
+import { A, live, UF, isA, backSlot, countArch, setTrap, arriveSearch, fallSearch, castSearch, onAttack, onSummon, buildDecks, buildSolo, scalesOf, archOffer } from './nxkit.js';
 
 const mc = A('coralcode'), bi = A('bistro'), ok = A('oathkin'), db = A('dinobrawl'), mp = A('morphosaur'), wf = A('wayfarer'), vc = A('verdict');
 const ex = A('exalted'), cw = A('codeweave'), gw = A('gear'), ov = A('overlord'), og = A('dirge'), dv = A('delver'), se = A('starengine');
@@ -717,7 +717,7 @@ const LIST = [
 
   // ================================================================ OVERLORDS: boss stage
   U('ov_winters', 'Overlord of Winters', 'stone', 'Giant', 9, 3000, 7000, 'epic', {
-    ...ov(), text: 'Act (once per turn): Offer 1 other unit you control; banish up to 2 cards from your opponent\'s grave, and you gain 1000 LP.',
+    ...ov(), offer: archOffer('overlord'), text: 'If you control an Overlord unit, this needs only 1 offering.\nAct (once per turn): Offer 1 other unit you control; banish up to 2 cards from your opponent\'s grave, and you gain 1000 LP.',
     fx: [act(function* (c) {
       const g = c.grave(c.opp).filter((u) => c.canBanish(u));
       if (g.length) yield* c.banish(yield* c.choose(g, { kind: 'pick', count: Math.min(2, g.length), min: 1, ai: 'best', prompt: 'Banish up to 2 cards from your opponent\'s grave' }));
@@ -726,7 +726,7 @@ const LIST = [
     art: ['golem', pal('frost', { c: 0x9fe3ff, c2: 0x5f645e, a: 0xffffff, crystals: true, crown: true, size: 1.4 })],
   }),
   U('ov_tricks', 'Overlord of Tricks', 'stone', 'Fiend', 9, 2900, 6500, 'epic', {
-    ...ov(), text: 'Act (once per turn): Offer 1 other unit you control; summon 1 Overlord unit from your hand.',
+    ...ov(), offer: archOffer('overlord'), text: 'If you control an Overlord unit, this needs only 1 offering.\nAct (once per turn): Offer 1 other unit you control; summon 1 Overlord unit from your hand.',
     fx: [act(function* (c) { yield* c.summonFrom('hand', UF('overlord')); }, { once: true, cost: { offer: { count: 1 } }, cond: (c) => c.hand(c.me, UF('overlord')).length > 0 })],
     art: ['imp', pal('umbra', { c: 0x5a3d8f, c2: 0xd9a03c, a: 0xff4fd8, horns: true, wings: true, size: 1.35 })],
   }),

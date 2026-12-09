@@ -76,3 +76,16 @@ test('Sky Ace Drone tokens count as Sky Ace units, so Jamming Wave still works w
   assert.equal(s.cards[foe].zone, 'grave');
   assert.equal(s.cards[trap].zone, 'grave');
 });
+
+test('Overlord bosses need 1 offering with an Overlord out; Codex Apocrypha drops from 3 to 2', () => {
+  const s = setup();
+  assert.equal(offeringsFor(s, 0, CARDS.ov_dragons), 2);
+  assert.equal(offeringsFor(s, 0, CARDS.cx_apocrypha), 3);
+  give(s, 0, 'ov_minion', 'unit');
+  assert.equal(offeringsFor(s, 0, CARDS.ov_dragons), 1);
+  assert.equal(offeringsFor(s, 0, CARDS.cx_apocrypha), 3, 'Codex needs its own archetype');
+  const s2 = setup();
+  const codex = Object.keys(CARDS).find((id) => CARDS[id].arch === 'codex' && CARDS[id].kind === 'unit' && CARDS[id].tier <= 4 && !CARDS[id].token);
+  give(s2, 0, codex, 'unit');
+  assert.equal(offeringsFor(s2, 0, CARDS.cx_apocrypha), 2);
+});

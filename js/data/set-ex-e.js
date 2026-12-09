@@ -9,7 +9,7 @@
 import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, atEnd, quick, flash, handAct, echo, hit, kill, buried, backAct, canSelf, activation,
-  unitUp, mineUp, theirsUp, isArch, oppField, oppBack, myUnit, equipFx, U, M, B, S, T,
+  unitUp, mineUp, theirsUp, isArch, oppField, oppBack, myUnit, equipFx, U, M, B, S, T, leave
 } from './cardkit.js';
 import { A, live, UF, isA, backSlot, topOf, setTrap, setSpell, arriveSearch, fallSearch, castSearch, onAttack, onSummon, buildDecks, buildSolo, scaleFx, scaleText } from './nxkit.js';
 
@@ -461,8 +461,9 @@ const LIST = [
     art: ['knight', pal('volt', { c: 0x15101f, c2: 0xc9c3b5, a: 0xd8432f, helm: 'hood', weapon: 'sword' })],
   }),
   S('sp_getaway', 'Agent Getaway Car', 'equip', 'rare', {
-    ...sp(), text: 'Equip to an Agent unit you control. It gains 500 ATK, and cannot be destroyed by battle or by your opponent\'s card effects.',
-    fx: equipFx(() => ({ atk: 500, battleSafe: true, effectSafe: true }), myUnit({ filter: { arch: 'agent', faceUp: true } })),
+    ...sp(), text: 'Equip to an Agent unit you control. It gains 500 ATK, and cannot be destroyed by battle or by your opponent\'s card effects.\nWhen this card is sent to the grave: summon 1 Agent unit from your grave.',
+    fx: [...equipFx(() => ({ atk: 500, battleSafe: true, effectSafe: true }), myUnit({ filter: { arch: 'agent', faceUp: true } })),
+      leave(function* (c) { yield* c.summonFrom('grave', UF('agent')); }, { cond: (c) => c.canSummonFrom('grave', UF('agent')) })],
     art: ['icon', { i: 'cannon', c: 0xd8432f, c2: 0x2b2f3a, a: 0xffe066 }],
   }),
   S('sp_rescue', 'Agent Mission: Extraction', 'quick', 'common', {
@@ -580,8 +581,8 @@ const LIST = [
     art: ['icon', { i: 'potion', c: 0x4f9a3e, c2: 0x5a3d8f, a: 0xffe066 }],
   }),
   S('tm_eternity', 'Tome of Eternity', 'normal', 'common', {
-    ...tm(), text: 'Add 1 banished Tome Spell to your hand (not Tome of Eternity).',
-    fx: [cast(function* (c) { yield* c.returnBanished(notId(TOME_SPELL, 'tm_eternity')); }, { cond: (c) => c.s.players[c.me].banished.some((u) => c.d(u).arch === 'tome' && c.d(u).kind === 'spell' && c.d(u).id !== 'tm_eternity') })],
+    ...tm(), text: 'Add up to 2 banished Tome Spells to your hand (not Tome of Eternity).',
+    fx: [cast(function* (c) { yield* c.returnBanished(notId(TOME_SPELL, 'tm_eternity'), { count: 2, min: 1 }); }, { cond: (c) => c.s.players[c.me].banished.some((u) => c.d(u).arch === 'tome' && c.d(u).kind === 'spell' && c.d(u).id !== 'tm_eternity') })],
     art: ['icon', { i: 'rings', c: 0x5a3d8f, c2: 0xffe066, a: 0xffffff }],
   }),
   U('tm_temperance', 'Tome Temperance of Prophecy', 'aether', 'Mage', 2, 600, 1800, 'common', {
