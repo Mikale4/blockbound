@@ -154,14 +154,14 @@ const LIST = [
   }),
 
   // ================================================================ IRONVINE
-  U('iv_swords', 'Ironvine Swordmaiden', 'grove', 'Warrior', 4, 1700, 4000, 'rare', {
+  U('iv_swords', 'Ironvine Swordmaiden', 'grove', 'Warrior', 4, 1500, 4000, 'rare', {
     ...iv(), kw: ['sturdy'], text: 'Sturdy.\nWhen this card deals battle damage: your opponent takes 500 more damage.',
     fx: [hit(function* (c) { yield* c.damage(c.opp, 500); })],
     art: ['knight', pal('grove', { c: 0xb98c5a, c2: 0x4f9a3e, a: 0xd9a03c, helm: 'bandana', weapon: 'sword', shield: true, hair: 0x5a3d2a })],
   }),
-  U('iv_princess', 'Ironvine Princess', 'grove', 'Warrior', 3, 1400, 2200, 'common', {
-    ...iv(), text: 'Arrive: Add 1 Ironvine Spell or Trap from your deck to your hand. Once per turn by name.\nFall: Add 1 Ironvine unit from your deck to your hand. Once per turn by name.',
-    fx: [arriveSearch(ST('ironvine')), fallSearch(UF('ironvine'))],
+  U('iv_princess', 'Ironvine Princess', 'grove', 'Warrior', 3, 1200, 2000, 'common', {
+    ...iv(), text: 'Arrive: Add 1 Ironvine Spell or Trap from your deck to your hand. Once per turn by name.',
+    fx: [arriveSearch(ST('ironvine'))],
     art: ['knight', pal('grove', { c: 0xb98c5a, c2: 0xd9a03c, a: 0x4f9a3e, helm: 'crown', weapon: 'bow', hair: 0x8c2a1f })],
   }),
   U('iv_scout', 'Ironvine Scout', 'grove', 'Warrior', 2, 700, 1500, 'common', {
@@ -174,17 +174,17 @@ const LIST = [
     fx: [aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 400 * ivCount(s, src.side) } : null))],
     art: ['beast', pal('grove', { c: 0xd98c3a, c2: 0x15101f, a: 0x4f9a3e, ears: true, tail: true, bulk: 1.1 })],
   }),
-  U('iv_chain', 'Ironvine Chain Mistress', 'grove', 'Warrior', 4, 1700, 3200, 'common', {
+  U('iv_chain', 'Ironvine Chain Mistress', 'grove', 'Warrior', 4, 1500, 3000, 'common', {
     ...iv(), text: 'Fall: Your opponent discards 1 random card. Once per turn by name.',
     fx: [fall(function* (c) { yield* c.discard(c.opp, 1, { random: true }); }, { nameOnce: true, cond: (c) => c.hand(c.opp).length > 0 })],
     art: ['knight', pal('grove', { c: 0xb98c5a, c2: 0x5f645e, a: 0x4f9a3e, helm: 'bandana', weapon: 'lance', hair: 0xd9a03c })],
   }),
-  U('iv_paladin', 'Ironvine Paladin', 'grove', 'Warrior', 4, 1800, 3400, 'common', {
+  U('iv_paladin', 'Ironvine Paladin', 'grove', 'Warrior', 4, 1700, 3200, 'common', {
     ...iv(), kw: ['pierce'], text: 'Pierce.\nGains 100 ATK for each Ironvine unit on the field.',
     fx: [aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 100 * (ivCount(s, 0) + ivCount(s, 1)) } : null))],
     art: ['knight', pal('grove', { c: 0xb98c5a, c2: 0xc9c3b5, a: 0xd9a03c, helm: 'plume', weapon: 'sword', shield: true, hair: 0x5a3d2a })],
   }),
-  U('iv_queen', 'Ironvine Queen', 'grove', 'Warrior', 6, 2600, 5200, 'epic', {
+  U('iv_queen', 'Ironvine Queen', 'grove', 'Warrior', 6, 2400, 5000, 'epic', {
     ...iv(), text: 'Other Ironvine units you control gain 300 ATK.\nArrive: Summon 1 Tier 4 or lower Ironvine unit from your grave. Once per turn by name.',
     fx: [
       aura((s, src, t) => (mineUp(src, t) && t.uid !== src.uid && isArch(t, 'ironvine') ? { atk: 300 } : null)),
@@ -212,8 +212,8 @@ const LIST = [
     art: ['icon', { i: 'horn', c: 0xb98c5a, c2: 0x4f9a3e, a: 0xd9a03c }],
   }),
   T('iv_ambuscade', 'Ironvine Ambuscade', 'normal', 'rare', {
-    ...iv(), text: 'When an opponent\'s unit declares an attack, if you control an Ironvine unit: destroy the attacking unit, and your opponent takes 500 damage.',
-    fx: [onAttack(function* (c, a) { yield* c.destroy(a); yield* c.damage(c.opp, 500); }, (c) => c.units(c.me, { arch: 'ironvine' }).length >= 1)],
+    ...iv(), text: 'When an opponent\'s unit declares an attack, if you control 2 or more Ironvine units: destroy the attacking unit, and your opponent takes 500 damage.',
+    fx: [onAttack(function* (c, a) { yield* c.destroy(a); yield* c.damage(c.opp, 500); }, (c) => c.units(c.me, { arch: 'ironvine' }).length >= 2)],
     art: ['icon', { i: 'thorn', c: 0x4f9a3e, c2: 0x15101f, a: 0xd9a03c }],
   }),
   T('iv_drums', 'Ironvine War Drums', 'cont', 'common', {
@@ -349,15 +349,11 @@ const LIST = [
     art: ['bot', pal('stone', { c: 0x2b2f3a, c2: 0x6f7c99, a: 0x7cf0ff, type: 'battery' })],
   }),
   S('cg_foundry', 'Cogsworn Foundry', 'terrain', 'rare', {
-    ...cg(), theme: 'foundry', text: 'Machines gain 300 ATK.\nOnce per turn (Act): Send 1 Cogsworn card from your hand to the grave; summon 1 Cogsworn unit from your grave. It cannot attack this turn.',
+    ...cg(), theme: 'foundry', text: 'Machines gain 300 ATK.\nOnce per turn (Act): Summon 1 Cogsworn unit from your grave. It cannot attack this turn.',
     fx: [
       cast(function* () {}),
       aura((s, src, t) => (unitUp(t) && CARDS[t.id].kin === 'Machine' ? { atk: 300 } : null)),
-      act(function* (c) {
-        yield* c.discardCards(yield* c.choose(c.hand(c.me, { arch: 'cogsworn' }), { kind: 'discard', ai: 'low', prompt: 'Send 1 Cogsworn card to the grave' }));
-        const got = yield* c.summonFrom('grave', UF('cogsworn'));
-        for (const u of got) c.flag(u, 'noAttack');
-      }, { once: true, cond: (c) => c.hand(c.me, { arch: 'cogsworn' }).length > 0 && c.canSummonFrom('grave', UF('cogsworn')) }),
+      act(function* (c) { const got = yield* c.summonFrom('grave', UF('cogsworn')); for (const u of got) c.flag(u, 'noAttack'); }, { once: true, cond: (c) => c.canSummonFrom('grave', UF('cogsworn')) }),
     ],
     art: ['icon', { i: 'gear', c: 0x6f7c99, c2: 0x3b3f45, a: 0x7cf0ff }],
   }),
@@ -377,13 +373,13 @@ const LIST = [
     art: ['icon', { i: 'cannon', c: 0x6f7c99, c2: 0x3b3f45, a: 0xd8432f }],
   }),
   M('cg_gigant', 'Cogsworn Gigant', 'stone', 'Machine', 8, 3000, 6000, 'epic', stackOf('cogsworn'), {
-    ...cg(), text: `${stackText('Cogsworn', 8)}\nArrive: Add 1 Tier 4 or lower Machine from your deck or grave to your hand.\nFall: Summon 1 Tier 4 or lower Cogsworn unit from your grave.`,
+    ...cg(), text: `${stackText('Cogsworn', 8)}\nArrive: Add 1 Tier 4 or lower Machine from your deck or grave to your hand.\nFall: Summon up to 2 Tier 4 or lower Cogsworn units from your grave.`,
     fx: [
       arrive(function* (c) {
         const f = { kind: 'unit', kin: 'Machine', maxTier: 4, mono: false };
         if (c.deck(c.me, f).length) yield* c.search(f); else yield* c.recover(f);
       }, { cond: (c) => c.deck(c.me, { kind: 'unit', kin: 'Machine', maxTier: 4, mono: false }).length + c.grave(c.me, { kind: 'unit', kin: 'Machine', maxTier: 4, mono: false }).length > 0 }),
-      fall(function* (c) { yield* c.summonFrom('grave', UF('cogsworn', { maxTier: 4 })); }, { cond: (c) => c.canSummonFrom('grave', UF('cogsworn', { maxTier: 4 })) }),
+      fall(function* (c) { yield* c.summonFrom('grave', UF('cogsworn', { maxTier: 4 }), { count: 2, min: 1 }); }, { cond: (c) => c.canSummonFrom('grave', UF('cogsworn', { maxTier: 4 })) }),
     ],
     art: ['golem', pal('stone', { c: 0x6f7c99, c2: 0x3b3f45, a: 0x7cf0ff, gears: true, crown: true, size: 1.45 })],
   }),
@@ -706,10 +702,10 @@ const LIST = [
     art: ['icon', { i: 'map', c: 0xd9a03c, c2: 0x8c2a1f, a: 0x2f7fd8 }],
   }),
   S('sk_hangar', 'Skyrig Hangar', 'terrain', 'rare', {
-    ...sk(), theme: 'harbor', text: 'Skyrig units gain 200 ATK.\nOnce per turn (Act): Send 1 Skyrig card from your hand to the grave; draw 1 card.',
+    ...sk(), theme: 'harbor', text: 'Skyrig units gain 300 ATK.\nOnce per turn (Act): Send 1 Skyrig card from your hand to the grave; draw 1 card.',
     fx: [
       cast(function* () {}),
-      aura((s, src, t) => (unitUp(t) && isArch(t, 'skyrig') ? { atk: 200 } : null)),
+      aura((s, src, t) => (unitUp(t) && isArch(t, 'skyrig') ? { atk: 300 } : null)),
       act(function* (c) {
         yield* c.discardCards(yield* c.choose(c.hand(c.me, { arch: 'skyrig' }), { kind: 'discard', ai: 'low', prompt: 'Send 1 Skyrig card to the grave' }));
         yield* c.draw(1);
@@ -728,10 +724,10 @@ const LIST = [
     art: ['icon', { i: 'hook', c: 0x8f958c, c2: 0x2f7fd8, a: 0xffe066 }],
   }),
   M('sk_captain', 'Skyrig Captain Corva', 'ember', 'Beast', 8, 3000, 6000, 'legendary', stackOf('skyrig'), {
-    ...sk(), limit: 1, text: `${stackText('Skyrig', 8)}\nArrive: Summon 1 Skyrig unit from your grave.\nAct (once per turn): Destroy 1 Spell or Trap card your opponent controls.`,
+    ...sk(), limit: 1, text: `${stackText('Skyrig', 8)}\nArrive: Summon 1 Skyrig unit from your grave.\nAct (once per turn): Destroy 1 card your opponent controls.`,
     fx: [
       arrive(function* (c) { yield* c.summonFrom('grave', UF('skyrig')); }, { cond: (c) => c.canSummonFrom('grave', UF('skyrig')) }),
-      act(function* (c) { if (c.target != null) yield* c.destroy(c.target); }, { once: true, target: oppBack() }),
+      act(function* (c) { if (c.target != null) yield* c.destroy(c.target); }, { once: true, target: oppField() }),
     ],
     art: ['knight', pal('ember', { c: 0xb98c5a, c2: 0x2f7fd8, a: 0xffe066, helm: 'tricorn', weapon: 'sword', cape: 0x8c2a1f, ears: true, size: 1.35 })],
   }),
