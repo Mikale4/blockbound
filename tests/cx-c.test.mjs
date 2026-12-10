@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { duel, take, driver, act, run, zoneIds, lp, can } from './cxkit.mjs';
 import { STARTERS, MASTER } from '../js/data/decks.js';
-import { CARDS } from '../js/engine/core.js';
+import { CARDS, atkOf } from '../js/engine/core.js';
 import { attack } from '../js/engine/rules.js';
+import { isGenericFiller } from '../js/data/deckfill.js';
 
 // Choose the Tune / Rank / Bond materials with exactly these card ids.
 const mats = (ids) => (st, req) => ((req.kind === 'stack' || req.kind === 'bond') && req.sets ? req.sets.find((x) => x.map((u) => st.cards[u].id).sort().join() === ids.slice().sort().join()) : undefined);
@@ -154,10 +155,10 @@ test('Moonrise: Omen draws off a search; Night Owl and Silver Stag reveal themse
   deckTop(s, 0, 'mr_stag', 'mr_owl');
   s.turn = 2; s.active = 1;
   take(s, 1, 'ag_ignition');
-  act(s, 1, 'cast', 'ag_ignition', driver({ respond: { 0: ['mr_omen'] }, by: { mr_stag: ['mr_wolf'] } }));
+  act(s, 1, 'cast', 'ag_ignition', driver({ respond: { 0: ['mr_omen'] }, by: { mr_stag: ['mr_lynx'] } }));
   // Omen: the search drew 1 (Night Owl); Owl revealed itself, summoned itself and drew Silver Stag;
-  // Stag revealed itself, summoned itself and summoned Moonrise Wolf from the deck.
-  assert.deepEqual(zoneIds(s, 0, 'unit').sort(), ['mr_owl', 'mr_stag', 'mr_wolf'].sort());
+  // Stag revealed itself, summoned itself and summoned Moon Lynx from the deck.
+  assert.deepEqual(zoneIds(s, 0, 'unit').sort(), ['mr_lynx', 'mr_owl', 'mr_stag'].sort());
   act(s, 1, 'summon', 'ag_lamplighter', withMats(['mr_owl', 'mr_stag'], { respond: { 0: ['mr_tidecall'] }, prefer: ['mr_ebbqueen'] }));
   assert.ok(zoneIds(s, 0, 'unit').includes('mr_ebbqueen'), 'Tidecall Rank Stacked Ebb Queen during the opponent\'s turn');
   const eq = s.players[0].units.find((u) => u != null && s.cards[u].id === 'mr_ebbqueen');
@@ -170,31 +171,105 @@ test('Moonrise: Omen draws off a search; Night Owl and Silver Stag reveal themse
   assert.equal(s.cards[eq].counters, 1);
   assert.equal(s.players[0].hand.length, hand + 1, 'Omen drew for the second search too');
 
-  // Next turn: Tide Witch + Wolf Rank Stack Harvest Wolf, which attacks directly for 3500.
+  // Next turn: Night Owl + Moon Lynx Rank Stack Harvest Wolf. It answers the next summon: it draws
+  // Moonlit Wager (a Moonrise card), so it gains 1000 ATK and can attack directly.
   s.turn = 3; s.active = 0; s.phase = 'main1';
-  take(s, 0, 'mr_tidewitch');
-  act(s, 0, 'summon', 'mr_tidewitch', driver({}));
-  act(s, 0, 'stack', 'mr_harvest', withMats(['mr_tidewitch', 'mr_wolf']));
-  act(s, 0, 'act', 'mr_harvest', driver({}));
+  take(s, 0, 'mr_owl');
+  act(s, 0, 'summon', 'mr_owl', driver({}));
+  act(s, 0, 'stack', 'mr_harvest', withMats(['mr_owl', 'mr_lynx']));
+  const hw = s.players[0].units.find((u) => u != null && s.cards[u].id === 'mr_harvest');
+  assert.equal(s.cards[hw].counters, 2);
+  deckTop(s, 0, 'mr_wager');
+  take(s, 0, 'mr_heron');
+  act(s, 0, 'summon', 'mr_heron', driver({ respond: { 0: ['mr_harvest'] } }));
+  assert.equal(s.cards[hw].counters, 1, 'Harvest Wolf spent 1 Charge');
+  assert.ok(zoneIds(s, 0, 'hand').includes('mr_wager'), 'and drew Moonlit Wager');
   s.phase = 'battle';
   for (const u of s.players[0].units.filter((x) => x != null)) run(s, attack(s, 0, u, null), driver({}));
-  assert.equal(8000 - lp(s, 1), 3500 + 2200, 'Harvest Wolf 2500+1000 + Ebb Queen 2200 = 5700 (their field is empty)');
+  assert.equal(8000 - lp(s, 1), 3500 + 2200 + 1100, 'Harvest Wolf 2500+1000 + Ebb Queen 2200 + Night Heron 1100 (their field is empty)');
 });
 
 test('Moonrise baseline without a reveal unit: two Normal Summons make the Rank 4; Omen still draws', () => {
   const s = duel({ main: MASTER.moonrise.main, forge: MASTER.moonrise.forge, oppMain: ['ag_ignition', 'ag_lamplighter'] });
-  take(s, 0, 'mr_tidewitch'); take(s, 0, 'mr_wolf'); take(s, 0, 'mr_omen');
-  deckTop(s, 0, 'mr_hightide');
-  act(s, 0, 'summon', 'mr_tidewitch', driver({}));
-  act(s, 0, 'summon', 'mr_wolf', driver({}));
-  act(s, 0, 'stack', 'mr_ebbqueen', withMats(['mr_tidewitch', 'mr_wolf']));
+  take(s, 0, 'mr_owl'); take(s, 0, 'mr_lynx'); take(s, 0, 'mr_omen');
+  deckTop(s, 0, 'mr_wager');
+  act(s, 0, 'summon', 'mr_owl', driver({}));
+  act(s, 0, 'summon', 'mr_lynx', driver({}));
+  act(s, 0, 'stack', 'mr_ebbqueen', withMats(['mr_owl', 'mr_lynx']));
   assert.deepEqual(zoneIds(s, 0, 'unit'), ['mr_ebbqueen']);
   s.turn = 2; s.active = 1;
   take(s, 1, 'ag_ignition');
   const hand = s.players[0].hand.length;
   act(s, 1, 'cast', 'ag_ignition', driver({ respond: { 0: ['mr_omen'] } }));
-  assert.equal(s.players[0].hand.length, hand - 1 + 1, 'Omen left the hand and drew High Tide Night (not a reveal unit, so it stays in hand)');
-  assert.ok(zoneIds(s, 0, 'hand').includes('mr_hightide'));
+  assert.equal(s.players[0].hand.length, hand - 1 + 1, 'Omen left the hand and drew Moonlit Wager (a Spell, so it stays in hand)');
+  assert.ok(zoneIds(s, 0, 'hand').includes('mr_wager'));
+});
+
+test('Moonrise Lantern Moth draws 2 when the opponent summons a Forge unit, not for a Normal Summon', () => {
+  const s = duel({ main: MASTER.moonrise.main, forge: MASTER.moonrise.forge, oppForge: ['mr_ebbqueen'] });
+  const moth = take(s, 0, 'mr_moth');
+  s.turn = 2; s.active = 1;
+  take(s, 1, 'mr_owl');
+  let hand = s.players[0].hand.length;
+  act(s, 1, 'summon', 'mr_owl', driver({ respond: { 0: ['mr_moth'] } }));
+  assert.equal(s.players[0].hand.length, hand, 'no draw for a Normal Summon');
+  assert.equal(s.cards[moth].zone, 'hand');
+  take(s, 1, 'mr_lynx', 'unit');
+  hand = s.players[0].hand.length;
+  act(s, 1, 'stack', 'mr_ebbqueen', withMats(['mr_owl', 'mr_lynx'], { respond: { 0: ['mr_moth'] } }));
+  assert.equal(s.cards[moth].zone, 'grave');
+  assert.equal(s.players[0].hand.length, hand - 1 + 2, 'the Moth left the hand and drew 2');
+});
+
+test('Moonrise Veil Dancer puts a card on the bottom to summon itself and draws; Moonlit Wager draws 2 and bottoms 1', () => {
+  const s = duel({ main: MASTER.moonrise.main, forge: MASTER.moonrise.forge });
+  const dancer = take(s, 0, 'mr_dancer');
+  const wager = take(s, 0, 'mr_wager');
+  const fodder = take(s, 0, 'vs_feast');
+  const deck = s.players[0].deck;
+  act(s, 0, 'act', 'mr_dancer', driver({ prefer: ['vs_feast'] }));
+  assert.equal(s.cards[dancer].zone, 'unit', 'Veil Dancer summoned itself');
+  assert.equal(deck[0], fodder, 'Crimson Feast went to the bottom of the deck');
+  assert.equal(s.players[0].hand.length, 2, 'Wager, plus the card the Dancer drew on arrival');
+  deckTop(s, 0, 'mr_luckystar', 'mr_owl');
+  act(s, 0, 'cast', 'mr_wager', driver({ prefer: ['mr_luckystar'] }));
+  assert.equal(s.cards[wager].zone, 'grave');
+  assert.ok(zoneIds(s, 0, 'unit').includes('mr_owl'), 'Wager drew Night Owl, which revealed and summoned itself');
+  assert.equal(s.cards[deck[0]].id, 'mr_luckystar', 'and Lucky Star went to the bottom');
+});
+
+test('Moonrise no longer runs Desperate Wish (it banishes the cards Moonrise wants to draw); Blink runs 3', () => {
+  for (const d of [STARTERS.moonrise, MASTER.moonrise]) assert.ok(!d.main.includes('n_wish'));
+  for (const d of [STARTERS.blink, MASTER.blink]) {
+    assert.equal(d.main.filter((id) => id === 'n_wish').length, 3);
+    assert.equal(d.main.length, 40);
+  }
+});
+
+// ---------------------------------------------------------------- Silvertide (Moonrise's old Charge cards)
+test('Silvertide: its own archetype with exact lists; Pup searches, Moon Jelly and Tide Witch put Charge, the Wolf grows', () => {
+  for (const d of [STARTERS.silvertide, MASTER.silvertide]) {
+    assert.equal(d.main.length, 40);
+    assert.ok(d.main.filter((id) => CARDS[id].arch === 'silvertide').length >= 26, 'mostly Silvertide cards');
+    assert.ok(d.main.every((id) => CARDS[id].arch === 'silvertide' || isGenericFiller(id)), 'and generic cards');
+  }
+  assert.equal(MASTER.silvertide.forge.length, 20);
+  for (const id of ['st_crescent', 'st_witch', 'st_wolf', 'st_selenia', 'st_eclipse', 'st_hightide', 'st_waning', 'st_moonfall', 'st_leviathan']) assert.equal(CARDS[id].arch, 'silvertide', id);
+  for (const id of Object.keys(CARDS)) if (CARDS[id].arch === 'moonrise') assert.ok(!/Charge/.test(CARDS[id].text) || CARDS[id].kind === 'unit' && CARDS[id].mono, `${id} is a Moonrise card that uses Charge`);
+  const s = duel({ main: MASTER.silvertide.main, forge: MASTER.silvertide.forge });
+  take(s, 0, 'st_pup');
+  act(s, 0, 'summon', 'st_pup', driver({ prefer: ['st_jelly'] }));
+  assert.ok(zoneIds(s, 0, 'hand').includes('st_jelly'), 'Pup searched Moon Jelly');
+  act(s, 0, 'summon', 'st_jelly', driver({}));
+  const pup = s.players[0].units.find((u) => u != null && s.cards[u].id === 'st_pup');
+  assert.equal(s.cards[pup].counters, 1, 'Moon Jelly put 1 Charge on Pup');
+  take(s, 0, 'st_witch');
+  act(s, 0, 'summon', 'st_witch', driver({}));
+  assert.equal(s.cards[pup].counters, 2, 'Tide Witch put 1 Charge on each Silvertide card');
+  take(s, 0, 'st_wolf', 'unit');
+  const wolf = s.players[0].units.find((u) => u != null && s.cards[u].id === 'st_wolf');
+  const charge = s.players[0].units.filter((u) => u != null).reduce((n, u) => n + (s.cards[u].counters || 0), 0);
+  assert.equal(atkOf(s, wolf), 1700 + 200 * charge);
 });
 
 // ---------------------------------------------------------------- Jubilee

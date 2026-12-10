@@ -142,14 +142,28 @@ function plinth(el) {
   return g;
 }
 
+// Thumbnails are kept for the most recently used cards only (a Map keeps insertion order, so the first
+// key is the oldest): scrolling through every card in the game must not keep 2400 images in memory.
+// A card whose thumbnail was dropped is simply drawn again when it is needed.
+const ART_KEEP = 500;
 const artUrls = new Map();
 const waiting = new Map();
 let queue = [];
 let pumping = false;
+function keepArt(id, url) {
+  artUrls.delete(id);
+  artUrls.set(id, url);
+  while (artUrls.size > ART_KEEP) artUrls.delete(artUrls.keys().next().value);
+}
+// How much art is held, for tests and checks.
+export const artInfo = () => ({ thumbs: artUrls.size, models: geoCache.size, gpu: thumb ? thumb.renderer.info.memory.geometries : 0 });
 
 function renderThumb(id) {
   const { renderer, scene, camera, canvas } = thumbRig();
   const d = CARDS[id];
+  // A model built only for its thumbnail is thrown away afterwards (board models stay cached):
+  // otherwise every card ever shown in a list would keep its geometry, on the GPU too.
+  const keep = geoCache.has(id);
   const group = modelGroup(id);
   const info = geometryFor(id);
   const isIcon = info.kind === 'icon';
@@ -177,6 +191,10 @@ function renderThumb(id) {
   const url = canvas.toDataURL('image/png');
   scene.remove(holder);
   if (base) holder.remove(base);
+  if (!keep) {
+    for (const p of geoCache.get(id).parts) p.geo.dispose();
+    geoCache.delete(id);
+  }
   return url;
 }
 
@@ -190,7 +208,7 @@ function pump() {
       if (artUrls.has(id)) continue;
       let url = '';
       try { url = renderThumb(id); } catch (e) { console.warn('art failed', id, e); }
-      artUrls.set(id, url);
+      keepArt(id, url);
       const cbs = waiting.get(id) || [];
       waiting.delete(id);
       for (const cb of cbs) cb(url);
@@ -203,7 +221,7 @@ function pump() {
 
 // Calls cb(url) once the art is ready (synchronously if it already is). Returns the url if ready.
 export function withArt(id, cb, urgent = false) {
-  if (artUrls.has(id)) { if (cb) cb(artUrls.get(id)); return artUrls.get(id); }
+  if (artUrls.has(id)) { const url = artUrls.get(id); keepArt(id, url); if (cb) cb(url); return url; }
   if (cb) { if (!waiting.has(id)) waiting.set(id, []); waiting.get(id).push(cb); }
   const at = queue.indexOf(id);
   // Urgent requests jump the queue, even if the card was already waiting further back.

@@ -19,7 +19,7 @@ import { withArt } from '../gfx/art.js';
 import { newTourney, setResult, simulate, entrantDeck, myMatch, pendingCPU, matchesOf, roundName, stillIn, ROUND_NAMES, TOURNEY_PAY } from '../meta/tourney.js';
 import { h, $, clear, press, toast, fmt } from './dom.js';
 import { cardEl, detailEl } from './card.js';
-import { cardFilter, typeKey } from './cardfilter.js';
+import { cardFilter, pagedGrid, typeKey } from './cardfilter.js';
 import { sfx } from '../audio.js';
 
 const img = (id, cls = '') => { const el = h('img' + cls, { alt: '' }); withArt(id, (u) => { el.src = u; }, true); return el; };
@@ -749,19 +749,20 @@ export function editorScreen(app, { id }) {
   };
   // After one card goes in or out, repaint just that card unless the "in deck" filter may now hide or show it.
   const afterChange = (cid) => { if (cf.state.deck !== 'all' || cf.state.sort === 'owned') drawPool(); else paint(cid); };
+  // The list is built a page at a time as it scrolls (a big collection can hold thousands of cards).
+  const none = h('p.muted');
   const drawPool = () => {
     const y = poolWrap.scrollTop;
     const m = counts();
     const ids = cf.apply(COLLECTIBLE);
     cf.setCount(ids.length);
     if (ids.length !== shown.length || ids.some((x, i) => x !== shown[i])) {
-      const frag = document.createDocumentFragment();
-      for (const cid of ids) frag.append(tileFor(cid));
-      clear(pool).append(frag);
-      if (!ids.length) pool.append(h('p.muted', cf.state.own ? 'No owned cards match. Try "Owned only" off to see every card.' : 'No cards match.'));
+      pg.set(ids, y);
       shown = ids;
     }
-    for (const cid of ids) paint(cid, m);
+    none.textContent = cf.state.own ? 'No owned cards match. Try "Owned only" off to see every card.' : 'No cards match.';
+    none.hidden = ids.length > 0;
+    for (const cid of pg.built()) paint(cid, m);
     poolWrap.scrollTop = y;
   };
   const openMenu = () => {
@@ -778,7 +779,8 @@ export function editorScreen(app, { id }) {
       } }, 'Delete deck'),
       h('p.muted', { style: { margin: '4px 0 0', fontSize: '12px' } }, 'Tap a card below to add a copy; tap a card in your deck to take one out. Long-press any card to read it. The numbers on cards below show copies in this deck / copies you can use.')));
   };
-  const poolWrap = h('div.pool', pool);
+  const poolWrap = h('div.pool', none, pool);
+  const pg = pagedGrid(pool, poolWrap, (cid) => { const el = tileFor(cid); paint(cid); return el; });
   const head = h('div.dk-row', name, useBtn, menuBtn);
   const mine = h('div.mine', h('div.dk-head', h('span.sect', 'Your deck'), toggle), list);
   const side = h('div.edo-side');
@@ -797,7 +799,7 @@ export function editorScreen(app, { id }) {
   layout();
   drawUse(); drawDeck(); drawPool();
   // Keep the place in the card list across redraws and visits; crafting redraws only the lists.
-  if (mem.y) requestAnimationFrame(() => { poolWrap.scrollTop = mem.y; });
+  if (mem.y) requestAnimationFrame(() => { pg.fill(mem.y); poolWrap.scrollTop = mem.y; });
   poolWrap.addEventListener('scroll', () => { mem.y = poolWrap.scrollTop; }, { passive: true });
   app.onCollectionChange = () => { drawDeck(); drawPool(); };
 }
@@ -961,16 +963,23 @@ export function cardsScreen(app) {
   const count = h('div.muted', { style: { fontSize: '12px' } });
   const mem = (app.uiMemory.cards ||= {});
   const cf = cardFilter({ onChange: () => draw(), owned: (id) => owned(s, id), isNew: (id) => s.seen[id] === false, memory: mem });
-  const poolEl = h('div.pool', grid);
-  // One element per card, kept across redraws; a redraw only reorders them and repaints counts.
+  // With no search and no filter the list waits: there are thousands of cards. "Show all" lists them
+  // anyway, a page at a time.
+  const wait = h('div.cards-wait',
+    h('p', 'Type a card\'s name in the search, or open Filters and pick an archetype, Element, type and more.'),
+    h('button.btn.ghost', { onclick: () => { mem.all = true; mem.y = 0; draw(); } }, `Show all ${fmt(COLLECTIBLE.length)} cards`));
+  const poolEl = h('div.pool', wait, grid);
+  // One element per card, made when its page is first shown and kept across redraws.
   const tiles = new Map();
-  let shown = [];
+  let shown = null;
   const tileFor = (id) => {
     let el = tiles.get(id);
-    if (el) return el;
-    el = cardEl(id, { size: 's', count: '', badge: 'NEW' });
-    press(el, { tap: () => { s.seen[id] = true; paint(id); app.cardDetail(id, true); }, hold: () => app.cardDetail(id, true) });
-    tiles.set(id, el);
+    if (!el) {
+      el = cardEl(id, { size: 's', count: '', badge: 'NEW' });
+      press(el, { tap: () => { s.seen[id] = true; paint(id); app.cardDetail(id, true); }, hold: () => app.cardDetail(id, true) });
+      tiles.set(id, el);
+    }
+    paint(id);
     return el;
   };
   const paint = (id) => {
@@ -980,17 +989,19 @@ export function cardsScreen(app) {
     cnt.textContent = n ? `×${n}` : ''; cnt.hidden = !n;
     el.querySelector('.c-badge').hidden = s.seen[id] !== false;
   };
+  const pg = pagedGrid(grid, poolEl, tileFor);
   const draw = () => {
     const y = poolEl.scrollTop;
-    const ids = cf.apply(COLLECTIBLE);
-    cf.setCount(ids.length, COLLECTIBLE.length);
-    if (ids.length !== shown.length || ids.some((x, i) => x !== shown[i])) {
-      const frag = document.createDocumentFragment();
-      for (const id of ids) frag.append(tileFor(id));
-      clear(grid).append(frag);
+    const open = mem.all || cf.filtered();
+    const ids = open ? cf.apply(COLLECTIBLE) : [];
+    wait.hidden = open;
+    grid.hidden = !open;
+    if (open) cf.setCount(ids.length, COLLECTIBLE.length);
+    else cf.setCount(COLLECTIBLE.length);
+    if (!shown || ids.length !== shown.length || ids.some((x, i) => x !== shown[i])) {
+      pg.set(ids, y);
       shown = ids;
-    }
-    for (const id of ids) paint(id);
+    } else for (const id of pg.built()) paint(id);
     const have = COLLECTIBLE.filter((id) => owned(s, id) > 0).length;
     count.textContent = `${have} of ${COLLECTIBLE.length} cards found · ${fmt(s.fragments)} Fragments. Tap a card to craft or dismantle it.`;
     poolEl.scrollTop = y;
@@ -998,7 +1009,7 @@ export function cardsScreen(app) {
   c.append(h('div.split', h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, count, cf.el), poolEl));
   draw();
   // Keep the place in the list across redraws and visits; crafting redraws only the list.
-  if (mem.y) requestAnimationFrame(() => { poolEl.scrollTop = mem.y; });
+  if (mem.y) requestAnimationFrame(() => { pg.fill(mem.y); poolEl.scrollTop = mem.y; });
   poolEl.addEventListener('scroll', () => { mem.y = poolEl.scrollTop; }, { passive: true });
   app.onCollectionChange = draw;
 }

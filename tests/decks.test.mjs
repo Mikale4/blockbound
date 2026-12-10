@@ -21,9 +21,12 @@ const SETS = new Set([...FORGE_FIRST, ...FORGE_SECOND, ...ASHMARK_FORGE].map(([i
 
 test('the generic main-deck cards are the ones the player chose', () => {
   const chosen = ['n_nullwisp', 'ht_marsh', 'ht_reaper', 'ht_puff', 'mg_echo', 'ht_grudgeimp', 'py_coil', 'ht_gamma', 'ht_bell', 'ht_ogre',
-    't_siren', 'br_albin', 'k9_chief', 'mg_dragon', 'ht_starfall', 'mg_illusoria', 'cs_morrow', 'vs_bloodrite', 'vs_feast', 'mg_oneira'];
+    't_siren', 'br_albin', 'k9_chief', 'mg_dragon', 'ht_starfall', 'mg_illusoria', 'cs_morrow', 'vs_bloodrite', 'vs_feast', 'mg_oneira',
+    'n_wish', 'ht_swarmscout'];
   assert.deepEqual([...GENERIC_MAIN].sort(), [...chosen].sort());
-  for (const id of ['ht_ashwisp', 'ht_hourglass', 'ht_lynx', 'ht_swarmscout', 'n_sinkhole', 'n_secondwind', 'n_treasure', 'n_shatter']) assert.ok(isPadding(id), id);
+  for (const id of ['ht_ashwisp', 'ht_hourglass', 'ht_lynx', 'n_sinkhole', 'n_secondwind', 'n_treasure', 'n_shatter']) assert.ok(isPadding(id), id);
+  // Sleight of Hand is a Mirage card, not a generic draw card.
+  assert.ok(!GENERIC_MAIN.includes('mg_sleight'));
 });
 
 test('no list is padded with other generic cards', () => {
@@ -40,8 +43,12 @@ test('archetypes split between going first and going second, and the lists follo
   assert.ok(second >= plans.length * 0.25 && second <= plans.length * 0.75, `${second}/${plans.length} go second`);
   const draw = new Set(['vs_bloodrite', 'ht_grudgeimp', 'mg_echo', 'vs_feast']);
   const answer = new Set(['ht_gamma', 'ht_bell', 'ht_ogre']);
+  // Lists whose generic cards are picked by hand for the deck: Moonrise runs draw Spells and draw hand
+  // traps on either turn.
+  const handPicked = new Set(['moonrise']);
   for (const [kind, a, d] of lists()) {
     assert.equal(d.plan, planOf(a), `${kind} ${a}`);
+    if (handPicked.has(a)) continue;
     const generic = d.main.filter((id) => isGenericFiller(id) && CARDS[id].arch !== a);
     if (generic.length < 4) continue;
     const want = d.plan === 'first' ? draw : answer;

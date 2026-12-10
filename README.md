@@ -71,10 +71,14 @@ full screen.
 - **Starter decks** of 40 cards for every archetype; a deck builder with search,
   sorting (type, name, ATK, HP, Tier, rarity, Element, copies owned), filters (type, Element,
   archetype, rarity, Tier, owned, in deck, new) and auto-fill; as many decks as you like.
+  The Cards screen starts empty and shows cards once you search a name or set a filter; "Show all"
+  lists every card, built a page at a time as you scroll, with card art kept only near the screen.
   Every deck has a plan, going first (Traps, protection, draw power to build a board) or going
   second (removal, hand traps and Ambush to break one), and whoever wins the coin toss picks by it.
   Starter and champion lists, and auto-fill, fill a deck with its own archetype first, then a chosen
-  set of generic hand traps, Ambush and draw cards in the order its plan prefers. Forges take the
+  set of generic hand traps, Ambush and draw cards in the order its plan prefers. A generic card
+  can be part of a deck's engine: Blink runs 3 Desperate Wish, whose cost banishes cards Blink
+  gets back, while decks that need their cards in play leave it out. Forges take the
   archetype's own Forge units, then the generic going-first or going-second Forge set. The AI holds
   Forge units that answer a board (archetype ones too) until the opponent has something to answer.
 - **Solo**: nineteen paths of four duels, each ending with a champion. First clears award

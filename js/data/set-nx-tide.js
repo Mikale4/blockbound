@@ -4,7 +4,10 @@
 //   Virtual Realm  wyrms and seers who banish each other to appear               (Virtual World)
 //   Mischief Kids  kids who Bond together and tag each other in and out          (Prank-Kid)
 //   Serpent Rite   shrine priests who Rite Summon the serpent gods               (Mitsurugi)
-//   Moonrise       moon creatures that gather Charge every turn                  (Raise Moon)
+//   Moonrise       moon creatures you draw, which reveal and summon themselves  (Raise Moon; most of
+//                  its cards are in set-cx-c.js)
+//   Silvertide     moonlit sea creatures that gather Charge every turn and spend it on power
+//                  (Blockbound's own; these cards began as Moonrise cards)
 import { CARDS } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, atStart, atEnd, watch, echo, handAct, vanish, canSelf,
@@ -12,7 +15,7 @@ import {
 } from './cardkit.js';
 import { A, live, UF, countArch, arriveSearch, fallSearch, castSearch, onAttack, onSummon, buildDecks, buildSolo, archOffer } from './nxkit.js';
 
-const np = A('nightparade'), gn = A('genesis'), vr = A('vrealm'), pk = A('mischief'), sr = A('serprite'), mr = A('moonrise');
+const np = A('nightparade'), gn = A('genesis'), vr = A('vrealm'), pk = A('mischief'), sr = A('serprite'), mr = A('moonrise'), st = A('silvertide');
 
 // ---- Night Parade: Echo, pay LP to come back from the grave.
 const npEcho = (lp) => echo(function* (c) { yield* c.payLp(lp); if (canSelf(c)) yield* c.summon(c.uid); }, { nameOnce: true, cond: (c) => canSelf(c) && c.lp(c.me) > lp });
@@ -28,11 +31,11 @@ const vrSelf = (n) => handAct(function* (c) {
   if (canSelf(c)) yield* c.summon(c.uid);
 }, { nameOnce: true, cond: (c) => canSelf(c) && vrFuel(c).length >= n });
 const vrText = (n) => `Hand Act: Banish ${n} other Virtual Realm card${n > 1 ? 's' : ''} from your hand and/or grave; summon this card. Once per turn by name.`;
-// ---- Moonrise: Charge on Moonrise cards.
-const moonCharge = (s, side) => Object.values(s.cards).filter((x) => x.side === side && (x.zone === 'unit' || x.zone === 'back' || x.zone === 'terrain') && CARDS[x.id].arch === 'moonrise').reduce((n, x) => n + (x.counters || 0), 0);
-const moonCards = (c) => [...c.units(c.me, { arch: 'moonrise' }), ...c.backs(c.me, { arch: 'moonrise' })];
-function* spendMoon(c, n) {
-  for (const u of moonCards(c)) { if (n <= 0) break; const k = Math.min(n, c.counters(u)); if (k > 0 && (yield* c.spendCharge(u, k))) n -= k; }
+// ---- Silvertide: Charge on Silvertide cards (units, back row and Terrain).
+const tideCharge = (s, side) => Object.values(s.cards).filter((x) => x.side === side && (x.zone === 'unit' || x.zone === 'back' || x.zone === 'terrain') && CARDS[x.id].arch === 'silvertide').reduce((n, x) => n + (x.counters || 0), 0);
+const tideCards = (c) => [...c.units(c.me, { arch: 'silvertide' }), ...c.backs(c.me, { arch: 'silvertide' })];
+function* spendTide(c, n) {
+  for (const u of tideCards(c)) { if (n <= 0) break; const k = Math.min(n, c.counters(u)); if (k > 0 && (yield* c.spendCharge(u, k))) n -= k; }
   return n <= 0;
 }
 
@@ -349,62 +352,89 @@ const LIST = [
     art: ['serpent', pal('tide', { c: 0x2b2f3a, c2: 0xd9a03c, crown: true, size: 1.5 })],
   }),
 
-  // ================================================================ MOONRISE
+  // ================================================================ MOONRISE (the rest is in set-cx-c.js)
   U('mr_hare', 'Moonrise Hare', 'tide', 'Beast', 1, 300, 1000, 'common', {
     ...mr(), text: 'Arrive: Add 1 Moonrise card from your deck to your hand. Once per turn by name.',
     fx: [arriveSearch({ arch: 'moonrise' })],
     art: ['beast', pal('tide', { c: 0xeefaff, c2: 0x9fe3ff, ears: 'long', size: 0.45 })],
   }),
-  U('mr_crescent', 'Moonrise Crescent', 'tide', 'Spirit', 2, 800, 1500, 'common', {
-    ...mr(), text: 'At the start of your turn: put 1 Charge on this card.\nGains 300 ATK for each Charge on it.',
+
+  // ================================================================ SILVERTIDE (Charge; these were Moonrise cards)
+  U('st_pup', 'Silvertide Pup', 'tide', 'Beast', 1, 300, 1000, 'common', {
+    ...st(), text: 'Arrive: Add 1 Silvertide card from your deck to your hand. Once per turn by name.',
+    fx: [arriveSearch({ arch: 'silvertide' })],
+    art: ['beast', pal('tide', { c: 0xc9c3b5, c2: 0x9fe3ff, ears: 'point', tail: 'bushy', size: 0.45 })],
+  }),
+  U('st_crescent', 'Silvertide Crescent', 'tide', 'Spirit', 2, 800, 1500, 'common', {
+    ...st(), text: 'At the start of your turn: put 1 Charge on this card.\nGains 300 ATK for each Charge on it.',
     fx: [atStart(function* (c) { yield* c.addCharge(c.uid, 1); }), aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 300 * (t.counters || 0) } : null))],
     art: ['orb', pal('tide', { c: 0xeefaff, c2: 0xffe066, kind: 'moon', size: 0.6 })],
   }),
-  U('mr_tidewitch', 'Moonrise Tide Witch', 'tide', 'Mage', 4, 1500, 3000, 'rare', {
-    ...mr(), text: 'Arrive: Put 1 Charge on each Moonrise card you control.',
-    fx: [arrive(function* (c) { for (const u of moonCards(c)) yield* c.addCharge(u, 1); })],
+  U('st_jelly', 'Silvertide Moon Jelly', 'tide', 'Aqua', 3, 1000, 2000, 'common', {
+    ...st(), text: 'Arrive: Put 1 Charge on 1 other Silvertide card you control.\nFall: Put 2 Charge on 1 Silvertide card you control. Once per turn by name.',
+    fx: [
+      arrive(function* (c) {
+        const [u] = yield* c.choose(tideCards(c).filter((x) => x !== c.uid), { kind: 'pick', ai: 'high', prompt: 'Put 1 Charge on 1 Silvertide card' });
+        if (u != null) yield* c.addCharge(u, 1);
+      }, { cond: (c) => tideCards(c).some((x) => x !== c.uid) }),
+      fall(function* (c) {
+        const [u] = yield* c.choose(tideCards(c), { kind: 'pick', ai: 'high', prompt: 'Put 2 Charge on 1 Silvertide card' });
+        if (u != null) yield* c.addCharge(u, 2);
+      }, { nameOnce: true, cond: (c) => tideCards(c).length > 0 }),
+    ],
+    art: ['spirit', pal('tide', { c: 0xeefaff, c2: 0x9fe3ff, a: 0xffe066, size: 0.6 })],
+  }),
+  U('st_witch', 'Silvertide Witch', 'tide', 'Mage', 4, 1500, 3000, 'rare', {
+    ...st(), text: 'Arrive: Put 1 Charge on each Silvertide card you control.',
+    fx: [arrive(function* (c) { for (const u of tideCards(c)) yield* c.addCharge(u, 1); })],
     art: ['mage', pal('tide', { c: 0x2a1048, c2: 0xeefaff, hat: 'point', staff: true })],
   }),
-  U('mr_wolf', 'Moonrise Wolf', 'tide', 'Beast', 4, 1700, 2500, 'rare', {
-    ...mr(), text: 'Gains 200 ATK for each Charge on Moonrise cards you control.',
-    fx: [aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 200 * moonCharge(s, src.side) } : null))],
+  U('st_wolf', 'Silvertide Wolf', 'tide', 'Beast', 4, 1700, 2500, 'rare', {
+    ...st(), text: 'Gains 200 ATK for each Charge on Silvertide cards you control.',
+    fx: [aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 200 * tideCharge(s, src.side) } : null))],
     art: ['beast', pal('tide', { c: 0x9fe3ff, c2: 0x2a1048, ears: 'point', tail: 'bushy' })],
   }),
-  U('mr_selenia', 'Selenia, the Full Moon', 'tide', 'Fairy', 8, 2800, 6000, 'legendary', {
-    ...mr(), limit: 1, text: 'At the start of your turn: put 2 Charge on this card.\nAct: Spend 3 Charge from this card: destroy 1 card your opponent controls.',
+  U('st_selenia', 'Selenia, the Full Moon', 'tide', 'Fairy', 8, 2800, 6000, 'legendary', {
+    ...st(), limit: 1, text: 'At the start of your turn: put 2 Charge on this card.\nAct: Spend 3 Charge from this card: destroy 1 card your opponent controls.',
     fx: [
       atStart(function* (c) { yield* c.addCharge(c.uid, 2); }),
       act(function* (c) { if (yield* c.spendCharge(c.uid, 3)) { if (live(c, c.target)) yield* c.destroy(c.target); } }, { target: oppField(), cond: (c) => c.counters(c.uid) >= 3 }),
     ],
     art: ['knight', pal('tide', { c: 0xeefaff, c2: 0xffe066, helm: 'crown', wings: true, size: 1.45 })],
   }),
-  S('mr_eclipse', 'Lunar Eclipse', 'normal', 'rare', {
-    ...mr(), text: 'Put 2 Charge on each Moonrise card you control.',
-    fx: [cast(function* (c) { for (const u of moonCards(c)) yield* c.addCharge(u, 2); }, { cond: (c) => moonCards(c).length > 0 })],
+  S('st_eclipse', 'Lunar Eclipse', 'normal', 'rare', {
+    ...st(), text: 'Put 2 Charge on each Silvertide card you control.',
+    fx: [cast(function* (c) { for (const u of tideCards(c)) yield* c.addCharge(u, 2); }, { cond: (c) => tideCards(c).length > 0 })],
     art: ['icon', { i: 'moon', c: 0xeefaff, c2: 0x15101f, a: 0xffe066 }],
   }),
-  S('mr_hightide', 'High Tide Night', 'terrain', 'rare', {
-    ...mr(), text: 'Moonrise units gain 200 ATK.\nAt the start of its controller\'s turn: put 1 Charge on each Moonrise card they control.',
-    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isArch(t, 'moonrise') ? { atk: 200 } : null)),
-      atStart(function* (c) { for (const u of moonCards(c)) yield* c.addCharge(u, 1); }, { cond: (c) => moonCards(c).length > 0 })],
+  S('st_hightide', 'High Tide Night', 'terrain', 'rare', {
+    ...st(), text: 'Silvertide units gain 200 ATK.\nAt the start of its controller\'s turn: put 1 Charge on each Silvertide card they control.',
+    fx: [cast(function* () {}), aura((s, src, t) => (unitUp(t) && isArch(t, 'silvertide') ? { atk: 200 } : null)),
+      atStart(function* (c) { for (const u of tideCards(c)) yield* c.addCharge(u, 1); }, { cond: (c) => tideCards(c).length > 0 })],
     art: ['icon', { i: 'wave', c: 0xeefaff, c2: 0x1a1f38, a: 0xffe066 }],
   }),
-  S('mr_waning', 'Waning Gift', 'quick', 'common', {
-    ...mr(), text: 'Spend 1 Charge from a Moonrise card you control: draw 1 card.',
-    fx: [cast(function* (c) { if (yield* spendMoon(c, 1)) yield* c.draw(1); }, { cond: (c) => moonCharge(c.s, c.me) >= 1 })],
+  S('st_waning', 'Waning Gift', 'quick', 'common', {
+    ...st(), text: 'Spend 1 Charge from a Silvertide card you control: draw 1 card.',
+    fx: [cast(function* (c) { if (yield* spendTide(c, 1)) yield* c.draw(1); }, { cond: (c) => tideCharge(c.s, c.me) >= 1 })],
     art: ['icon', { i: 'star', c: 0xeefaff, c2: 0x2a1048, a: 0xffffff }],
   }),
-  T('mr_moonfall', 'Moonfall', 'normal', 'common', {
-    ...mr(), text: 'When an opponent\'s unit declares an attack: spend 2 Charge from Moonrise cards you control; destroy the attacker.',
-    fx: [onAttack(function* (c, a) { if ((yield* spendMoon(c, 2)) && live(c, a)) yield* c.destroy(a); }, (c) => moonCharge(c.s, c.me) >= 2)],
+  T('st_moonfall', 'Moonfall', 'normal', 'common', {
+    ...st(), text: 'When an opponent\'s unit declares an attack: spend 2 Charge from Silvertide cards you control; destroy the attacker.',
+    fx: [onAttack(function* (c, a) { if ((yield* spendTide(c, 2)) && live(c, a)) yield* c.destroy(a); }, (c) => tideCharge(c.s, c.me) >= 2)],
     art: ['icon', { i: 'comet', c: 0xeefaff, c2: 0x15101f, a: 0xffe066 }],
   }),
-  M('mr_leviathan', 'Moonrise Leviathan', 'tide', 'Serpent', 7, 2400, 6000, 'epic', { min: 2, some: (d) => d.arch === 'moonrise' }, {
-    ...mr(), text: 'Stack: 2 or more units, including a Moonrise unit, with Tiers totalling 7.\nArrive: Put 3 Charge on this card.\nGains 300 ATK for each Charge on it.',
+  M('st_leviathan', 'Silvertide Leviathan', 'tide', 'Serpent', 7, 2400, 6000, 'epic', { min: 2, some: (d) => d.arch === 'silvertide' }, {
+    ...st(), text: 'Stack: 2 or more units, including a Silvertide unit, with Tiers totalling 7.\nArrive: Put 3 Charge on this card.\nGains 300 ATK for each Charge on it.',
     fx: [arrive(function* (c) { yield* c.addCharge(c.uid, 3); }), aura((s, src, t) => (t.uid === src.uid && unitUp(t) ? { atk: 300 * (t.counters || 0) } : null))],
     art: ['serpent', pal('tide', { c: 0x2a1048, c2: 0xeefaff, crown: true, size: 1.4 })],
   }),
 ];
+
+// Card ids that changed when the Charge cards left Moonrise for Silvertide (saves are moved over).
+export const RENAMED_TIDE = {
+  mr_crescent: 'st_crescent', mr_tidewitch: 'st_witch', mr_wolf: 'st_wolf', mr_selenia: 'st_selenia', mr_eclipse: 'st_eclipse',
+  mr_hightide: 'st_hightide', mr_waning: 'st_waning', mr_moonfall: 'st_moonfall', mr_leviathan: 'st_leviathan',
+};
 
 function castSummonDeck() {
   return cast(function* (c) { yield* c.summonFrom('deck', UF('mischief')); }, { cond: (c) => c.canSummonFrom('deck', UF('mischief')) });
@@ -417,7 +447,8 @@ export const ARCHES_TIDE = {
   vrealm: { name: 'Virtual Realm', el: 'tide', blurb: 'Wyrms and seers who banish each other to appear, and return from banishment.' },
   mischief: { name: 'Mischief Kids', el: 'tide', blurb: 'Kids who Bond together and tag each other in and out.' },
   serprite: { name: 'Serpent Rite', el: 'tide', blurb: 'Shrine priests who offer themselves to Rite Summon the serpent gods.' },
-  moonrise: { name: 'Moonrise', el: 'tide', blurb: 'Moon creatures that gather Charge every turn and spend it on power.' },
+  moonrise: { name: 'Moonrise', el: 'tide', blurb: 'Moon creatures that summon themselves when you draw them, and the draw power to find them on either turn.' },
+  silvertide: { name: 'Silvertide', el: 'tide', blurb: 'Moonlit sea creatures that gather Charge every turn and spend it on power.' },
 };
 export const DECKS_TIDE = buildDecks(LIST, {
   nightparade: { name: 'Night Parade March', master: 'Night Parade Hundred Demons', mascot: 'np_nurarihyon', blurb: 'Pay LP and the yokai keep coming back.' },
@@ -425,7 +456,8 @@ export const DECKS_TIDE = buildDecks(LIST, {
   vrealm: { name: 'Virtual Realm Link', master: 'Virtual Realm Empire', mascot: 'vr_qilin', blurb: 'Banish one card to call the next.' },
   mischief: { name: 'Mischief Kids Club', master: 'Mischief Rocket Party', mascot: 'pk_rocketlord', blurb: 'Kids who Bond, fall and tag back in.' },
   serprite: { name: 'Serpent Rite Shrine', master: 'Serpent Rite Eight Heads', mascot: 'sr_orochi', blurb: 'Offer the faithful, summon the serpent gods.' },
-  moonrise: { name: 'Moonrise Tide', master: 'Moonrise Full Moon', mascot: 'mr_selenia', blurb: 'Every turn the moon grows, and so do they.' },
+  moonrise: { name: 'Moonrise Tide', master: 'Moonrise Full Moon', mascot: 'mr_dancer', blurb: 'Draw, and the moon creatures you draw summon themselves.' },
+  silvertide: { name: 'Silvertide Shore', master: 'Silvertide Full Moon', mascot: 'st_selenia', blurb: 'Every turn the moon grows, and so do they.' },
 });
 export const SOLO_TIDE = buildSolo(LIST, {
   nightparade: { path: 'The Night Parade', people: [['Kappa', 'Pond Imp', 'Kappa bows politely, then drags you under.'], ['Yuki', 'Snow Woman', 'Yuki\'s breath freezes duelists mid-turn.'], ['Gasha', 'Bone Giant', 'A skeleton of a thousand lost duels.'], ['Nurarihyon', 'Lord of Yokai', 'He walks into your home and you offer him tea.']] },
@@ -433,5 +465,20 @@ export const SOLO_TIDE = buildSolo(LIST, {
   vrealm: { path: 'The Virtual Realm', people: [['Shenshen', 'Avatar', 'Shenshen logs in and out of reality.'], ['Lulu', 'Seer', 'Lulu sees the cards you banished.'], ['Xiezhi', 'Judge', 'Xiezhi judges, and banishes.'], ['Qilin', 'Emperor', 'The realm\'s emperor, rendered in full detail.']] },
   mischief: { path: 'The Mischief Clubhouse', people: [['Lampy', 'Prankster', 'Lampy sets your cards on fire for fun.'], ['Ripple', 'Splasher', 'Ripple soaks your hand, then laughs.'], ['Bandleader', 'Ringleader', 'He tags in a new kid every turn.'], ['Rocket Lord', 'Big Kid', 'Three kids in a rocket costume.']] },
   serprite: { path: 'The Serpent Shrine', people: [['Priestess', 'Acolyte', 'She sweeps the shrine and feeds the snakes.'], ['Shrine Maiden', 'Maiden', 'She offers herself and smiles about it.'], ['Kusanagi', 'Serpent Blade', 'A sword with a serpent\'s temper.'], ['Orochi', 'Eight Heads', 'Eight heads, eight appetites.']] },
-  moonrise: { path: 'The Moonlit Bay', people: [['Hare', 'Moon Rabbit', 'The hare pounds moon-cakes and counts the turns.'], ['Tide Witch', 'Witch', 'She pulls the tide with a silver thread.'], ['Moon Wolf', 'Hunter', 'It howls louder every night.'], ['Selenia', 'Full Moon', 'At full moon, nothing stands against her.']] },
+  moonrise: { path: 'The Moonlit Casino', rewards: ['mr_hare', 'mr_lynx', 'mr_harvest', 'mr_dancer'], mascot: 'mr_dancer', people: [['Hare', 'Moon Rabbit', 'The hare deals the cards and counts the draws.'], ['Moon Lynx', 'Moonrise', 'Draw her and she pounces straight off the deck.'], ['Harvest Wolf', 'Moonrise', 'Every card it draws makes it hungrier.'], ['Veil Dancer', 'Moonrise', 'She trades a card for the stage, then draws another.']] },
+  silvertide: { path: 'The Moonlit Bay', people: [['Pup', 'Silvertide', 'The pup fetches whatever the tide brings in.'], ['Tide Witch', 'Witch', 'She pulls the tide with a silver thread.'], ['Moon Wolf', 'Hunter', 'It howls louder every night.'], ['Selenia', 'Full Moon', 'At full moon, nothing stands against her.']] },
 });
+// Exact Silvertide lists (padded with the plan's generics; the Champion Forge to 20).
+export const EXACT_TIDE = {
+  silvertide: {
+    starter: {
+      main: [['st_pup', 3], ['st_crescent', 3], ['st_jelly', 3], ['st_witch', 3], ['st_wolf', 3], ['st_selenia', 1], ['st_eclipse', 3], ['st_hightide', 3], ['st_waning', 3], ['st_moonfall', 3]],
+      forge: [['st_leviathan', 2]],
+    },
+    champion: {
+      name: 'Silvertide Full Moon',
+      main: [['st_pup', 3], ['st_crescent', 3], ['st_jelly', 3], ['st_witch', 3], ['st_wolf', 3], ['st_selenia', 1], ['st_eclipse', 3], ['st_hightide', 3], ['st_waning', 3], ['st_moonfall', 3]],
+      forge: [['st_leviathan', 3]],
+    },
+  },
+};

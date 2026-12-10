@@ -19,7 +19,10 @@ import { COLLECTIBLE, ARCHES, ELEMENTS, cardLimit } from './cards.js';
 // ------------------------------------------------------------------ the generic cards
 // Main-deck cards any deck may run, with how many copies a deck takes. Some come from an archetype
 // but work in any deck.
-const DRAW = [['vs_bloodrite', 3], ['ht_grudgeimp', 2], ['mg_echo', 2], ['vs_feast', 2]];
+// Desperate Wish and Swarm Scout may go in hand-built lists, but are not used to fill decks (ORDER).
+// Desperate Wish banishes the top 6 cards of the deck as its cost, so it only suits decks that gain from
+// banished cards (Blink) or do not mind losing them, never one that needs its key cards in play.
+const DRAW = [['vs_bloodrite', 3], ['ht_grudgeimp', 2], ['mg_echo', 2], ['vs_feast', 2], ['n_wish', 2], ['ht_swarmscout', 1]];
 const ANSWERS = [
   ['ht_gamma', 2], ['ht_bell', 2], ['ht_ogre', 2], ['t_siren', 2], ['mg_dragon', 2], ['ht_reaper', 2],
   ['ht_puff', 2], ['ht_marsh', 2], ['py_coil', 2], ['n_nullwisp', 2],

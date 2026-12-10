@@ -541,6 +541,11 @@ const CHAMP_PICKS = {
   lunarcat: { lc_dance: 3, mg_dragon: 1 },
   telewarp: { tw_allure: 2 }, // a full archetype: one slot more for a generic boss
 };
+// Generic cards that work as part of a deck's own engine: both its Starter and Champion lists run
+// them on top of the generic cards for its plan, in place of the archetype's least useful copies.
+const ENGINE_PICKS = {
+  blink: [['n_wish', 3]], // Desperate Wish banishes 6 cards for its cost, and Blink gains from banished cards
+};
 // How much each extra copy of a card is worth less than the one before.
 const COPY_STEP = 1.5;
 // The lowest score a copy needs to make the list.
@@ -561,6 +566,7 @@ function championOf(arch, starter, name) {
   for (const id of PARTNERS[arch] || []) if (CARDS[id] && !pool.includes(id)) pool.push(id);
   const copies = [];
   const count = {};
+  for (const [id, n] of ENGINE_PICKS[arch] || []) count[id] = Math.min(n, cardLimit(id));
   for (const id of pool) {
     const cap = Math.min(champCopies(CARDS[id]), cardLimit(id));
     if (id in picks) { if (picks[id] > 0) count[id] = Math.min(picks[id], cardLimit(id)); continue; }
@@ -584,7 +590,8 @@ const order = (id) => ({ unit: 0, spell: 1, trap: 2 }[CARDS[id].kind] ?? 3) * 2 
 for (const [arch, d] of Object.entries(STARTERS)) {
   const plan = planOf(arch);
   d.plan = plan;
-  d.main = refineList(arch, d.main, Math.max(40, d.main.length), { starter: true, plan, reserve: RESERVE.starter[plan] });
+  const engine = expand(ENGINE_PICKS[arch] || []), size = Math.max(40, d.main.length);
+  d.main = [...refineList(arch, d.main.filter((id) => !engine.includes(id)), size - engine.length, { starter: true, plan, reserve: RESERVE.starter[plan] }), ...engine];
   d.forge = forgeFor(arch, d.main, plan, { starter: true, base: d.forge });
 }
 for (const arch of Object.keys(STARTERS)) MASTER[arch] = championOf(arch, STARTERS[arch], (MASTER[arch] && MASTER[arch].name) || `${STARTERS[arch].name} Elite`);

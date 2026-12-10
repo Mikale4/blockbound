@@ -2,13 +2,14 @@
 //   Afterglow   lumen sprites that banish themselves to search, Tune Summon, and walk back out of
 //               banishment; a second engine lives in the center unit zone
 //   Patchwork   a Bond toolbox stitched together from plush Beasts, with Scales that come back
-//   Moonrise    a hand trap that draws when your opponent adds cards, units that reveal themselves
-//               when drawn, and Rank 4s you can Stack on your opponent's turn
+//   Moonrise    draw on both turns: hand traps that draw off the opponent's plays, draw Spells and a
+//               Terrain that cycles cards; units that reveal and summon themselves when drawn, and Rank 4s
+//               you can Stack on your opponent's turn (its old Charge cards are now Silvertide)
 //   Jubilee     two Terrains, a Prize token for your opponent, and Tune Summons from a Trap
 import { CARDS, stackKind, slotLocked } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, watch, handAct, quick, canSelf, self, isArch, unitUp,
-  U, M, B, S, T, reforge, reveal, flash, backAct, theirMain, atStart, leave,
+  U, M, B, S, T, reforge, reveal, flash, backAct, theirMain, atStart, leave, echo, summoned,
 } from './cardkit.js';
 import { A, UF, setTrap, arriveSearch, buildDecks, buildSolo, scaleFx, scaleText, scalesOf } from './nxkit.js';
 import { starterOf } from './set-cx-a.js';
@@ -46,8 +47,19 @@ const ptRendPool = (c) => [...ptHandField(c), ...c.units(c.opp)];
 const rendReady = (c) => c.units(c.opp).length > c.units(c.me).length || c.units(c.opp).some((u) => c.d(u).mono);
 
 // ================================================================ Moonrise helpers
-const moonCards = (c) => [...c.units(c.me, { arch: 'moonrise' }), ...c.backs(c.me, { arch: 'moonrise' })];
 const RANK4 = (o = {}) => ({ rank: 4, min: 2, max: 3, some: (d) => d.arch === 'moonrise', ...o });
+const moonRank = (c) => c.units(c.me, { arch: 'moonrise' }).some((u) => stackKind(c.d(u)) === 'rank');
+// Cards that can go on the bottom of the deck: from the hand, or face-up cards you control that are
+// not Forge units, tokens or a Terrain.
+const toBottomPool = (c, not = null) => [
+  ...c.hand(c.me).filter((u) => u !== not),
+  ...[...c.units(c.me), ...c.backs(c.me)].filter((u) => u !== not && c.faceUp(u) && !c.d(u).mono && !c.d(u).token),
+];
+function* bottomOne(c, pool, prompt = 'Put 1 card on the bottom of your deck') {
+  const [u] = yield* c.choose(pool, { kind: 'pick', ai: 'low', prompt });
+  if (u != null) yield* c.toDeckBottom(u);
+  return u;
+}
 // Reveal: when you draw this card outside your Draw Phase (by a card effect), summon it.
 const revealSummon = (then) => reveal(function* (c) { if ((yield* c.summon(c.uid)) && then) yield* then(c); }, { nameOnce: true, cond: (c) => canSelf(c) });
 const REVEAL = 'Reveal: When you draw this card by a card effect (not in your Draw Phase): summon it';
@@ -246,7 +258,26 @@ const LIST = [
     art: ['serpent', pal('grove', { c: 0xc8a27a, c2: 0xff9fb8, a: 0x4f9a3e, crown: true, size: 1.4 })],
   }),
 
-  // ================================================================ MOONRISE (new support)
+  // ================================================================ MOONRISE (draw and reveal; Moonrise Hare is in set-nx-tide.js)
+  // Hand traps that draw off the opponent's plays (Forge summons, unit effects, searches): each draw on
+  // their turn can reveal a unit.
+  U('mr_moth', 'Moonrise Lantern Moth', 'tide', 'Insect', 2, 600, 1000, 'epic', {
+    ...mr(), text: 'Flash: When your opponent summons a Forge unit: draw 2 cards. Once per turn by name.',
+    fx: [flash('summon', function* (c) { yield* c.draw(2); }, {
+      nameOnce: true,
+      cond: (c) => { const u = summoned(c); return u != null && !!c.s.cards[u] && !!c.d(u).mono && c.deck(c.me).length >= 2; },
+    })],
+    art: ['insect', pal('tide', { c: 0x2a1048, c2: 0xffe066, kind: 'moth', size: 0.6 })],
+  }),
+  U('mr_heron', 'Moonrise Night Heron', 'tide', 'Bird', 3, 1100, 1600, 'epic', {
+    ...mr(), text: 'Flash: During your opponent\'s turn: for the rest of this turn, each time your opponent activates a unit effect, draw 1 card (up to 2 times). Once per turn by name.',
+    fx: [flash('any', function* (c) { c.watchTurn(); }, {
+      nameOnce: true, cond: (c) => c.s.active === c.opp,
+      watch: { on: 'activate', max: 2, cond: (c) => c.extra.player === c.opp && c.extra.kind === 'unit', run: function* (c) { yield* c.draw(1); } },
+      aiValue: (c) => (theirMain(c) ? 0.85 : 0.3),
+    })],
+    art: ['bird', pal('tide', { c: 0xeefaff, c2: 0x2a1048, a: 0xffe066, crest: true })],
+  }),
   U('mr_omen', 'Moonrise Omen', 'tide', 'Spirit', 2, 500, 1200, 'epic', {
     ...mr(), text: 'Flash: During your opponent\'s turn: for the rest of this turn, each time your opponent adds cards from their deck, grave or banished cards to their hand by a card effect, draw 1 card (up to 3 times). One effect that adds several cards at once counts once. Draws, and cards returned from the field to the hand, do not count. Once per turn by name.',
     fx: [flash('any', function* (c) { c.watchTurn(); }, {
@@ -271,9 +302,46 @@ const LIST = [
     fx: [revealSummon(function* (c) { if (c.canSummonFrom('deck', UF('moonrise', { maxTier: 4 }))) yield* c.summonFrom('deck', UF('moonrise', { maxTier: 4 })); })],
     art: ['beast', pal('tide', { c: 0xc9c3b5, c2: 0xeefaff, a: 0xffe066, ears: 'point', horns: true })],
   }),
+  // A Tier 7 that trades a card for the stage: it can summon itself from the hand by putting another card
+  // on the bottom of the deck, and it draws when it arrives.
+  U('mr_dancer', 'Moonrise Veil Dancer', 'tide', 'Mage', 7, 2500, 4000, 'epic', {
+    ...mr(), text: `${REVEAL}. Once per turn by name.\nHand Act: Put 1 other card from your hand, or 1 face-up card you control, on the bottom of your deck; summon this card. Once per turn by name.\nArrive: Draw 1 card. Once per turn by name.`,
+    fx: [
+      revealSummon(null),
+      handAct(function* (c) {
+        if ((yield* bottomOne(c, toBottomPool(c, c.uid))) != null && canSelf(c)) yield* c.summon(c.uid);
+      }, { nameOnce: true, cond: (c) => canSelf(c) && toBottomPool(c, c.uid).length > 0 }),
+      arrive(function* (c) { yield* c.draw(1); }, { nameOnce: true, cond: (c) => c.deck(c.me).length > 0 }),
+    ],
+    art: ['mage', pal('tide', { c: 0xeefaff, c2: 0x2a1048, a: 0xffe066, hat: 'crown', staff: true, size: 1.2 })],
+  }),
+  // Draw Spells: each draw can reveal a unit.
+  S('mr_wager', 'Moonlit Wager', 'normal', 'rare', {
+    ...mr(), text: 'Draw 2 cards, then put 1 card from your hand on the bottom of your deck. Once per turn by name.',
+    fx: [cast(function* (c) { yield* c.draw(2); if (c.hand(c.me).length) yield* bottomOne(c, c.hand(c.me)); }, { nameOnce: true, cond: (c) => c.deck(c.me).length >= 2 })],
+    art: ['icon', { i: 'dice', c: 0xeefaff, c2: 0x2a1048, a: 0xffe066 }],
+  }),
+  S('mr_luckystar', 'Moonrise Lucky Star', 'quick', 'rare', {
+    ...mr(), text: 'Draw 1 card. If you control a Moonrise Rank unit, draw 2 cards instead. Once per turn by name.',
+    fx: [cast(function* (c) { yield* c.draw(moonRank(c) ? 2 : 1); }, { nameOnce: true, cond: (c) => c.deck(c.me).length >= 2 })],
+    art: ['icon', { i: 'star', c: 0xffe066, c2: 0x2a1048, a: 0xeefaff }],
+  }),
+  S('mr_market', 'Moonrise Night Market', 'terrain', 'rare', {
+    ...mr(), text: 'Moonrise units you control gain 300 ATK.\nAct (once per turn): Put 1 card from your hand on the bottom of your deck; draw 1 card.',
+    fx: [
+      cast(function* () {}),
+      aura((s, src, t) => (unitUp(t) && t.side === src.side && isArch(t, 'moonrise') ? { atk: 300 } : null)),
+      act(function* (c) { if ((yield* bottomOne(c, c.hand(c.me), 'Put 1 card from your hand on the bottom of your deck')) != null) yield* c.draw(1); },
+        { once: true, cond: (c) => c.hand(c.me).length > 0 && c.deck(c.me).length > 0 }),
+    ],
+    art: ['icon', { i: 'lantern', c: 0xffe066, c2: 0x1a1f38, a: 0xeefaff }],
+  }),
   T('mr_tidecall', 'Moonrise Tidecall', 'normal', 'rare', {
-    ...mr(), text: 'Rank Stack 1 Moonrise Rank unit from your Forge, using units you control. You can activate this during your opponent\'s turn, up to their End Phase.',
-    fx: [cast(function* (c) { yield* c.stackFromForge({ arch: 'moonrise' }); }, { when: 'any', cond: (c) => c.canStackFromForge({ arch: 'moonrise' }) })],
+    ...mr(), text: 'Rank Stack 1 Moonrise Rank unit from your Forge, using units you control. You can activate this during your opponent\'s turn, up to their End Phase.\nEcho: Banish this card from your grave; draw 1 card. Once per turn by name.',
+    fx: [
+      cast(function* (c) { yield* c.stackFromForge({ arch: 'moonrise' }); }, { when: 'any', cond: (c) => c.canStackFromForge({ arch: 'moonrise' }) }),
+      echo(function* (c) { yield* c.banish(c.uid); yield* c.draw(1); }, { nameOnce: true, cond: (c) => c.deck(c.me).length > 0 && c.canBanish(c.uid) }),
+    ],
     art: ['icon', { i: 'wave', c: 0xeefaff, c2: 0x2a1048, a: 0xffe066 }],
   }),
   M('mr_ebbqueen', 'Moonrise Ebb Queen', 'tide', 'Mage', 4, 2200, 4200, 'epic', RANK4(), {
@@ -282,12 +350,16 @@ const LIST = [
     art: ['mage', pal('tide', { c: 0x2a1048, c2: 0x9fe3ff, a: 0xffe066, hat: 'crown', staff: true })],
   }),
   M('mr_harvest', 'Moonrise Harvest Wolf', 'tide', 'Beast', 4, 2500, 4000, 'epic', RANK4(), {
-    ...mr(), text: 'Rank Stack 4: 2 or 3 Tier 4 units, including a Moonrise unit. It enters with 1 Charge for each.\nAt the start of your turn: put 1 Charge on this card.\nAct (once per turn): Remove 1 Charge; this turn, this card gains 1000 ATK and can attack directly.',
+    ...mr(), text: 'Rank Stack 4: 2 or 3 Tier 4 units, including a Moonrise unit. It enters with 1 Charge for each.\nQuick (once per turn, either player\'s turn): Remove 1 Charge; draw 1 card. If it is a Moonrise card, this card gains 1000 ATK until the end of this turn, and if it is your turn it can attack directly.',
     fx: [
-      atStart(function* (c) { yield* c.addCharge(c.uid, 1); }),
-      act(function* (c) { yield* c.buff(c.uid, 1000, 0, { kw: ['swift'] }); }, { cost: { counters: 1 }, cond: (c) => c.s.active === c.me }),
+      quick('any', function* (c) {
+        // The card drawn is the top of the deck (it may reveal and summon itself: it still counts).
+        const deck = c.s.players[c.me].deck, got = deck[deck.length - 1];
+        yield* c.draw(1);
+        if (c.s.cards[got] && c.d(got).arch === 'moonrise' && c.onField(c.uid)) yield* c.buff(c.uid, 1000, 0, c.s.active === c.me ? { kw: ['swift'] } : {});
+      }, { cost: { counters: 1 }, cond: (c) => c.s.players[c.me].deck.length > 0 }),
     ],
-    art: ['beast', pal('tide', { c: 0x9fe3ff, c2: 0x2a1048, a: 0xffe066, ears: 'point', tail: 'bushy', size: 1.25 })],
+    art: ['beast', pal('tide', { c: 0x2a1048, c2: 0xffe066, a: 0xeefaff, ears: 'point', tail: 'bushy', horns: true, size: 1.25 })],
   }),
 
   // ================================================================ JUBILEE (Ember carnival)
@@ -434,13 +506,20 @@ export const EXACT_CX_C = {
     },
   },
   moonrise: {
-    starter: starterOf([['mr_omen', 3], ['mr_owl', 3], ['mr_lynx', 2], ['mr_stag', 3], ['mr_hare', 3], ['mr_tidewitch', 2], ['mr_wolf', 2], ['mr_crescent', 1], ['mr_hightide', 2], ['mr_tidecall', 3], ['mr_moonfall', 2], ['mr_waning', 1]],
-      [['mr_ebbqueen', 2], ['mr_harvest', 2], ['mr_leviathan', 1]]),
+    // Draw on both turns: Moonrise's own draw cards, then the generic draw Spells (Blood Rite, Crimson
+    // Feast) and draw hand traps (Swarm Scout, Grudge Imp, Echo Sprite). Every draw can reveal a unit.
+    // No Desperate Wish: it banishes 6 cards off the top, and Moonrise wants to draw those units
+    // (it has no way to get banished cards back).
+    starter: starterOf([['mr_hare', 3], ['mr_omen', 3], ['mr_moth', 3], ['mr_heron', 2], ['mr_owl', 3], ['mr_lynx', 3], ['mr_stag', 3], ['mr_dancer', 2],
+      ['mr_wager', 3], ['mr_luckystar', 2], ['mr_market', 1], ['mr_tidecall', 3],
+      ['vs_bloodrite', 2], ['vs_feast', 2], ['ht_swarmscout', 1], ['ht_grudgeimp', 2], ['mg_echo', 2]],
+    [['mr_ebbqueen', 2], ['mr_harvest', 2]]),
     champion: {
       name: 'Moonrise Omen Night',
-      main: [['mr_omen', 3], ['mr_owl', 3], ['mr_lynx', 3], ['mr_stag', 3], ['mr_hare', 3], ['mr_tidewitch', 2], ['mr_wolf', 2], ['mr_selenia', 1], ['mr_hightide', 2], ['mr_tidecall', 3], ['mr_moonfall', 1],
-        ['ht_gamma', 2], ['ht_ogre', 3], ['ht_bell', 2], ['ht_reaper', 3], ['n_nullwisp', 2], ['mg_echo', 2]],
-      forge: [['mr_ebbqueen', 3], ['mr_harvest', 3], ['mr_leviathan', 1]],
+      main: [['mr_hare', 3], ['mr_omen', 3], ['mr_moth', 2], ['mr_heron', 1], ['mr_owl', 3], ['mr_lynx', 3], ['mr_stag', 3], ['mr_dancer', 2],
+        ['mr_wager', 3], ['mr_luckystar', 3], ['mr_market', 1], ['mr_tidecall', 3],
+        ['vs_bloodrite', 3], ['vs_feast', 2], ['ht_swarmscout', 1], ['ht_grudgeimp', 2], ['mg_echo', 2]],
+      forge: [['mr_ebbqueen', 3], ['mr_harvest', 3]],
     },
   },
   jubilee: {

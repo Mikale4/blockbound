@@ -159,12 +159,12 @@ const LIST = [
     art: ['icon', { i: 'cards', c: 0xd8432f, c2: 0x2e1f4a, a: 0xffe066 }],
   }),
   S('n_wish', 'Desperate Wish', 'normal', 'rare', {
-    text: 'Banish the top 6 cards of your deck; draw 2 cards. Once per turn by name.',
+    text: 'Banish the top 6 cards of your deck; draw 2 cards.',
     fx: [cast(function* (c) {
       const deck = c.s.players[c.me].deck;
       yield* c.banish(deck.slice(-6));
       yield* c.draw(2);
-    }, { nameOnce: true, cond: (c) => c.deck(c.me).length >= 10 })],
+    }, { cond: (c) => c.deck(c.me).length >= 10 })],
     art: ['icon', { i: 'star', c: 0xffe066, c2: 0x3a1f5f, a: 0xff86dd }],
   }),
 

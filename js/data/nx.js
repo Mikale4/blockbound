@@ -1,7 +1,7 @@
 // The newest archetypes (set 'nx'), gathered from their set files by Element: the cards, the
 // archetype list, the starter and champion decks, and the Solo paths.
 import { NX_EMBER_SET, ARCHES_EMBER, DECKS_EMBER, SOLO_EMBER } from './set-nx-ember.js';
-import { NX_TIDE_SET, ARCHES_TIDE, DECKS_TIDE, SOLO_TIDE } from './set-nx-tide.js';
+import { NX_TIDE_SET, ARCHES_TIDE, DECKS_TIDE, SOLO_TIDE, EXACT_TIDE } from './set-nx-tide.js';
 import { NX_GROVE_SET, ARCHES_GROVE, DECKS_GROVE, SOLO_GROVE } from './set-nx-grove.js';
 import { NX_STONE_SET, ARCHES_STONE, DECKS_STONE, SOLO_STONE } from './set-nx-stone.js';
 import { NX_LUMEN_SET, ARCHES_LUMEN, DECKS_LUMEN, SOLO_LUMEN } from './set-nx-lumen.js';
@@ -28,7 +28,7 @@ const PARTS = [
   // Blockbound Originals (set 'bb'): the five decks a new player chooses from.
   { set: BB_SET, arches: ARCHES_BB, decks: DECKS_BB, solo: SOLO_BB },
   { set: NX_EMBER_SET, arches: ARCHES_EMBER, decks: DECKS_EMBER, solo: SOLO_EMBER },
-  { set: NX_TIDE_SET, arches: ARCHES_TIDE, decks: DECKS_TIDE, solo: SOLO_TIDE },
+  { set: NX_TIDE_SET, arches: ARCHES_TIDE, decks: DECKS_TIDE, solo: SOLO_TIDE, exact: EXACT_TIDE },
   { set: NX_GROVE_SET, arches: ARCHES_GROVE, decks: DECKS_GROVE, solo: SOLO_GROVE },
   { set: NX_STONE_SET, arches: ARCHES_STONE, decks: DECKS_STONE, solo: SOLO_STONE },
   { set: NX_LUMEN_SET, arches: ARCHES_LUMEN, decks: DECKS_LUMEN, solo: SOLO_LUMEN },

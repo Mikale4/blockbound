@@ -81,18 +81,24 @@ const TERMS = [
 export const KEYWORDS = KW;
 
 // Art for a small card is drawn (a 3D render) only once the card comes near the screen, so a list of
-// hundreds of cards does not queue hundreds of renders.
+// hundreds of cards does not queue hundreds of renders, and it is let go again once the card is far off
+// screen, so scrolling a list of every card does not keep thousands of images in memory.
 let lazyObs = null;
 function lazyArt(img, id) {
   if (typeof IntersectionObserver === 'undefined') { withArt(id, (url) => { img.src = url; }); return; }
   lazyObs ||= new IntersectionObserver((entries) => {
     for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      lazyObs.unobserve(e.target);
-      const im = e.target.firstChild;
-      withArt(e.target.dataset.art, (url) => { im.src = url; }, true);
+      const box = e.target, im = box.firstChild;
+      if (e.isIntersecting) {
+        box.dataset.near = '1';
+        if (!im.getAttribute('src')) withArt(box.dataset.art, (url) => { if (box.dataset.near === '1') im.src = url; }, true);
+      } else {
+        box.dataset.near = '';
+        if (im.getAttribute('src')) im.removeAttribute('src');
+        if (!box.isConnected) lazyObs.unobserve(box);
+      }
     }
-  }, { rootMargin: '240px' });
+  }, { rootMargin: '600px' });
   img.parentNode.dataset.art = id; // watch the art box: it has a size even before the image does
   lazyObs.observe(img.parentNode);
 }
@@ -116,8 +122,8 @@ export function cardEl(id, { size = 's', atk = null, hp = null, maxHp = null, co
   const art = h('div.c-art', img);
   const ready = artReady(id);
   if (ready) img.src = ready;
-  else if (size === 's') lazyArt(img, id); // small cards come in long lists: draw art only once on screen
-  else withArt(id, (url) => { img.src = url; }, true);
+  if (size === 's') lazyArt(img, id); // small cards come in long lists: art only while near the screen
+  else if (!ready) withArt(id, (url) => { img.src = url; }, true);
   el.append(
     h('div.c-head', h('span.c-name', d.name), d.el ? h('i.c-gem') : null),
     d.kind === 'unit' ? h('div.c-tier', Array.from({ length: d.tier }, () => h('i'))) : h('div.c-tier.none'),

@@ -84,6 +84,43 @@ export function effectTags(id) {
   return out;
 }
 
+// A card grid that builds its tiles a page at a time as its scroller nears the end, so a list of every
+// card in the game opens at once instead of building thousands of tiles up front.
+//   const pg = pagedGrid(grid, scroller, tileFor)
+//   pg.set(ids, y)  show these ids (tile elements come from tileFor and may be reused), built far enough
+//                   to scroll to y
+//   pg.built()      the ids whose tiles are in the grid now
+export function pagedGrid(grid, scroller, tileFor, { page = 96, ahead = 900 } = {}) {
+  let ids = [], n = 0;
+  const end = h('div.grid-end');
+  // Only a grid that is on screen is measured; a hidden or detached one keeps its first page.
+  const shown = () => scroller.isConnected && scroller.clientHeight > 0 && end.offsetParent !== null;
+  const near = () => end.getBoundingClientRect().top - scroller.getBoundingClientRect().top < scroller.clientHeight + ahead;
+  function grow() {
+    const frag = document.createDocumentFragment();
+    const to = Math.min(ids.length, n + page);
+    for (; n < to; n++) frag.append(tileFor(ids[n]));
+    end.before(frag);
+  }
+  // Keep building while the end of the grid is near the bottom of the scroller, or (to come back to a
+  // place in the list) until the list is long enough to scroll to y.
+  function fill(y = null) {
+    for (let guard = 0; guard < 100 && n < ids.length && shown() && (near() || (y != null && scroller.scrollHeight < y + scroller.clientHeight * 2)); guard++) grow();
+  }
+  scroller.addEventListener('scroll', () => fill(), { passive: true });
+  return {
+    set(list, y = null) {
+      ids = list; n = 0;
+      clear(grid).append(end);
+      grow();
+      fill(y);
+      requestAnimationFrame(() => fill(y)); // once the screen is laid out
+    },
+    built: () => ids.slice(0, n),
+    fill,
+  };
+}
+
 export function cardFilter({ onChange: onChangeOuter, owned = null, inDeck = null, isNew = null, defaults = {}, memory = null }) {
   const f = { q: '', kind: 'all', els: new Set(), arch: 'all', rars: new Set(), tier: 'all', own: false, deck: 'all', fresh: false, sort: 'type', fx: new Set(), does: new Set(), kws: new Set(), ...defaults };
   if (memory && memory.f) Object.assign(f, memory.f, { els: new Set(memory.f.els), rars: new Set(memory.f.rars), fx: new Set(memory.f.fx || []), does: new Set(memory.f.does || []), kws: new Set(memory.f.kws || []) });
@@ -209,6 +246,8 @@ export function cardFilter({ onChange: onChangeOuter, owned = null, inDeck = nul
     el,
     apply: (ids) => ids.filter(pass).sort(compare),
     setCount: (n, total = null) => { count.textContent = `${n}${total != null ? ` of ${total}` : ''} card${n === 1 ? '' : 's'}`; },
+    // Is a search typed or any filter picked?
+    filtered: () => !!f.q || active().length > 0,
     state: f,
   };
 }
