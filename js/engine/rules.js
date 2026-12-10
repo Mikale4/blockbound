@@ -5,7 +5,7 @@
 import {
   CARDS, HAND_START, HAND_LIMIT, TURN_LIMIT, rnd, shuffle, def, onField, unitsOf, backOf, freeUnit, freeBack,
   fieldCards, log, place, atkOf, hpOf, maxHpOf, hasKw, restricted, match, stackValid, stackSets, offeringsFor, newCard, isField,
-  isFrozen, bondValid, bondSets, ascendBases, summonLocked, ruleActive, isMuted, turnLock, tierOf,
+  isFrozen, bondValid, bondSets, ascendBases, summonLocked, noMaterial, ruleActive, isMuted, turnLock, tierOf,
   STEEP_MAX, BLIGHT_MAX, beaconTop, lettersIn, ownHand, blightOf, canBlight, slotLocked, openCount, stackKind, isTuner, terrainsUp,
 } from './core.js';
 
@@ -263,7 +263,7 @@ export function handPlayable(s, p) {
 }
 
 // Units that can be offered to Normal Summon d: your own, and with offerOpp your opponent's too.
-const offerOptions = (s, p, d) => [...unitsOf(s, p), ...(d.offerOpp ? unitsOf(s, 1 - p) : []), ...(d.offerBack ? backOf(s, p).filter((u) => s.cards[u].faceUp && def(s, u).kind !== 'unit' && def(s, u).sub === 'cont') : [])].filter((u) => !d.offerFilter || d.offerFilter(s, u));
+const offerOptions = (s, p, d) => [...unitsOf(s, p), ...(d.offerOpp ? unitsOf(s, 1 - p) : []), ...(d.offerBack ? backOf(s, p).filter((u) => s.cards[u].faceUp && def(s, u).kind !== 'unit' && def(s, u).sub === 'cont') : [])].filter((u) => !noMaterial(s, u) && (!d.offerFilter || d.offerFilter(s, u)));
 
 export function canNormal(s, p, uid) {
   const d = def(s, uid);
@@ -598,7 +598,7 @@ function effectReady(s, p, uid, e, event) {
 function costPayable(s, p, uid, cost) {
   if (cost.discard && ownHand(s, p).filter((u) => u !== uid).length < cost.discard) return false;
   if (cost.lp && P(s, p).lp <= cost.lp) return false;
-  if (cost.offer && unitsOf(s, p).filter((u) => u !== uid && (!cost.offer.filter || match(s, u, cost.offer.filter))).length < (cost.offer.count || 1)) return false;
+  if (cost.offer && unitsOf(s, p).filter((u) => u !== uid && !noMaterial(s, u) && (!cost.offer.filter || match(s, u, cost.offer.filter))).length < (cost.offer.count || 1)) return false;
   if (cost.banish && P(s, p).grave.filter((u) => u !== uid && (!cost.banish.filter || match(s, u, cost.banish.filter))).length < (cost.banish.count || 1)) return false;
   if (cost.counters && (s.cards[uid].counters || 0) < cost.counters) return false;
   if (cost.banishSelf && !banishable(s, uid)) return false;
@@ -686,7 +686,7 @@ export function* prepare(s, p, uid, e, { cancel = true, event = null } = {}) {
     prep.discard = picks;
   }
   if (e.cost && e.cost.offer) {
-    const opts = unitsOf(s, p).filter((u) => u !== uid && (!e.cost.offer.filter || match(s, u, e.cost.offer.filter)));
+    const opts = unitsOf(s, p).filter((u) => u !== uid && !noMaterial(s, u) && (!e.cost.offer.filter || match(s, u, e.cost.offer.filter)));
     const n = e.cost.offer.count || 1;
     const picks = yield { decide: 'choose', player: p, kind: 'cost', source: uid, prompt: `Offer ${n} unit${n > 1 ? 's' : ''} for ${nameOf(s, uid)}`, options: opts, min: n, max: n, cancel, ai: 'low' };
     if (!picks) return null;
@@ -1590,9 +1590,9 @@ export function makeCtx(s, me, uid, extra = {}) {
   // riteTier: a unit that counts as a higher Tier when offered for a Rite Summon.
   const tierSum = (list) => list.reduce((n, u) => n + (CARDS[s.cards[u].id].riteTier || CARDS[s.cards[u].id].tier || 0), 0);
   const riteMats = (r, o = {}) => [
-    ...(o.field === false ? [] : unitsOf(s, me)),
-    ...ownHand(s, me).filter((u) => u !== uid && u !== r && CARDS[s.cards[u].id].kind === 'unit'),
-    ...(o.grave ? P(s, me).grave.filter((u) => u !== r && CARDS[s.cards[u].id].kind === 'unit' && banishable(s, u)) : []),
+    ...(o.field === false ? [] : unitsOf(s, me).filter((u) => !noMaterial(s, u))),
+    ...(o.hand === false ? [] : ownHand(s, me).filter((u) => u !== uid && u !== r && CARDS[s.cards[u].id].kind === 'unit')),
+    ...(o.grave ? P(s, me).grave.filter((u) => u !== r && CARDS[s.cards[u].id].kind === 'unit' && banishable(s, u) && (!o.graveF || match(s, u, o.graveF))) : []),
   ];
   const riteChoices = (f = {}, o = {}) => [].concat(o.from || 'hand').flatMap((z) => P(s, me)[z] || [])
     .filter((u) => u !== uid && CARDS[s.cards[u].id].rite && match(s, u, f) && !summonLocked(s, me, u, s.cards[u].zone)

@@ -295,7 +295,24 @@ export function ruleActive(s, key, ...args) {
   }
   return false;
 }
-export const summonLocked = (s, p, uid, from, id = uid != null && s.cards[uid] ? s.cards[uid].id : null) => ruleActive(s, 'lock', { p, uid, from, id });
+// Per-turn summon restrictions a card puts on its own player (ctx.lock(p, 'only:<key>')): for the
+// rest of the turn that player cannot summon units that fail the test. `from` is where the unit
+// comes from ('hand', 'deck', 'grave', 'banished', 'forge', 'token' ...).
+export const ONLY_LOCKS = {
+  machine: (d) => d.kin === 'Machine',
+  forgeTune: (d, from) => from !== 'forge' || stackKind(d) === 'tune',
+  galeward: (d) => d.arch === 'galeward',
+  duskrite: (d) => d.arch === 'duskrite' || d.el === 'lumen' || d.el === 'umbra',
+};
+const onlyLocked = (s, p, id, from) => {
+  const l = s.locks && s.locks[p];
+  if (!l || !id || !CARDS[id]) return false;
+  for (const k in ONLY_LOCKS) if (l[`only:${k}`] === s.turn && !ONLY_LOCKS[k](CARDS[id], from)) return true;
+  return false;
+};
+export const summonLocked = (s, p, uid, from, id = uid != null && s.cards[uid] ? s.cards[uid].id : null) => ruleActive(s, 'lock', { p, uid, from, id }) || onlyLocked(s, p, id, from);
+// Cards that cannot be offered or used as Stack, Tune, Bond or Rite material (some tokens).
+export const noMaterial = (s, u) => !!(s.cards[u] && CARDS[s.cards[u].id].noMaterial);
 
 // Filters used by card scripts: { kind, el, kin, arch, maxTier, minTier, maxAtk, minAtk, maxHp, minHp, faceUp, not, mono, token, fn }
 export function match(s, uid, f = {}) {
@@ -333,7 +350,7 @@ export function match(s, uid, f = {}) {
 export function bondValid(s, bondDef, set) {
   const req = bondDef.bond;
   if (!req || set.length !== req.length || new Set(set).size !== set.length) return false;
-  if (set.some((u) => !s.cards[u] || CARDS[s.cards[u].id].kind !== 'unit')) return false;
+  if (set.some((u) => !s.cards[u] || CARDS[s.cards[u].id].kind !== 'unit' || CARDS[s.cards[u].id].noMaterial)) return false;
   // Rules about the materials together, e.g. "with different Elements".
   if (bondDef.bondCheck && !bondDef.bondCheck(s, set)) return false;
   const used = new Array(set.length).fill(false);
@@ -385,7 +402,7 @@ export function stackSets(s, monoDef, pool, limit = 64) {
   const req = monoDef.stack;
   if (!req) return [];
   // Only units that could be part of a set, smallest Tier first so the sum can stop the search early.
-  const cand = pool.filter((u) => { const d = CARDS[s.cards[u].id]; return d.kind === 'unit' && !d.mono && (!req.each || req.each(d)) && (req.rank == null || stackTiers(d).includes(req.rank)); });
+  const cand = pool.filter((u) => { const d = CARDS[s.cards[u].id]; return d.kind === 'unit' && !d.mono && !d.noMaterial && (!req.each || req.each(d)) && (req.rank == null || stackTiers(d).includes(req.rank)); });
   const low = cand.map((u) => Math.min(...stackTiers(CARDS[s.cards[u].id])));
   const min = req.min || 2, max = Math.min(req.max || 5, cand.length);
   const out = [], set = [];
@@ -406,7 +423,7 @@ export function stackValid(s, monoDef, set) {
   if (!req) return false;
   if (set.length < (req.min || 2) || set.length > (req.max || 5)) return false;
   const defs = set.map((u) => CARDS[s.cards[u].id]);
-  if (defs.some((d) => d.kind !== 'unit' || d.mono)) return false;
+  if (defs.some((d) => d.kind !== 'unit' || d.mono || d.noMaterial)) return false;
   if (req.each && !defs.every(req.each)) return false;
   if (req.some && !defs.some(req.some)) return false;
   // Rank Stack: every unit is (or can count as) the Rank's Tier; their Tiers are not added up.

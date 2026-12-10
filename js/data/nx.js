@@ -18,6 +18,8 @@ import { EX_F_SET } from './set-ex-f.js';
 import { BB_SET, ARCHES_BB, DECKS_BB, SOLO_BB } from './set-bb.js';
 import { CX_A_SET, ARCHES_CX_A, DECKS_CX_A, SOLO_CX_A, EXACT_CX_A } from './set-cx-a.js';
 import { CX_B_SET, SOLO_CX_B, EXACT_CX_B } from './set-cx-b.js';
+import { CX_C_SET, ARCHES_CX_C, DECKS_CX_C, SOLO_CX_C, EXACT_CX_C } from './set-cx-c.js';
+import { CX_D_SET, ARCHES_CX_D, DECKS_CX_D, SOLO_CX_D, EXACT_CX_D } from './set-cx-d.js';
 
 const PARTS = [
   // Blockbound Originals (set 'bb'): the five decks a new player chooses from.
@@ -41,6 +43,8 @@ const PARTS = [
   // Combo expansion (set 'cx'): new archetypes, and new support for older ones, with exact lists.
   { set: CX_A_SET, arches: ARCHES_CX_A, decks: DECKS_CX_A, solo: SOLO_CX_A, exact: EXACT_CX_A },
   { set: CX_B_SET, arches: {}, decks: {}, solo: SOLO_CX_B, exact: EXACT_CX_B },
+  { set: CX_C_SET, arches: ARCHES_CX_C, decks: DECKS_CX_C, solo: SOLO_CX_C, exact: EXACT_CX_C },
+  { set: CX_D_SET, arches: ARCHES_CX_D, decks: DECKS_CX_D, solo: SOLO_CX_D, exact: EXACT_CX_D },
 ];
 
 export const NX_SET = PARTS.flatMap((p) => p.set);

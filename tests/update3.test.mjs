@@ -10,7 +10,7 @@ import { runSync } from '../js/engine/runner.js';
 import { makeAI } from '../js/engine/ai.js';
 import { STARTERS, MASTER } from '../js/data/decks.js';
 import { PACKS, packById, openPack, SOLO } from '../js/data/meta.js';
-import { NX_DECKS } from '../js/data/nx.js';
+import { NX_DECKS, NX_ARCHES } from '../js/data/nx.js';
 import { newTourney, setResult, simulate, myMatch, pendingCPU, matchesOf } from '../js/meta/tourney.js';
 
 const filler = Array(DECK_MIN).fill('n_squire');
@@ -123,8 +123,10 @@ test('Spell, Trap, Echo and new archetype packs lean towards their cards', () =>
 test('every new archetype has a legal starter, a full champion list and a Solo path', () => {
   for (const a of Object.keys(NX_DECKS)) {
     const st = STARTERS[a], ch = MASTER[a];
-    assert.equal(st.main.length, 40, a);
-    assert.equal(ch.main.length, 40, a);
+    // A few decks are built at a larger size on purpose (Scrapheap's 60-card mill).
+    const size = (NX_ARCHES[a] && NX_ARCHES[a].deckSize) || 40;
+    assert.equal(st.main.length, size, a);
+    assert.equal(ch.main.length, size, a);
     assert.equal(ch.forge.length, 20, a);
     const n = {};
     for (const id of [...ch.main, ...ch.forge]) n[id] = (n[id] || 0) + 1;
