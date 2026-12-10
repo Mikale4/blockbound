@@ -516,6 +516,7 @@ const CHAMP_PICKS = {
   hollow: { hh_hollowout: 3 }, // empties the hand, which every Hollowhand card wants
   // A small archetype whose Bonds eat its own grave: more ways to get units back, and a hand trap.
   lunarcat: { lc_dance: 3, mg_dragon: 1 },
+  telewarp: { tw_allure: 2 }, // a full archetype: one slot more for a generic boss
 };
 // How much each extra copy of a card is worth less than the one before.
 const COPY_STEP = 1.5;
