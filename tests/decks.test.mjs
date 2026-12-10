@@ -143,3 +143,26 @@ test('Auto-fill takes the archetype, then the generic cards for its plan', () =>
   for (const id of own) assert.ok(deck.main.includes(id), `missing own card ${id}`);
   for (const id of deck.main) assert.ok(CARDS[id].arch === arch || isGenericFiller(id), id);
 });
+
+// Forge units borrowed from another archetype must work outside it: not one that only Ascends from that
+// archetype's Forge units, and not one whose effects name that archetype ("add 1 Zodiac card").
+const borrowedForgeProblems = (master) => {
+  const bad = [];
+  for (const [arch, deck] of Object.entries(master)) {
+    const units = deck.main.map((id) => CARDS[id]).filter((d) => d.kind === 'unit' && !d.mono);
+    for (const id of new Set(deck.forge)) {
+      const d = CARDS[id];
+      if (!d.arch || d.arch === arch) continue;
+      // A Rank Stack needs main-deck units of that Tier that meet its filter.
+      const other = d.stack && d.stack.rank != null ? units.filter((u) => u.tier === d.stack.rank && (!d.stack.each || d.stack.each(u))).length >= 2 : !!(d.stack || d.bond);
+      const ascendOnly = d.ascend && d.ascend.mono && d.ascend.arch && !other;
+      const family = d.name.split(' ')[0].toLowerCase();
+      const effects = d.text.toLowerCase().split('\n').filter((l) => !/^(rank )?(stack|bond|ascend)( \d+)?:/.test(l)).join('\n');
+      if (ascendOnly || new RegExp(`\\b${family}\\b`).test(effects)) bad.push(`${arch}: ${id}`);
+    }
+  }
+  return bad;
+};
+test('Champion Forges borrow no other archetype\'s Forge units that only work inside it', () => {
+  assert.deepEqual(borrowedForgeProblems(MASTER), []);
+});

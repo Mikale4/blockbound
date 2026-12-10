@@ -457,14 +457,32 @@ function forgeFits(f, units) {
   }
   return !!f.ascend && units.some((d) => defMatch(d, f.ascend));
 }
+// The name an archetype's cards use: its name, shortened word by word until at least half of its cards
+// start with it ("Zodiac Beasts" -> "Zodiac").
+const SHORT_NAMES = {};
+function shortName(arch) {
+  if (arch in SHORT_NAMES) return SHORT_NAMES[arch];
+  const names = COLLECTIBLE.filter((id) => CARDS[id].arch === arch).map((id) => CARDS[id].name.toLowerCase());
+  let words = (ARCH_NAMES[arch] || '').toLowerCase().split(/\s+/).filter(Boolean);
+  while (words.length > 1 && names.filter((n) => n.startsWith(words.join(' '))).length * 2 < names.length) words = words.slice(0, -1);
+  return (SHORT_NAMES[arch] = words.join(' '));
+}
 // A Forge unit that names its own archetype in its text only works inside that archetype.
 function forgeLocked(d) {
   const a = ARCH_NAMES[d.arch];
-  return !!a && !!d.text && new RegExp(`\\b${a.toLowerCase()}\\b`).test(d.text.toLowerCase().replace(/^(stack|bond|ascend):[^\n]*\n/i, ''));
+  if (!a || !d.text) return false;
+  const text = d.text.toLowerCase().replace(/^(stack|bond|ascend):[^\n]*\n/i, '');
+  return [a.toLowerCase(), shortName(d.arch)].some((n) => n && new RegExp(`\\b${n}\\b`).test(text));
 }
 // Can this deck summon Forge card `f`, given its main-deck units and the Forge built so far?
+// An Ascend from a Forge unit needs a Forge unit it can Ascend from (its own archetype's, if it names
+// one); a card that can also be Stacked or Bonded may still fit that way.
 function fitsDeck(f, units, forge) {
-  if (f.ascend && f.ascend.mono) return forge.some((x) => CARDS[x].mono && CARDS[x].tier >= (f.ascend.minTier || 0));
+  if (f.ascend && f.ascend.mono) {
+    const from = { ...f.ascend, fn: undefined };
+    if (forge.some((x) => CARDS[x].mono && defMatch(CARDS[x], from))) return true;
+    if (!f.stack && !f.bond) return false;
+  }
   return forgeFits(f, units);
 }
 
