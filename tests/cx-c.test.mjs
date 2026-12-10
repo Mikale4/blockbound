@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { duel, take, driver, act, run, zoneIds, lp, can } from './cxkit.mjs';
 import { STARTERS, MASTER } from '../js/data/decks.js';
 import { CARDS, atkOf } from '../js/engine/core.js';
-import { attack } from '../js/engine/rules.js';
+import { attack, draw as drawCards } from '../js/engine/rules.js';
 import { isGenericFiller } from '../js/data/deckfill.js';
 
 // Choose the Tune / Rank / Bond materials with exactly these card ids.
@@ -203,6 +203,17 @@ test('Moonrise baseline without a reveal unit: two Normal Summons make the Rank 
   act(s, 1, 'cast', 'ag_ignition', driver({ respond: { 0: ['mr_omen'] } }));
   assert.equal(s.players[0].hand.length, hand - 1 + 1, 'Omen left the hand and drew Moonlit Wager (a Spell, so it stays in hand)');
   assert.ok(zoneIds(s, 0, 'hand').includes('mr_wager'));
+});
+
+test('Moonrise reveal units also summon themselves when drawn in the Draw Phase (not from the opening hand)', () => {
+  const s = duel({ main: MASTER.moonrise.main, forge: MASTER.moonrise.forge });
+  assert.equal(s.players[0].units.filter((u) => u != null).length, 0, 'the opening hand reveals nothing');
+  deckTop(s, 0, 'mr_owl');
+  const hand = s.players[0].hand.length;
+  s.phase = 'draw';
+  run(s, drawCards(s, 0, 1, { phase: true }), driver({}));
+  assert.deepEqual(zoneIds(s, 0, 'unit'), ['mr_owl'], 'Night Owl revealed itself in the Draw Phase and summoned itself');
+  assert.equal(s.players[0].hand.length, hand + 1, 'and drew 1 (the Owl left the hand, its draw came in)');
 });
 
 test('Moonrise Lantern Moth draws 2 when the opponent summons a Forge unit, not for a Normal Summon', () => {

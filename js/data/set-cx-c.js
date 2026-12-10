@@ -9,7 +9,7 @@
 import { CARDS, stackKind, slotLocked } from '../engine/core.js';
 import {
   pal, arrive, fall, act, cast, aura, watch, handAct, quick, canSelf, self, isArch, unitUp,
-  U, M, B, S, T, reforge, reveal, flash, backAct, theirMain, atStart, leave, echo, summoned,
+  U, M, B, S, T, reforge, kindle, flash, backAct, theirMain, atStart, leave, echo, summoned,
 } from './cardkit.js';
 import { A, UF, setTrap, arriveSearch, buildDecks, buildSolo, scaleFx, scaleText, scalesOf } from './nxkit.js';
 import { starterOf } from './set-cx-a.js';
@@ -60,9 +60,10 @@ function* bottomOne(c, pool, prompt = 'Put 1 card on the bottom of your deck') {
   if (u != null) yield* c.toDeckBottom(u);
   return u;
 }
-// Reveal: when you draw this card outside your Draw Phase (by a card effect), summon it.
-const revealSummon = (then) => reveal(function* (c) { if ((yield* c.summon(c.uid)) && then) yield* then(c); }, { nameOnce: true, cond: (c) => canSelf(c) });
-const REVEAL = 'Reveal: When you draw this card by a card effect (not in your Draw Phase): summon it';
+// Reveal: when you draw this card, summon it. Moonrise's Reveal works on every draw, in the Draw
+// Phase too (the opening hand does not count).
+const revealSummon = (then) => kindle(function* (c) { if ((yield* c.summon(c.uid)) && then) yield* then(c); }, { nameOnce: true, cond: (c) => canSelf(c) });
+const REVEAL = 'Reveal: When you draw this card (in your Draw Phase or by a card effect): summon it';
 function* returnOne(c, prompt) {
   const t = yield* pickOpp(c, prompt);
   if (t != null) yield* c.bounce(t);

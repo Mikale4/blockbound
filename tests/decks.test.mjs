@@ -12,7 +12,7 @@ import { makeCtx } from '../js/engine/rules.js';
 import { COLLECTIBLE } from '../js/data/cards.js';
 import { STARTERS, MASTER } from '../js/data/decks.js';
 import {
-  isPadding, isGenericFiller, GENERIC_MAIN, FORGE_FIRST, FORGE_SECOND, ASHMARK_FORGE, planOf, deckPlan, tossChoice, forgeAnswer,
+  isPadding, isGenericFiller, GENERIC_MAIN, FORGE_FIRST, FORGE_SECOND, ASHMARK_FORGE, planOf, deckPlan, tossChoice, forgeAnswer, padGeneric,
 } from '../js/data/deckfill.js';
 import { freshSave, fillDeck } from '../js/meta/save.js';
 
@@ -27,6 +27,18 @@ test('the generic main-deck cards are the ones the player chose', () => {
   for (const id of ['ht_ashwisp', 'ht_hourglass', 'ht_lynx', 'n_sinkhole', 'n_secondwind', 'n_treasure', 'n_shatter']) assert.ok(isPadding(id), id);
   // Sleight of Hand is a Mirage card, not a generic draw card.
   assert.ok(!GENERIC_MAIN.includes('mg_sleight'));
+});
+
+test('fills reach for Swarm Scout with the draw hand traps (1 copy), but never for Desperate Wish', () => {
+  for (const plan of ['first', 'second']) {
+    const out = padGeneric([], plan, 60);
+    assert.equal(out.filter((id) => id === 'ht_swarmscout').length, 1, plan);
+    assert.ok(out.indexOf('ht_swarmscout') > out.indexOf('ht_grudgeimp'), `${plan}: after Grudge Imp`);
+    assert.ok(!out.includes('n_wish'), plan);
+  }
+  // Every list that fills its own generic slots runs it, except the few whose plan never reaches it.
+  const runs = lists().filter(([, , d]) => d.main.includes('ht_swarmscout')).length;
+  assert.ok(runs >= lists().length * 0.4, `${runs}/${lists().length} lists run Swarm Scout`);
 });
 
 test('no list is padded with other generic cards', () => {
