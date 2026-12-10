@@ -178,3 +178,42 @@ test('every 60-card Pile holds its whole Champion list (and Lush Pastures where 
   }
   for (const arch of ['delver', 'lament']) assert.equal(count(PILES[arch].main, 'lp_pastures'), 3, arch);
 });
+
+// Every 60-card CPU deck (the Piles and Scrapheap's own lists) can come up as a Ranked rival and as a
+// tournament entrant, played by the Master AI unless it is a Starter list.
+test('every 60-card CPU deck, Pile or not, is in the Ranked and tournament pools', async () => {
+  const { PILES, cpuDecks, cpuList } = await import('../js/data/decks.js');
+  const { RANKS } = await import('../js/data/meta.js');
+  const { newTourney, entrantDeck, simulate } = await import('../js/meta/tourney.js');
+  const key = (d) => `${d.arch}/${d.list}`;
+  const sixty = cpuDecks('mix').filter((d) => cpuList(d.arch, d.list).main.length === 60).map(key).sort();
+  assert.deepEqual(sixty, [...Object.keys(PILES).map((a) => `${a}/pile`), 'scrapheap/master', 'scrapheap/starter'].sort());
+  const ranked = new Set(RANKS.flatMap((r) => cpuDecks(r.pool).map(key)));
+  for (const k of sixty) assert.ok(ranked.has(k), `${k} is never a Ranked rival`);
+  assert.ok(!cpuDecks('starter').some((d) => d.list === 'pile'), 'Piles are Champion-grade: not in Starter pools');
+  // Tournaments: across seeded brackets, every 60-card deck shows up (one deck per archetype per bracket).
+  let seed = 1;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const met = new Set();
+  let pileMatch = null;
+  for (let i = 0; i < 400 && met.size < sixty.length; i++) {
+    const t = newTourney({ size: 16, playing: false, list: i % 2 ? 'mix' : (i % 4 ? 'master' : 'starter'), level: 'mix' }, rnd);
+    assert.equal(new Set(t.entrants.map((e) => e.arch)).size, 16, 'one deck per archetype');
+    for (const e of t.entrants) {
+      const d = entrantDeck(e);
+      assert.equal(d.main.length, cpuList(e.arch, e.list).main.length);
+      if (e.list !== 'starter') assert.equal(e.level, 'master', `${key(e)} under the Master AI`);
+      if (sixty.includes(key(e))) met.add(key(e));
+    }
+    if (!pileMatch) {
+      const m = t.rounds[0].find((x) => t.entrants[x.a].list === 'pile' || t.entrants[x.b].list === 'pile');
+      if (m) pileMatch = { t, m };
+    }
+  }
+  assert.deepEqual([...met].sort(), sixty);
+  // A bracket match with a Pile in it plays out to a winner.
+  assert.ok(pileMatch, 'some bracket drew a Pile');
+  for (const e of [pileMatch.t.entrants[pileMatch.m.a], pileMatch.t.entrants[pileMatch.m.b]]) e.level = 'easy';
+  const w = simulate(pileMatch.t, pileMatch.m, 11);
+  assert.ok(w === 0 || w === 1);
+});

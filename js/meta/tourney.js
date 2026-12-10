@@ -1,7 +1,7 @@
 // Tournaments: a knockout bracket of 8 or 16 duelists. The player can take a seat or leave the
 // whole bracket to the CPUs. CPU matches can be simulated (played out instantly by the AI) or watched.
 // The state lives in save.tourney so a tournament survives leaving the screen.
-import { STARTERS, MASTER } from '../data/decks.js';
+import { STARTERS, cpuDecks, cpuList } from '../data/decks.js';
 import { RIVAL_NAMES } from '../data/meta.js';
 import { createDuel } from '../engine/core.js';
 import { tossChoice } from '../data/deckfill.js';
@@ -16,25 +16,28 @@ export const TOURNEY_PAY = { match: { crystals: 40 }, 8: { crystals: 300, ticket
 
 const shuffled = (arr, rnd) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-// A CPU entrant's deck: o.list 'master' (Champion lists), 'starter', or 'mix'.
+// A CPU entrant's deck: e.list 'master' (Champion list), 'pile' (60-card Pile) or 'starter'.
 export function entrantDeck(e) {
-  const d = (e.list === 'master' ? MASTER : STARTERS)[e.arch];
+  const d = cpuList(e.arch, e.list);
   return { name: e.name, main: d.main.slice(), forge: (d.forge || []).slice() };
 }
 
 // o: { size: 8 | 16, playing: bool, level: 'easy'|'normal'|'hard'|'master'|'mix', list: 'master'|'starter'|'mix', me: { name, avatar } }
+// The CPU decks are drawn from that pool (cpuDecks: 'master' includes the 60-card Piles), one per archetype.
 export function newTourney(o, rnd = Math.random) {
   const size = SIZES.includes(o.size) ? o.size : 8;
-  const arches = shuffled(Object.keys(STARTERS), rnd);
+  const seen = new Set();
+  const decks = shuffled(cpuDecks(o.list === 'master' || o.list === 'starter' ? o.list : 'mix'), rnd)
+    .filter((d) => !seen.has(d.arch) && seen.add(d.arch));
   const names = shuffled(RIVAL_NAMES, rnd);
   const levels = ['easy', 'normal', 'hard', 'master'];
   const entrants = [];
   if (o.playing) entrants.push({ me: true, name: (o.me && o.me.name) || 'You', avatar: o.me && o.me.avatar });
   for (let i = 0; entrants.length < size; i++) {
-    const arch = arches[i % arches.length];
-    const list = o.list === 'mix' || !o.list ? (rnd() < 0.5 ? 'master' : 'starter') : o.list;
-    const level = o.level === 'mix' || !o.level ? (list === 'master' ? 'master' : levels[1 + Math.floor(rnd() * 2)]) : o.level;
-    const deckName = (list === 'master' ? MASTER : STARTERS)[arch].name;
+    const { arch, list } = decks[i % decks.length];
+    // Champion lists and Piles are played by the Master AI when the level is mixed.
+    const level = o.level === 'mix' || !o.level ? (list !== 'starter' ? 'master' : levels[1 + Math.floor(rnd() * 2)]) : o.level;
+    const deckName = cpuList(arch, list).name;
     entrants.push({ name: `${names[i % names.length]}`, deckName, arch, list, level, avatar: STARTERS[arch].mascot });
   }
   const seats = shuffled(entrants.map((_, i) => i), rnd);

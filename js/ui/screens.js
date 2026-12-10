@@ -4,7 +4,7 @@ import { COLLECTIBLE, ARCHES, ELEMENTS, RARITY, cardLimit } from '../data/cards.
 import { tossChoice } from '../data/deckfill.js';
 // A CPU-vs-CPU coin toss: the winner picks first or second by their deck's plan.
 const coinToss = (a, b) => { const w = Math.random() < 0.5 ? 0 : 1; return tossChoice(w, w === 0 ? a : b); };
-import { STARTERS, MASTER, PILES } from '../data/decks.js';
+import { STARTERS, MASTER, PILES, cpuDecks, cpuList } from '../data/decks.js';
 import { ORIGINALS } from '../data/set-bb.js';
 import { PACKS, SPOTLIGHT, packById, PACK_COST, KIT_COST, SOLO, RANKS, STARS_PER_RANK, RIVAL_NAMES } from '../data/meta.js';
 import { board, claim, claimAll, readyCounts, resets, checkMedals, record, payText, firstStepsLeft, CHAIN_CATS, MEDAL_CATS, MEDAL_PAY, TIER_PAY } from '../meta/quests.js';
@@ -372,13 +372,13 @@ function rankedDuel(app) {
   if (!me) return;
   const R = app.save.ranked;
   const rank = RANKS[R.tier];
-  const arches = Object.keys(STARTERS);
-  const arch = arches[Math.floor(Math.random() * arches.length)];
-  const pool = rank.pool === 'mix' ? (Math.random() < 0.5 ? STARTERS : MASTER) : rank.pool === 'master' ? MASTER : STARTERS;
-  const deck = pool[arch];
+  // Any deck of the rank's pool, each as likely as any other (from Iron up, that includes the 60-card Piles).
+  const decks = cpuDecks(rank.pool);
+  const { arch, list } = decks[Math.floor(Math.random() * decks.length)];
+  const deck = cpuList(arch, list);
   const name = RIVAL_NAMES[Math.floor(Math.random() * RIVAL_NAMES.length)];
-  // Champion lists are always played by the Master AI.
-  const level = pool === MASTER ? 'master' : R.tier === RANKS.length - 1 || (R.tier >= 3 && Math.random() < 0.5) ? 'hard' : rank.level;
+  // Champion lists and Piles are always played by the Master AI.
+  const level = list !== 'starter' ? 'master' : R.tier === RANKS.length - 1 || (R.tier >= 3 && Math.random() < 0.5) ? 'hard' : rank.level;
   const mascot = STARTERS[arch].mascot;
   app.startDuel({ me: { ...me, avatar: app.save.avatar }, opp: { name: `${name} (${rank.name})`, main: deck.main, forge: deck.forge, level, avatar: mascot }, mode: 'ranked' });
 }
@@ -387,7 +387,7 @@ const LEVEL_OPTS = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['
 const segOf = (opts, cur, set, redraw) => h('div.seg', opts.map(([k, l]) => h('button', { class: k === cur ? 'on' : '', onclick: () => { set(k); redraw(); } }, l)));
 
 // The CPU's list for `mem`: Starter, Champion, or (for a few archetypes) a 60-card Pile.
-const listOf = (mem) => (mem.list === 'pile' && PILES[mem.arch]) || (mem.list === 'starter' ? STARTERS : MASTER)[mem.arch];
+const listOf = (mem) => cpuList(mem.arch, mem.list);
 
 // Pick a CPU deck: Element tabs, the archetypes of that Element, Starter, Champion or Pile list, AI level.
 // The choice is kept in `mem` ({ el, arch, list, level }). Champion lists and Piles default to the Master AI.
@@ -1266,10 +1266,10 @@ export function rulesBody() {
     h('p', 'A few Acts say "Battle Phase only". Use them from the unit\'s menu during your Battle Phase, for example to call another attacker mid-battle.'),
     h('h3', 'Free Duel and tournaments'),
     h('ul',
-      h('li', h('b', 'Player vs CPU: '), 'pick any of your decks and any CPU deck, Starter or Champion list, and the AI level.'),
+      h('li', h('b', 'Player vs CPU: '), 'pick any of your decks and any CPU deck (its Starter list, its Champion list or, for Wayfarer, Delver, Duskmage and Lament, a 60-card Pile) and the AI level.'),
       h('li', h('b', 'CPU vs CPU: '), 'pick two decks and watch the AI duel itself. Open the menu to stop watching.'),
-      h('li', h('b', 'Tournament: '), 'an 8 or 16-player knockout bracket. Play your own matches, simulate or watch the CPU ones, or leave yourself out for a full CPU bracket. Winning matches and the title pays Crystals and Pack Tickets.'),
-      h('li', h('b', 'Master AI: '), 'Champion lists are tuned decks with a full Forge, and the CPU plays them at Master level: it looks further ahead than Hard.')),
+      h('li', h('b', 'Tournament: '), 'an 8 or 16-player knockout bracket. Play your own matches, simulate or watch the CPU ones, or leave yourself out for a full CPU bracket. Champion brackets include the 60-card Piles. Winning matches and the title pays Crystals and Pack Tickets.'),
+      h('li', h('b', 'Master AI: '), 'Champion lists and 60-card Piles are tuned decks with a full Forge, and the CPU plays them at Master level: it looks further ahead than Hard.')),
     h('h3', 'Deck editor'),
     h('p', 'Tap Preview above your deck to see it laid out in full: every copy in the Main Deck and Forge grids, with the card under your pointer shown in detail on wide screens. Tap a card there to take it out.'),
     h('h3', 'Missions and medals'),

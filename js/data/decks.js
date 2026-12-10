@@ -610,7 +610,8 @@ for (const [arch, x] of Object.entries(NX_EXACT)) {
 // ------------------------------------------------------------------ 60-card Pile lists
 // A Pile is the champion list grown to 60 cards: every archetype card at full copies, any extra
 // cards the Pile is built around (Lush Pastures mills the difference between two decks), then generic
-// cards. Pick one for the CPU in a Free Duel (the deck picker's "60-card Pile" option).
+// cards. The CPU plays them in a Free Duel (the deck picker's "60-card Pile" option), as Ranked rivals and in
+// tournaments, wherever Champion lists can come up (see cpuDecks).
 const PILE_EXTRA = {
   wayfarer: [],
   delver: [['lp_pastures', 3]],
@@ -634,3 +635,19 @@ for (const [arch, extra] of Object.entries(PILE_EXTRA)) {
   while (total() > DECK_MAX) { const id = Object.keys(count).filter((x) => !CARDS[x].arch && !champ.main.includes(x) && !extra.some(([e]) => e === x)).sort((a, b) => count[b] - count[a])[0]; if (id == null) break; count[id]--; if (!count[id]) delete count[id]; }
   PILES[arch] = { name: `${STARTERS[arch].name} Pile`, arch, plan: champ.plan, main: expand(Object.entries(count)), forge: champ.forge.slice() };
 }
+
+// ------------------------------------------------------------------ CPU deck pools
+// Every deck the CPU can bring, as { arch, list }: pool 'starter' is the Starter lists, 'master' the Champion
+// lists and the 60-card Piles (built from them, so they come up wherever Champion lists do), 'mix' all of them.
+// Ranked rivals and tournament entrants are drawn from these, each deck as likely as any other.
+export function cpuDecks(pool) {
+  const out = [];
+  if (pool !== 'master') for (const arch of Object.keys(STARTERS)) out.push({ arch, list: 'starter' });
+  if (pool !== 'starter') {
+    for (const arch of Object.keys(MASTER)) out.push({ arch, list: 'master' });
+    for (const arch of Object.keys(PILES)) out.push({ arch, list: 'pile' });
+  }
+  return out;
+}
+// The deck behind a CPU choice: list 'starter', 'master' (Champion) or 'pile'.
+export const cpuList = (arch, list) => (list === 'pile' && PILES[arch]) || (list === 'starter' ? STARTERS : MASTER)[arch];

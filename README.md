@@ -81,7 +81,8 @@ full screen.
   Crystals and a card from that path, including each path's Legendary. You can borrow the
   path's deck.
 - **Ranked**: a ladder from Pebble to Obsidian against AI rivals whose decks and skill rise
-  with you, with promotion rewards.
+  with you, with promotion rewards. From Iron up, rivals can bring Champion lists and the
+  60-card Piles, and tournaments with Champion decks include the Piles too.
 - **Daily missions and a login streak** for Crystals. Free duels against any deck at any
   difficulty.
 - **Profiles.** A sign-in screen holds up to 8 duelists on one device, each with their own
