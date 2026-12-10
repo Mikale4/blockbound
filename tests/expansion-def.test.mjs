@@ -59,7 +59,7 @@ test('Doodle Copycat puts Doodle World Deluxe into play, which counts as Doodle 
   const deluxe = give(s, 0, 'dd_deluxe', 'deck');
   assert.ok(!CARDS.dd_goblin.summonCond(s), 'no Doodle World yet');
   runSync(doAction(s, 0, { type: 'act', uid: cat, eff: fxIdx('dd_copycat', 'act') }), s, driver({ cost: ['n_squire'] }));
-  assert.equal(s.terrain, deluxe);
+  assert.equal(s.terrains[0], deluxe);
   assert.equal(zoneOf(s, fodder), 'grave', 'the offered unit');
   assert.ok(CARDS.dd_goblin.summonCond(s), 'Doodle units can be summoned in Doodle World Deluxe');
 });

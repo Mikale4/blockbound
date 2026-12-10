@@ -260,7 +260,7 @@ function sideValue(s, p) {
   v += handPart(s, p);
   for (const u of P.units) if (u != null) v += unitValue(s, u);
   for (const u of P.back) if (u != null) v += backValue(s, u);
-  if (s.terrain != null && s.cards[s.terrain].side === p) v += terrainValue(CARDS[s.cards[s.terrain].id]);
+  if (s.terrains[p] != null) v += terrainValue(CARDS[s.cards[s.terrains[p]].id]);
   // Running out: next turn this player draws up to HAND_START, and losing if the deck cannot.
   const nextDraw = Math.max(0, HAND_START - Math.min(P.hand.length, HAND_LIMIT));
   if (P.deck.length < nextDraw) v -= 40;
@@ -413,7 +413,7 @@ export function answerReady(s, me, id) {
   if (!need) return true;
   const o = 1 - me;
   const units = unitsOf(s, o).length;
-  const back = backOf(s, o).length + (s.terrain != null && s.cards[s.terrain] && s.cards[s.terrain].side === o ? 1 : 0);
+  const back = backOf(s, o).length + (s.terrains[o] != null ? 1 : 0);
   if (need.need === 'unit') return units > 0;
   if (need.need === 'back') return back > 0;
   return units + back > 0;

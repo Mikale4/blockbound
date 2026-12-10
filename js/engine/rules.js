@@ -6,7 +6,7 @@ import {
   CARDS, HAND_START, HAND_LIMIT, TURN_LIMIT, rnd, shuffle, def, onField, unitsOf, backOf, freeUnit, freeBack,
   fieldCards, log, place, atkOf, hpOf, maxHpOf, hasKw, restricted, match, stackValid, stackSets, offeringsFor, newCard, isField,
   isFrozen, bondValid, bondSets, ascendBases, summonLocked, ruleActive, isMuted, turnLock, tierOf,
-  STEEP_MAX, BLIGHT_MAX, beaconTop, lettersIn, ownHand, blightOf, canBlight,
+  STEEP_MAX, BLIGHT_MAX, beaconTop, lettersIn, ownHand, blightOf, canBlight, slotLocked, openCount, stackKind, isTuner, terrainsUp,
 } from './core.js';
 
 const ev = (e) => ({ ev: e });
@@ -48,6 +48,7 @@ function* turn(s) {
   const p = s.active;
   P(s, p).normalUsed = false;
   for (const u of fieldCards(s)) s.cards[u].attacks = 0;
+  if (s.zoneLocks && s.zoneLocks.length) s.zoneLocks = s.zoneLocks.filter((l) => l.until >= s.turn);
   log(s, `Turn ${s.turn}: ${P(s, p).name}`);
   yield ev({ t: 'turn', p, turn: s.turn });
 
@@ -190,7 +191,8 @@ export function* addSteep(s, uids, n = 1) {
 }
 
 // ================================================================== drawing
-export function* draw(s, p, n, { opening = false } = {}) {
+// `phase`: the draw of the Draw Phase (Reveal effects work only on draws outside it).
+export function* draw(s, p, n, { opening = false, phase = false } = {}) {
   for (let i = 0; i < n; i++) {
     const deck = P(s, p).deck;
     if (!deck.length) {
@@ -204,7 +206,7 @@ export function* draw(s, p, n, { opening = false } = {}) {
     yield ev({ t: 'draw', p, uid, opening });
     // Kindle: an effect that happens when the card is drawn (not in the opening hand).
     if (!opening && CARDS[s.cards[uid].id].fx.some((e) => e.kind === 'kindle')) {
-      yield* trigger(s, uid, 'kindle');
+      yield* trigger(s, uid, 'kindle', { phase, drawTurn: s.active === p });
       if (s.winner != null) return;
     }
   }
@@ -235,7 +237,7 @@ export function* drawPhase(s, p) {
     return;
   }
   const need = HAND_START - P(s, p).hand.length;
-  if (need > 0) { yield* draw(s, p, need); return; }
+  if (need > 0) { yield* draw(s, p, need, { phase: true }); return; }
   if (handPlayable(s, p)) return;
   // Letters held stay where they are: only the player's own cards go back.
   const own = ownHand(s, p);
@@ -266,6 +268,7 @@ const offerOptions = (s, p, d) => [...unitsOf(s, p), ...(d.offerOpp ? unitsOf(s,
 export function canNormal(s, p, uid) {
   const d = def(s, uid);
   if (d.rite || d.noNormal) return false;
+  if (turnLock(s, p, 'noSummon')) return false;
   if (d.summonCond && !d.summonCond(s, p)) return false;
   if (summonLocked(s, p, uid, 'hand')) return false;
   const need = offeringsFor(s, p, d);
@@ -301,14 +304,16 @@ export function mainActions(s, p) {
     if (c.faceUp) for (let i = 0; i < d.fx.length; i++) if ((d.fx[i].kind === 'act' || d.fx[i].kind === 'backAct') && canEffect(s, p, uid, i)) out.push({ type: 'act', uid, eff: i });
   }
   // The terrain's effects belong to its controller, unless an effect is `shared` (either player may use it on their turn).
-  if (s.terrain != null && s.cards[s.terrain].faceUp) {
-    const uid = s.terrain, d = def(s, uid), mine = s.cards[uid].side === p;
+  for (const uid of terrainsUp(s)) {
+    if (!s.cards[uid].faceUp) continue;
+    const d = def(s, uid), mine = s.cards[uid].side === p;
     for (let i = 0; i < d.fx.length; i++) if (d.fx[i].kind === 'act' && (mine || d.fx[i].shared) && canEffect(s, p, uid, i)) out.push({ type: 'act', uid, eff: i });
   }
   // Echo: effects used from the grave. Beyond: effects used while banished.
   for (const [zone, kind] of [['grave', 'echo'], ['banished', 'beyond']]) {
     for (const uid of Pl[zone]) {
       const d = def(s, uid);
+      if (s.cards[uid].flags.fd) continue;
       for (let i = 0; i < d.fx.length; i++) if (d.fx[i].kind === kind && canEffect(s, p, uid, i)) out.push({ type: 'act', uid, eff: i });
     }
   }
@@ -361,6 +366,7 @@ function* normalSummon(s, p, uid) {
     log(s, `${P(s, p).name} offers ${offer.map((u) => nameOf(s, u)).join(' and ')}.`);
     yield ev({ t: 'offer', uids: offer.slice() });
     yield* toGrave(s, offer, 'offer');
+    for (const u of offer) yield* trigger(s, u, 'offered', { by: uid, rite: false });
   }
   if (freeUnit(s, p) < 0 || s.cards[uid].zone !== 'hand') return false;
   const c = s.cards[uid];
@@ -446,6 +452,8 @@ export function* stackSummon(s, p, monoUid, pool = null, { cancel = true } = {})
   s.stats[p].summons++;
   noteSummon(s, p);
   yield ev({ t: 'summon', uid: monoUid, p, how: 'stack' });
+  // A Rank Stack keeps its materials as Charge: 1 for each unit used.
+  if (d.stack.rank != null) yield* addCounters(s, monoUid, picks.length);
   yield* afterRuleSummon(s, p, monoUid);
   return true;
 }
@@ -460,7 +468,7 @@ export function canBond(s, p, uid, pool = unitsOf(s, p), must = null) {
   return bondSets(s, d, pool, 1).length > 0;
 }
 
-export function* bondSummon(s, p, uid, pool = null, { cancel = true, must = null } = {}) {
+export function* bondSummon(s, p, uid, pool = null, { cancel = true, must = null, toDeck = false } = {}) {
   const d = def(s, uid);
   const options = pool || unitsOf(s, p);
   let sets = bondSets(s, d, options, 200);
@@ -476,8 +484,15 @@ export function* bondSummon(s, p, uid, pool = null, { cancel = true, must = null
   log(s, `${P(s, p).name} bonds ${picks.map((u) => nameOf(s, u)).join(', ')} into ${d.name}.`);
   yield ev({ t: 'bond', uid, p, mats: picks.slice() });
   const fromField = picks.filter((u) => onField(s, u));
-  yield* matsAway(s, p, picks);
-  yield* toGrave(s, fromField, 'bond');
+  if (toDeck) {
+    // Lament: the materials are shuffled into their owners' decks (Forge units into the Forge).
+    log(s, `The materials are shuffled into the deck.`);
+    for (const u of picks) { if (!s.cards[u]) continue; place(s, u, 'deck'); yield ev({ t: 'toDeck', uid: u, p: s.cards[u] ? s.cards[u].owner : p }); }
+    for (const q of [0, 1]) shuffle(s, P(s, q).deck);
+  } else {
+    yield* matsAway(s, p, picks);
+    yield* toGrave(s, fromField, 'bond');
+  }
   if (s.winner != null || freeUnit(s, p) < 0) return false;
   place(s, uid, 'unit', { side: p });
   s.cards[uid].turnIn = s.turn;
@@ -551,7 +566,7 @@ export function canCast(s, p, uid, from) {
   if (d.kind === 'spell' && from === 'hand') {
     if (s.active !== p) return false;
     if (d.sub !== 'quick' && !(s.phase === 'main1' || s.phase === 'main2')) return false;
-    if (d.sub === 'terrain') { /* terrain zone is shared */ } else if (freeBack(s, p) < 0) return false;
+    if (d.sub === 'terrain') { /* each player has a terrain zone */ } else if (freeBack(s, p) < 0) return false;
   }
   if (d.kind === 'spell' && from === 'set') {
     if (d.sub === 'quick' && c.setTurn >= s.turn) return false;
@@ -645,7 +660,7 @@ export function targetOptions(s, p, uid, spec, ctx) {
     let pool = [];
     if (zone === 'unit' || zone === 'field') pool.push(...Pl.units.filter((u) => u != null));
     if (zone === 'back' || zone === 'field') pool.push(...Pl.back.filter((u) => u != null));
-    if ((zone === 'field' || zone === 'back') && s.terrain != null && s.cards[s.terrain].side === side) pool.push(s.terrain);
+    if ((zone === 'field' || zone === 'back') && s.terrains[side] != null) pool.push(s.terrains[side]);
     if (zone === 'grave' && !ruleActive(s, 'graveSeal')) pool.push(...Pl.grave);
     if (zone === 'hand') pool.push(...ownHand(s, side));
     if (zone === 'banished') pool.push(...Pl.banished);
@@ -712,7 +727,7 @@ export function* pushLink(s, p, uid, effIdx, prep, event) {
   if (e.kind === 'cast') {
     if (c.zone === 'hand') {
       if (d.sub === 'terrain') {
-        if (s.terrain != null) yield* toGrave(s, [s.terrain], 'replaced');
+        if (s.terrains[p] != null) yield* toGrave(s, [s.terrains[p]], 'replaced');
         place(s, uid, 'terrain', { side: p });
       } else {
         place(s, uid, 'back', { side: p, faceUp: true });
@@ -733,7 +748,8 @@ export function* pushLink(s, p, uid, effIdx, prep, event) {
     yield ev({ t: 'mill', p, uids: [uid], beacon: true });
   } else {
     // Ambush effects are used from the hand too, but the card stays there (it usually summons itself).
-    c.used['fx' + effIdx] = s.turn;
+    // `repeat`: the effect can be used any number of times a turn (up to LOOP_CAP).
+    if (!e.repeat) c.used['fx' + effIdx] = s.turn;
     if (e.kind === 'ambush') s.stats[p].flashes++;
   }
   markLimits(s, p, c, effIdx, e);
@@ -744,7 +760,29 @@ export function* pushLink(s, p, uid, effIdx, prep, event) {
   log(s, `${P(s, p).name} activates ${d.name}.`);
   yield ev({ t: 'activate', uid, p, depth: s.chain.length, kind: e.kind });
   yield* broadcast(s, 'activate', { uid, player: p, kind: d.kind, sub: d.sub, eff: e.kind });
+  // Riposte: the turn player's cards answer a Flash or Ambush used against them on their turn.
+  if ((e.kind === 'flash' || e.kind === 'ambush') && s.active !== p && s.winner == null) yield* riposte(s, s.active, { uid, player: p, eff: e.kind, linkIndex: s.chain.length - 1 });
   return link;
+}
+
+// Riposte effects of player p's cards in the hand, on the field (face-up) and in the grave.
+function* riposte(s, p, data) {
+  const Pl = P(s, p);
+  // Remember that p was answered by a Flash or Ambush this turn (cards ask "if your opponent has...").
+  (s.ripostes ||= {})[p] = s.turn;
+  const cards = [...ownHand(s, p), ...unitsOf(s, p), ...backOf(s, p).filter((u) => s.cards[u].faceUp), ...(s.terrains[p] != null ? [s.terrains[p]] : []), ...Pl.grave];
+  for (const u of cards) {
+    const c = s.cards[u];
+    if (!c || (isField(c.zone) && isMuted(s, c))) continue;
+    const d = CARDS[c.id];
+    for (let i = 0; i < d.fx.length; i++) {
+      if (d.fx[i].kind !== 'riposte') continue;
+      if (!s.cards[u] || s.cards[u].moved !== c.moved) break;
+      yield* runTrigger(s, p, u, i, { ...data, rzone: c.zone });
+      if (s.winner != null) return;
+    }
+  }
+  yield* broadcast(s, 'riposte', { ...data, player: p });
 }
 
 export function* activateCard(s, p, uid) {
@@ -769,6 +807,8 @@ function* activateEffect(s, p, uid, i) {
 // What can player p chain right now, in answer to `event`?
 export function responseOptions(s, p, event) {
   if (s.chain.length >= 8) return [];
+  // 'silenced': this player cannot activate cards or effects in answer for the rest of the turn.
+  if (turnLock(s, p, 'silenced')) return [];
   const out = [];
   const consider = (uid, from) => {
     const c = s.cards[uid], d = CARDS[c.id];
@@ -888,6 +928,7 @@ export function* resolveChain(s) {
       // While an effect resolves, summons it makes get their response window after the chain.
       s.resolving = (s.resolving || 0) + 1;
       try { if (e.run) yield* e.run(ctx); } finally { s.resolving--; }
+      if (s.winner == null) yield* broadcast(s, 'resolved', { uid: link.uid, player: link.player, kind: d.kind, sub: d.sub, eff: e.kind });
     } else {
       log(s, `${d.name} is negated.`);
     }
@@ -946,7 +987,8 @@ export function attackTargets(s, p, uid) {
   if (!open.length) open = opps;
   const guards = open.filter((u) => s.cards[u].faceUp && hasKw(s, u, 'guard'));
   const targets = guards.length ? guards : open;
-  const direct = !guards.length && (opps.length === 0 || hasKw(s, uid, 'swift'));
+  // Unblockable: Guard units do not stop this unit attacking directly (it still needs Swift or an empty field).
+  const direct = (!guards.length || hasKw(s, uid, 'unblockable')) && (opps.length === 0 || hasKw(s, uid, 'swift'));
   return { targets: targets.slice(), direct };
 }
 
@@ -972,6 +1014,11 @@ export function* attack(s, p, a, t, replays = 0) {
   const B = s.battle;
   s.battle = null;
   if (s.winner != null) return;
+  // Strike: the attacker's own "when this unit attacks" effects, once the attack was not stopped.
+  if (!B.negated && onField(s, a) && s.cards[a].side === p) {
+    yield* trigger(s, a, 'strike', { target: t });
+    if (s.winner != null) return;
+  }
   yield* finishAttack(s, p, a, t, B, defenders, replays);
 }
 
@@ -1186,7 +1233,7 @@ export function* toGrave(s, uids, reason = 'effect', silent = false) {
     const c = s.cards[u];
     if (!c) continue;
     const wasField = isField(c.zone);
-    if (wasField && c.zone === 'unit' && !c.token && exiled_(c)) { exiled.push(u); continue; }
+    if (wasField && !c.token && ((c.zone === 'unit' && exiled_(c)) || exiledAll(s, u))) { exiled.push(u); continue; }
     const side = c.side, zone = c.zone, slot = c.slot;
     const isToken = c.token;
     if (!silent) yield ev({ t: 'toGrave', uid: u, from: zone, reason });
@@ -1215,31 +1262,37 @@ export function* bounce(s, uids) {
     log(s, `${nameOf(s, u)} returns to the hand.`);
     yield ev({ t: 'bounce', uid: u, from: c.zone });
     gone.push(u);
+    const side = c.side;
     place(s, u, 'hand');
+    if (s.cards[u] && s.cards[u].zone === 'forge') yield* trigger(s, u, 'reforge', { side });
   }
   const dependants = fieldCards(s).filter((u) => s.cards[u].attach != null && gone.includes(s.cards[u].attach));
   if (dependants.length) yield* toGrave(s, dependants, 'detached');
 }
 
 // Banish: removed from play into the banished zone (not the grave, so no Fall effects).
-export function* banish(s, uids, by = null) {
+// o.fd: banished face-down (it cannot be used while there, and has no "when banished" effect).
+export function* banish(s, uids, by = null, o = {}) {
   const gone = [], all = [];
   for (const u of uids) {
     const c = s.cards[u];
     if (!c || c.zone === 'banished' || c.zone === 'limbo') continue;
     if (c.zone === 'grave' && ruleActive(s, 'graveSeal')) continue;
     const from = c.zone, owner = c.owner;
-    log(s, `${nameOf(s, u)} is banished.`);
-    yield ev({ t: 'banish', uid: u, from, p: owner });
+    log(s, `${nameOf(s, u)} is banished${o.fd ? ' face-down' : ''}.`);
+    yield ev({ t: 'banish', uid: u, from, p: owner, fd: !!o.fd });
     if (by != null) s.stats[by].banishes++;
     const wasField = isField(from);
-    if (place(s, u, 'banished')) all.push({ uid: u, from, side: owner });
+    if (place(s, u, 'banished')) {
+      if (o.fd) { c.faceUp = false; c.flags.fd = true; }
+      all.push({ uid: u, from, side: owner, fd: !!o.fd, by });
+    }
     if (wasField) gone.push(u);
   }
   const dependants = fieldCards(s).filter((u) => s.cards[u].attach != null && gone.includes(s.cards[u].attach));
   if (dependants.length) yield* toGrave(s, dependants, 'detached');
   // "When this card is banished" effects, then cards that watch for banishing.
-  for (const b of all) if (s.cards[b.uid] && s.cards[b.uid].zone === 'banished') yield* trigger(s, b.uid, 'vanish', { from: b.from, side: b.side });
+  for (const b of all) if (!b.fd && s.cards[b.uid] && s.cards[b.uid].zone === 'banished') yield* trigger(s, b.uid, 'vanish', { from: b.from, side: b.side });
   for (const b of all) yield* broadcast(s, 'banish', b);
   return gone;
 }
@@ -1269,21 +1322,28 @@ export function* freezeUnits(s, uids, by = null) {
 
 export function* mill(s, p, n) {
   const deck = P(s, p).deck;
+  const top = deck.slice(-Math.max(0, n)).reverse();
+  const ex = top.filter((u) => exiledAll(s, u));
   const out = [];
-  for (let i = 0; i < n && deck.length; i++) {
-    const u = deck[deck.length - 1];
-    place(s, u, 'grave');
-    out.push(u);
-  }
+  for (const u of top) if (!ex.includes(u)) { place(s, u, 'grave'); out.push(u); }
   if (out.length) { log(s, `${P(s, p).name} sends ${out.length} card${out.length > 1 ? 's' : ''} from the deck to the grave.`); yield ev({ t: 'mill', p, uids: out }); }
+  if (ex.length) yield* banish(s, ex, null);
   for (const u of out) yield* trigger(s, u, 'buried', { from: 'deck' });
   return out;
+}
+
+// While a face-up card's `exileAll(s, src, { side, uid })` rule covers a card, it is banished
+// instead of going to the grave from anywhere (the field, the hand or the deck).
+function exiledAll(s, u) {
+  const c = s.cards[u];
+  return !!c && !c.token && ruleActive(s, 'exileAll', { side: c.owner, uid: u });
 }
 
 export function* discardCard(s, uid) {
   const c = s.cards[uid];
   if (!c || c.zone !== 'hand') return;
   log(s, `${P(s, c.owner).name} discards ${nameOf(s, uid)}.`);
+  if (exiledAll(s, uid)) { yield* banish(s, [uid], null); return; }
   place(s, uid, 'grave');
   yield ev({ t: 'discard', uid, p: c.owner });
   yield* trigger(s, uid, 'buried', { from: 'hand' });
@@ -1293,6 +1353,7 @@ export function* discardCard(s, uid) {
 export function* buryFromDeck(s, p, uids) {
   for (const u of uids) {
     if (!s.cards[u] || s.cards[u].zone !== 'deck') continue;
+    if (exiledAll(s, u)) { yield* banish(s, [u], null); continue; }
     place(s, u, 'grave');
     log(s, `${P(s, p).name} sends ${nameOf(s, u)} from the deck to the grave.`);
     yield ev({ t: 'mill', p, uids: [u] });
@@ -1301,13 +1362,15 @@ export function* buryFromDeck(s, p, uids) {
 }
 
 // Can player p summon this card from where it is now?
-export function canSpecial(s, p, uid) {
+export function canSpecial(s, p, uid, o = {}) {
   const c = s.cards[uid];
-  if (!c || (isField(c.zone) && c.zone !== 'back') || c.zone === 'forge' || freeUnit(s, p) < 0) return false;
+  if (!c || (isField(c.zone) && c.zone !== 'back') || (c.zone === 'forge' && !o.forge) || freeUnit(s, p) < 0) return false;
+  // A card banished face-down cannot be used.
+  if (c.zone === 'banished' && c.flags.fd) return false;
   const d = CARDS[c.id];
   if (c.zone === 'back' && d.kind !== 'unit') return false;
   if (d.summonCond && !d.summonCond(s, p)) return false;
-  if (turnLock(s, p, 'noSpecial') || (c.zone === 'deck' && turnLock(s, p, 'noDeckSummon')) || (c.zone === 'grave' && turnLock(s, p, 'noGraveSummon'))) return false;
+  if (turnLock(s, p, 'noSpecial') || turnLock(s, p, 'noSummon') || (c.zone === 'deck' && turnLock(s, p, 'noDeckSummon')) || (c.zone === 'grave' && turnLock(s, p, 'noGraveSummon'))) return false;
   if (c.zone === 'grave' && ruleActive(s, 'graveSeal')) return false;
   return !summonLocked(s, p, uid, c.zone);
 }
@@ -1316,11 +1379,13 @@ const FROM_STAT = { deck: 'fromDeck', grave: 'fromGrave', banished: 'fromBanishe
 
 // `until`: at the end of this turn the unit is banished / destroyed / returned to the hand.
 // `mute`: its effects are negated while it stays on the field.
-export function* specialSummon(s, p, uid, { arrive = true, until = null, mute = false } = {}) {
-  if (!canSpecial(s, p, uid)) return false;
+// `forge`: summoned straight from the Forge (no materials). `slot`: the unit zone it goes to, if open.
+export function* specialSummon(s, p, uid, { arrive = true, until = null, mute = false, forge = false, slot = null } = {}) {
+  if (!canSpecial(s, p, uid, { forge })) return false;
   const c = s.cards[uid];
   const from = c.zone;
-  place(s, uid, 'unit', { side: p });
+  const at = slot != null && P(s, p).units[slot] == null && !slotLocked(s, p, 'unit', slot) ? slot : undefined;
+  place(s, uid, 'unit', { side: p, slot: at });
   c.turnIn = s.turn;
   c.how = 'special';
   c.flags.from = from;
@@ -1538,8 +1603,8 @@ export function makeCtx(s, me, uid, extra = {}) {
     d: (u) => CARDS[s.cards[u].id],
     units: (p, f) => unitsOf(s, p).filter((u) => !f || match(s, u, f)),
     // A player's Spells and Traps include the Terrain they control: it is as open to removal as the back row.
-    backs: (p, f) => [...backOf(s, p), ...(s.terrain != null && s.cards[s.terrain].side === p ? [s.terrain] : [])].filter((u) => !f || match(s, u, f)),
-    freeBack: (p) => s.players[p].back.filter((u) => u == null).length,
+    backs: (p, f) => [...backOf(s, p), ...(s.terrains[p] != null ? [s.terrains[p]] : [])].filter((u) => !f || match(s, u, f)),
+    freeBack: (p) => openCount(s, p, 'back'),
     // A player's own cards in hand (Letters sent by the other player are not theirs to use).
     hand: (p, f) => ownHand(s, p).filter((u) => !f || match(s, u, f)),
     grave: (p, f) => P(s, p).grave.filter((u) => !f || match(s, u, f)),
@@ -1550,7 +1615,7 @@ export function makeCtx(s, me, uid, extra = {}) {
     // Damage a unit has taken (0 if unhurt).
     hurtBy: (u) => (s.cards[u] && s.cards[u].zone === 'unit' ? s.cards[u].dmg || 0 : 0),
     lp: (p) => P(s, p).lp,
-    free: (p) => s.players[p].units.filter((u) => u == null).length,
+    free: (p) => openCount(s, p, 'unit'),
     onField: (u) => onField(s, u),
     faceUp: (u) => !!s.cards[u] && s.cards[u].faceUp,
     is: (u, f) => match(s, u, f),
@@ -1568,6 +1633,36 @@ export function makeCtx(s, me, uid, extra = {}) {
     *toGrave(uids) { return yield* toGrave(s, [].concat(uids), 'effect'); },
     *bounce(uids) { yield* bounce(s, [].concat(uids)); },
     *summon(u, o = {}) { return yield* specialSummon(s, o.side ?? me, u, o); },
+    // Summon 1 Forge unit (matching f) straight from the Forge, without materials. Returns its uid.
+    forgeReady: (f = {}) => freeUnit(s, me) >= 0 ? P(s, me).forge.filter((u) => match(s, u, f) && canSpecial(s, me, u, { forge: true })) : [],
+    *forgeSummon(f = {}, o = {}) {
+      const opts = ctx.forgeReady(f);
+      if (!opts.length) return null;
+      const [m] = yield* ctx.choose(opts, { kind: 'summon', prompt: o.prompt || 'Choose a Forge unit to summon', ai: o.ai || ((st, u) => CARDS[st.cards[u].id].atk + CARDS[st.cards[u].id].hp / 5) });
+      if (m == null) return null;
+      return (yield* specialSummon(s, me, m, { ...o, forge: true })) ? m : null;
+    },
+    // Return a card to its owner's Forge (Forge units only); "when this returns to the Forge" effects follow.
+    *toForge(u) {
+      const c = s.cards[u];
+      if (!c || !CARDS[c.id].mono || c.zone === 'forge') return false;
+      const side = c.side;
+      log(s, `${nameOf(s, u)} returns to the Forge.`);
+      yield ev({ t: 'bounce', uid: u, from: c.zone });
+      place(s, u, 'forge');
+      if (s.cards[u] && s.cards[u].zone === 'forge') yield* trigger(s, u, 'reforge', { side });
+      return true;
+    },
+    // Lock one of player p's zones ('unit' or 'back') that is empty now, until the end of turn `until`.
+    lockZone(p, zone = 'unit', until = null) {
+      const a = s.players[p][zone === 'unit' ? 'units' : 'back'];
+      const k = a.findIndex((u, i) => u == null && !slotLocked(s, p, zone, i));
+      if (k < 0) return false;
+      (s.zoneLocks ||= []).push({ p, zone, slot: k, until: until ?? (s.active === p ? s.turn + 2 : s.turn + 1), by: me });
+      log(s, `One of ${P(s, p).name}'s ${zone === 'unit' ? 'unit' : 'back row'} zones is locked.`);
+      return true;
+    },
+    zoneLocks: (p) => (s.zoneLocks || []).filter((l) => l.p === p),
     *token(id, n = 1, o = {}) {
       const out = [];
       for (let i = 0; i < n; i++) { const t = yield* makeToken(s, o.side ?? me, id); if (t != null) out.push(t); }
@@ -1594,6 +1689,7 @@ export function makeCtx(s, me, uid, extra = {}) {
       shuffle(s, P(s, me).deck);
       yield ev({ t: 'shuffle', p: me });
       if (picks.length) yield* broadcast(s, 'search', { player: me, uids: picks.slice() });
+      if (picks.length) yield* broadcast(s, 'added', { player: me, uids: picks.slice(), from: 'deck' });
       return picks;
     },
     *recover(f, o = {}) {
@@ -1605,6 +1701,7 @@ export function makeCtx(s, me, uid, extra = {}) {
         log(s, `${P(s, me).name} returns ${nameOf(s, u)} to the hand.`);
         yield ev({ t: 'toHand', uid: u, p: me, from: 'grave' });
       }
+      if (picks.length) yield* broadcast(s, 'added', { player: me, uids: picks.slice(), from: 'grave' });
       return picks;
     },
     *discard(p, n, o = {}) {
@@ -1638,8 +1735,11 @@ export function makeCtx(s, me, uid, extra = {}) {
     charge: (p = me) => fieldCards(s).filter((u) => s.cards[u].side === p).reduce((n, u) => n + (s.cards[u].counters || 0), 0),
     *addCharge(u, n = 1) { for (const x of [].concat(u)) if (x != null) yield* addCounters(s, x, n); },
     *spendCharge(u, n) { if (!s.cards[u] || (s.cards[u].counters || 0) < n) return false; yield* addCounters(s, u, -n); return true; },
-    *banish(uids) { return yield* banish(s, [].concat(uids).filter((u) => u != null), me); },
-    banished: (p, f) => P(s, p).banished.filter((u) => !f || match(s, u, f)),
+    *banish(uids, o = {}) { return yield* banish(s, [].concat(uids).filter((u) => u != null), me, o); },
+    // Banish face-down: the card cannot be used from the banished zone.
+    *banishFd(uids) { return yield* banish(s, [].concat(uids).filter((u) => u != null), me, { fd: true }); },
+    banished: (p, f) => P(s, p).banished.filter((u) => !s.cards[u].flags.fd && (!f || match(s, u, f))),
+    faceDown: (p) => P(s, p).banished.filter((u) => s.cards[u].flags.fd),
     *mill(n, p = me) { return yield* mill(s, p, n); },
     how: (u) => (s.cards[u] ? s.cards[u].how : null),
     *shuffleDeck(p = me) { shuffle(s, P(s, p).deck); yield ev({ t: 'shuffle', p }); },
@@ -1659,7 +1759,7 @@ export function makeCtx(s, me, uid, extra = {}) {
     },
     // Banished -> hand.
     *returnBanished(f, o = {}) {
-      const opts = P(s, me).banished.filter((u) => match(s, u, f));
+      const opts = P(s, me).banished.filter((u) => !s.cards[u].flags.fd && match(s, u, f));
       if (!opts.length) return [];
       const picks = yield* ctx.choose(opts, { kind: 'recover', prompt: o.prompt || 'Return a banished card to your hand', ai: 'best', ...o });
       for (const u of picks) {
@@ -1667,6 +1767,7 @@ export function makeCtx(s, me, uid, extra = {}) {
         log(s, `${P(s, me).name} returns ${nameOf(s, u)} to the hand.`);
         yield ev({ t: 'toHand', uid: u, p: me, from: 'banished' });
       }
+      if (picks.length) yield* broadcast(s, 'added', { player: me, uids: picks.slice(), from: 'banished' });
       return picks;
     },
     // Bond Summon one Bond unit from the Forge. Besides your units, `grave` lets grave units be
@@ -1779,7 +1880,8 @@ export function makeCtx(s, me, uid, extra = {}) {
     // ---- Mechanics for the hand traps, Forge units and newer archetypes
     // Negate a unit's effects until the end of this turn.
     muteTurn(u) { if (s.cards[u] && isField(s.cards[u].zone)) s.cards[u].flags.muteTurn = s.turn; },
-    // Locks on a player until the end of this turn: 'noSearch', 'noDeckSummon', 'noGraveSummon', 'noSpecial', 'noBurn'.
+    // Locks on a player until the end of this turn: 'noSearch', 'noDeckSummon', 'noGraveSummon', 'noSpecial', 'noBurn',
+    // 'noSummon' (no summons of any kind), 'silenced' (no cards or effects activated in answer).
     // `turn` locks a later turn instead ('noDraw' on the opponent's next turn skips their Draw Phase).
     lock(p, key, turn = s.turn) { ((s.locks ||= {})[p] ||= {})[key] = turn; },
     // The next turn that belongs to player p.
@@ -1812,12 +1914,12 @@ export function makeCtx(s, me, uid, extra = {}) {
       yield ev({ t: 'setBack', uid: u, p: to });
       return true;
     },
-    // Put a Terrain Spell (from the deck, hand or grave) into play face-up; it replaces the Terrain in play.
+    // Put a Terrain Spell (from the deck, hand or grave) into play face-up; it replaces your own Terrain.
     *playTerrain(u) {
       const c = s.cards[u];
       if (!c || CARDS[c.id].sub !== 'terrain' || c.zone === 'terrain') return false;
       const fromDeck = c.zone === 'deck';
-      if (s.terrain != null) yield* toGrave(s, [s.terrain], 'replaced');
+      if (s.terrains[me] != null) yield* toGrave(s, [s.terrains[me]], 'replaced');
       place(s, u, 'terrain', { side: me, faceUp: true });
       if (fromDeck) shuffle(s, P(s, me).deck);
       log(s, `${P(s, me).name} puts ${nameOf(s, u)} into play.`);
@@ -1860,12 +1962,14 @@ export function makeCtx(s, me, uid, extra = {}) {
     canStackSelf: (pool = null) => canStack(s, me, uid, pool || stackPool(s, me, uid)),
     canBondSelf: (pool = null, must = null) => canBond(s, me, uid, pool || unitsOf(s, me), must),
     // Bond Summon a Forge unit (matching f) using `pool`, which may hold your opponent's units too.
-    canBondUsing: (pool, f = {}) => P(s, me).forge.some((u) => match(s, u, f) && canBond(s, me, u, pool)),
-    *bondUsing(pool, f = {}) {
-      const ready = P(s, me).forge.filter((u) => match(s, u, f) && canBond(s, me, u, pool));
+    // o.must: a unit every set of materials includes; o.toDeck: materials are shuffled into the deck.
+    canBondUsing: (pool, f = {}, o = {}) => P(s, me).forge.some((u) => match(s, u, f) && !summonLocked(s, me, u, 'forge') && canBond(s, me, u, pool, o.must ?? null)),
+    *bondUsing(pool, f = {}, o = {}) {
+      const ready = P(s, me).forge.filter((u) => match(s, u, f) && !summonLocked(s, me, u, 'forge') && canBond(s, me, u, pool, o.must ?? null));
       if (!ready.length) return false;
-      const [m] = yield* ctx.choose(ready, { kind: 'pick', prompt: 'Choose a Bond unit to summon', ai: (st, u) => CARDS[st.cards[u].id].atk + CARDS[st.cards[u].id].hp / 5 });
-      return yield* bondSummon(s, me, m, pool, { cancel: false });
+      const [m] = yield* ctx.choose(ready, { kind: 'pick', prompt: 'Choose a Bond unit to summon', ai: o.ai || ((st, u) => CARDS[st.cards[u].id].atk + CARDS[st.cards[u].id].hp / 5) });
+      if (m == null) return false;
+      return (yield* bondSummon(s, me, m, pool, { cancel: false, must: o.must ?? null, toDeck: !!o.toDeck })) ? m : false;
     },
     // Rite Summon: offer units (from the field and hand, or as o says) whose Tiers add up to at least
     // the Rite unit's Tier, then summon it. o.from: where the Rite unit may come from ('hand').
@@ -1893,6 +1997,8 @@ export function makeCtx(s, me, uid, extra = {}) {
       for (const u of hand) { place(s, u, 'grave'); yield ev({ t: 'toGrave', uid: u, from: 'hand' }); }
       if (field.length) yield* toGrave(s, field, 'offer');
       if (grave.length) yield* banish(s, grave, me);
+      // "When this card is offered" effects (Rite offerings from the hand or the field).
+      for (const u of [...hand, ...field]) if (s.cards[u] && s.cards[u].zone === 'grave') yield* trigger(s, u, 'offered', { by: r, rite: true });
       if (s.winner != null || !canSpecial(s, me, r)) return false;
       const ok = yield* specialSummon(s, me, r);
       if (ok && s.cards[r]) s.cards[r].how = 'rite';

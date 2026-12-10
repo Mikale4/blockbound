@@ -59,8 +59,8 @@ const empty = (c) => c.hand(c.me).length === 0;
 const HOLLOW = UF('hollow');
 
 // ---- Doodle: Doodle World or Doodle World Deluxe.
-const WORLD = { kind: 'spell', fn: (s, u, card, d) => d.id === 'dd_world' || d.id === 'dd_deluxe' };
-const inDoodle = (s) => s.terrain != null && !!s.cards[s.terrain] && ['dd_world', 'dd_deluxe'].includes(s.cards[s.terrain].id);
+const WORLD = { kind: 'spell', fn: (s, u, card, d) => d.id === 'dd_world' || d.id === 'dd_deluxe' || !!d.doodleWorld };
+const inDoodle = (s) => s.terrains.some((u) => u != null && !!s.cards[u] && (['dd_world', 'dd_deluxe'].includes(s.cards[u].id) || !!CARDS[s.cards[u].id].doodleWorld));
 const DOODLE = (o = {}) => ({ ...dd(), summonCond: (s) => inDoodle(s), ...o });
 
 // ---- Tomes.

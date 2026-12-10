@@ -41,6 +41,16 @@ const ORDER = {
     ['mg_illusoria', 1], ['k9_chief', 1], ['ht_puff', 2], ['ht_marsh', 2], ['py_coil', 2], ['ht_grudgeimp', 2], ['vs_bloodrite', 2],
     ['n_nullwisp', 2], ['mg_echo', 1], ['vs_feast', 1], ['ht_starfall', 1], ['mg_echo', 2], ['vs_bloodrite', 3], ['vs_feast', 2], [ALBIN, 2]],
 };
+// Grow a hand-built list to `size` with the generic cards, in the order its plan reaches for them.
+export function padGeneric(list, plan, size = 40) {
+  const out = list.slice();
+  const have = (id) => out.filter((x) => x === id).length;
+  for (const [id, k] of ORDER[plan === 'second' ? 'second' : 'first']) {
+    if (id === ALBIN) break;
+    while (out.length < size && have(id) < k) out.push(id);
+  }
+  return out;
+}
 // Free slots kept for the generic cards when the archetype could fill the whole deck by itself.
 export const RESERVE = { starter: { first: 4, second: 6 }, champion: { first: 6, second: 8 } };
 
@@ -102,6 +112,8 @@ const plans = new Map();
 // 'first' or 'second' for an archetype.
 export function planOf(arch) {
   if (plans.has(arch)) return plans.get(arch);
+  // An archetype may name its plan (decks built to go first, such as first-turn kills).
+  if (ARCHES[arch] && ARCHES[arch].plan) { plans.set(arch, ARCHES[arch].plan); return ARCHES[arch].plan; }
   const { first, second } = leanOf(profileOf(arch).cards);
   const p = second > first ? 'second' : 'first';
   plans.set(arch, p);

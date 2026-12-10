@@ -62,7 +62,7 @@ export function newCard(s, id, owner, zone) {
 export function createDuel({ players, seed = (Math.random() * 2 ** 31) | 0, first = null }) {
   const s = {
     seed: seed | 0, turn: 1, active: 0, phase: 'start', players: [], cards: {}, nextUid: 1,
-    chain: [], battle: null, terrain: null, winner: null, log: [], returns: [], stats: [newStats(), newStats()],
+    chain: [], battle: null, terrains: [null, null], winner: null, log: [], returns: [], stats: [newStats(), newStats()],
   };
   players.forEach((p, i) => {
     const { main = [], forge = [], name = `Player ${i + 1}`, ...extra } = p;
@@ -90,20 +90,29 @@ export const isUnitDef = (d) => d.kind === 'unit';
 
 export function unitsOf(s, p) { return s.players[p].units.filter((u) => u != null); }
 export function backOf(s, p) { return s.players[p].back.filter((u) => u != null); }
-export function freeUnit(s, p) { return s.players[p].units.indexOf(null); }
-export function freeBack(s, p) { return s.players[p].back.indexOf(null); }
+// Locked zones (Riftbound): a zone that cannot be used until its lock ends.
+// s.zoneLocks: [{ p, zone: 'unit' | 'back', slot, until }]; a lock ends after turn `until`.
+export const slotLocked = (s, p, zone, k) => !!(s.zoneLocks && s.zoneLocks.some((l) => l.p === p && l.zone === zone && l.slot === k));
+const firstOpen = (s, p, zone) => { const a = s.players[p][zone === 'unit' ? 'units' : 'back']; for (let k = 0; k < a.length; k++) if (a[k] == null && !slotLocked(s, p, zone, k)) return k; return -1; };
+export function freeUnit(s, p) { return firstOpen(s, p, 'unit'); }
+export function freeBack(s, p) { return firstOpen(s, p, 'back'); }
+export const openCount = (s, p, zone) => s.players[p][zone === 'unit' ? 'units' : 'back'].filter((u, k) => u == null && !slotLocked(s, p, zone, k)).length;
 export function countFree(arr) { return arr.filter((u) => u == null).length; }
 
-// Every card on the field, both players, plus the terrain.
+// Every card on the field, both players, plus their terrains.
 export function fieldCards(s) {
   const out = [];
   for (const P of s.players) {
     for (const u of P.units) if (u != null) out.push(u);
     for (const u of P.back) if (u != null) out.push(u);
   }
-  if (s.terrain != null) out.push(s.terrain);
+  for (const u of s.terrains) if (u != null) out.push(u);
   return out;
 }
+// Each player has their own terrain zone: a new terrain replaces only its player's own.
+export const terrainOf = (s, p) => s.terrains[p];
+// The terrains in play (either player's), as uids.
+export const terrainsUp = (s) => s.terrains.filter((u) => u != null && s.cards[u]);
 
 export function log(s, text) {
   s.log.push({ turn: s.turn, text });
@@ -115,7 +124,7 @@ function removeFrom(s, c) {
   const P = s.players[c.side];
   if (c.zone === 'unit') { if (P.units[c.slot] === c.uid) P.units[c.slot] = null; }
   else if (c.zone === 'back') { if (P.back[c.slot] === c.uid) P.back[c.slot] = null; }
-  else if (c.zone === 'terrain') { if (s.terrain === c.uid) s.terrain = null; }
+  else if (c.zone === 'terrain') { for (let k = 0; k < 2; k++) if (s.terrains[k] === c.uid) s.terrains[k] = null; }
   else {
     const arr = P[c.zone];
     if (arr) { const i = arr.indexOf(c.uid); if (i >= 0) arr.splice(i, 1); }
@@ -137,12 +146,14 @@ export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } 
   }
   // Monoliths never go to the hand or deck; they return to the forge.
   if (d.mono && (zone === 'hand' || zone === 'deck')) zone = 'forge';
+  // A card banished face-down (Riftbound) is face-up again wherever it goes next.
+  if (c.flags.fd && zone !== 'banished') delete c.flags.fd;
   c.zone = zone;
   if (isField(zone)) {
     c.side = side ?? c.side;
     const P = s.players[c.side];
     if (zone === 'unit') {
-      const k = slot ?? P.units.indexOf(null);
+      const k = slot ?? (freeUnit(s, c.side) >= 0 ? freeUnit(s, c.side) : P.units.indexOf(null));
       P.units[k] = uid; c.slot = k;
       const st = s.stats && s.stats[c.side];
       if (st) st.maxUnits = Math.max(st.maxUnits || 0, P.units.filter((u) => u != null).length);
@@ -150,11 +161,11 @@ export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } 
       c.faceUp = true; c.pos = 'atk';
       if (!wasField) c.dmg = 0;
     } else if (zone === 'back') {
-      const k = slot ?? P.back.indexOf(null);
+      const k = slot ?? (freeBack(s, c.side) >= 0 ? freeBack(s, c.side) : P.back.indexOf(null));
       P.back[k] = uid; c.slot = k;
       c.faceUp = faceUp ?? false;
     } else {
-      s.terrain = uid; c.slot = 0; c.faceUp = true;
+      s.terrains[c.side] = uid; c.slot = 0; c.faceUp = true;
     }
   } else {
     // The hand normally belongs to the owner too, but a Letter is delivered into the other
@@ -363,13 +374,18 @@ export function ascendBases(s, p, uid) {
 
 // Tier a unit contributes to a stack: some units may count as one of several tiers.
 export function stackTiers(d) { return d.stackAs ? [d.tier, ...d.stackAs] : [d.tier]; }
+// Tuners (for Tune Summons).
+export const isTuner = (d) => !!d && (!!d.tuner || (d.kw || []).includes('tuner'));
+// The kind of Stack a Forge unit uses: 'rank' (2 or more units of one Tier, like Rank Stacks),
+// 'tune' (1 Tuner and 1 or more non-Tuners whose Tiers add up exactly) or 'stack' (Tiers add up).
+export const stackKind = (d) => (!d || !d.stack ? null : d.stack.rank != null ? 'rank' : d.stack.tune ? 'tune' : 'stack');
 
 // Does some subset of `pool` (uids) meet the monolith's stack requirement? Returns the subsets.
 export function stackSets(s, monoDef, pool, limit = 64) {
   const req = monoDef.stack;
   if (!req) return [];
   // Only units that could be part of a set, smallest Tier first so the sum can stop the search early.
-  const cand = pool.filter((u) => { const d = CARDS[s.cards[u].id]; return d.kind === 'unit' && !d.mono && (!req.each || req.each(d)); });
+  const cand = pool.filter((u) => { const d = CARDS[s.cards[u].id]; return d.kind === 'unit' && !d.mono && (!req.each || req.each(d)) && (req.rank == null || stackTiers(d).includes(req.rank)); });
   const low = cand.map((u) => Math.min(...stackTiers(CARDS[s.cards[u].id])));
   const min = req.min || 2, max = Math.min(req.max || 5, cand.length);
   const out = [], set = [];
@@ -377,7 +393,7 @@ export function stackSets(s, monoDef, pool, limit = 64) {
     if (set.length >= min && stackValid(s, monoDef, set)) out.push(set.slice());
     if (set.length >= max) return;
     for (let i = start; i < cand.length && out.length < limit; i++) {
-      if (sum + low[i] > monoDef.tier) continue;
+      if (req.rank == null && sum + low[i] > monoDef.tier) continue;
       set.push(cand[i]); walk(i + 1, sum + low[i]); set.pop();
     }
   };
@@ -393,6 +409,10 @@ export function stackValid(s, monoDef, set) {
   if (defs.some((d) => d.kind !== 'unit' || d.mono)) return false;
   if (req.each && !defs.every(req.each)) return false;
   if (req.some && !defs.some(req.some)) return false;
+  // Rank Stack: every unit is (or can count as) the Rank's Tier; their Tiers are not added up.
+  if (req.rank != null) return defs.every((d) => stackTiers(d).includes(req.rank));
+  // Tune Summon: exactly 1 Tuner among the units.
+  if (req.tune && defs.filter(isTuner).length !== 1) return false;
   // Every combination of alternative tiers.
   let sums = new Set([0]);
   for (const d of defs) {

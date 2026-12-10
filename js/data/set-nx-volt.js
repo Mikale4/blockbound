@@ -24,7 +24,7 @@ function* reveal(c) { const t = topOf(c, c.opp); if (t == null) return null; c.s
 const PAY = 600;
 const canPay = (c) => c.lp(c.me) > PAY;
 const NETWORK = { fn: (s, u, card, d) => d.id === 'nm_network' };
-const hasNetwork = (c) => c.s.terrain != null && c.s.cards[c.s.terrain] && c.s.cards[c.s.terrain].id === 'nm_network';
+const hasNetwork = (c) => c.s.terrains.some((u) => u != null && c.s.cards[u] && c.s.cards[u].id === 'nm_network');
 
 const LIST = [
   // ================================================================ BLITZ CLIQUE

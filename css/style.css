@@ -153,6 +153,7 @@ h1, h2, h3 { margin: 0; }
 .terrainchip.theirs i { background: var(--red); }
 .terrainchip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .terrainchip.glow { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 2px 0 var(--line); }
+.terrainchip.opp { bottom: auto; top: calc(64px + var(--safe-t)); max-width: 40vw; }
 
 .labels { position: absolute; inset: 0; pointer-events: none; }
 .lbl { position: absolute; transform: translate(-50%, 0); font-size: 11px; font-weight: 800; background: rgba(7, 8, 22, 0.88); border: 1.5px solid #070816; border-radius: 5px; padding: 1px 4px; white-space: nowrap; display: flex; gap: 3px; }
@@ -550,6 +551,7 @@ h1, h2, h3 { margin: 0; }
 #duel.land .topbtns { top: calc(40px + var(--safe-t)); }
 #duel.land .phases { left: auto; right: calc(8px + var(--safe-r)); bottom: auto; top: calc(84px + var(--safe-t)); }
 #duel.land .terrainchip { left: auto; right: calc(8px + var(--safe-r)); bottom: auto; top: calc(116px + var(--safe-t)); max-width: 220px; }
+#duel.land .terrainchip.opp { top: calc(84px + var(--safe-t)); }
 #duel.land .actbar { bottom: calc(var(--hand-h, 128px) + 8px + var(--safe-b)); }
 #duel.land .ask { left: auto; right: calc(8px + var(--safe-r)); transform: none; width: min(44vw, 400px); }
 #duel.land .ask.top { top: calc(8px + var(--safe-t)); }
@@ -578,3 +580,7 @@ h1, h2, h3 { margin: 0; }
 .br-m span.me { background: rgba(124, 240, 255, 0.14); }
 .br-m.tbd { opacity: 0.45; }
 .br-m .btn { margin-top: 3px; align-self: flex-start; }
+
+/* A card banished face-down: only its back shows. */
+.fd-card { display: flex; align-items: center; justify-content: center; background: repeating-linear-gradient(45deg, #2a2340, #2a2340 6px, #1c1730 6px, #1c1730 12px); border: 2px solid #4b3f6e; border-radius: 8px; }
+.fd-label { font-size: 10px; color: #c9bff0; text-transform: uppercase; letter-spacing: .04em; }

@@ -131,8 +131,9 @@ There is no online play: every opponent is the AI on your device.
   Act is used from the hand in your Main Phase; Echo from the grave; Beyond while banished.
   Phase out banishes a unit until the end of the turn. "Once per turn by name" counts every
   copy of a card.
-- One Terrain is in play at a time, shared by both players. Tap its name above the phase strip
-  to read it or use it; some Terrains can be used by either player on their own turn.
+- Each player has their own Terrain zone, so both players' Terrains can be in play at once;
+  a new Terrain replaces only your own. Tap a Terrain's name to read it or use it; some Terrains
+  can be used by either player on their own turn.
 - Freeze stops a unit attacking or changing position until the end of its controller's next
   turn. Charge counters are stored on cards and spent by effects. Banished cards leave play
   without going to the grave.

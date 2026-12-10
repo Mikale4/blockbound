@@ -189,10 +189,27 @@ test('terrain changes stats for an element', () => {
   const g = give(s, 1, 't_sunken', 'hand');
   s.active = 1;
   run(s, activateCard(s, 1, g));
-  assert.equal(s.terrain, g);
+  assert.equal(s.terrains[1], g);
   assert.equal(atkOf(s, t), 700);
   assert.equal(maxHpOf(s, t), 5250);
   assert.equal(hpOf(s, t), 5250);
+});
+
+test('each player has their own terrain: a new one replaces only its player\'s own', () => {
+  const s = setup();
+  const mine = give(s, 0, 't_sunken', 'hand');
+  run(s, activateCard(s, 0, mine));
+  s.active = 1;
+  const theirs = give(s, 1, 'lm_grotto', 'hand');
+  run(s, activateCard(s, 1, theirs));
+  assert.equal(s.terrains[0], mine, 'your terrain stays when the opponent plays one');
+  assert.equal(s.terrains[1], theirs);
+  assert.equal(s.cards[mine].zone, 'terrain');
+  const next = give(s, 1, 'rf_nexus', 'hand');
+  run(s, activateCard(s, 1, next));
+  assert.equal(s.cards[theirs].zone, 'grave', 'their second terrain replaced their first');
+  assert.equal(s.terrains[0], mine);
+  assert.equal(s.terrains[1], next);
 });
 
 test('drawing from an empty deck loses the duel', () => {

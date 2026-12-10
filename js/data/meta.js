@@ -63,7 +63,7 @@ const SPOT_COVER = {
   mothkin: 'mk_atlas', vesper: 'vs_vesperine', gear: 'gw_artificer',
   warband: 'wb_warchief', corsair: 'cs_captain', relic: 'rl_seraphel', blink: 'bl_prime',
 };
-for (const [arch, p] of Object.entries({ ...MD_SOLO, ...NX_SOLO })) SPOT_COVER[arch] = p.mascot;
+for (const [arch, p] of Object.entries({ ...MD_SOLO, ...NX_SOLO })) if (!p.arch) SPOT_COVER[arch] = p.mascot;
 export const SPOTLIGHT = Object.keys(ARCHES).map((arch) => ({
   id: `spot-${arch}`, name: `${ARCHES[arch].name} Spotlight`, spotlight: arch, arches: [arch], focus: 0.85,
   blurb: `Mostly ${ARCHES[arch].name} cards. ${ARCHES[arch].blurb}`,
@@ -285,7 +285,11 @@ export const SOLO = {
 };
 
 // The archetypes from md.js add their own paths.
-for (const [arch, p] of Object.entries({ ...MD_SOLO, ...NX_SOLO })) SOLO[arch] = { name: p.name, mascot: p.mascot, stages: p.stages.map((st) => ({ arch, ...st })) };
+// A second path for an archetype has its own key and names the archetype it duels with (`arch`).
+for (const [key, p] of Object.entries({ ...MD_SOLO, ...NX_SOLO })) {
+  const arch = p.arch || key;
+  SOLO[key] = { name: p.name, mascot: p.mascot, ...(p.arch ? { arch } : {}), stages: p.stages.map((st) => ({ arch, ...st })) };
+}
 
 // ------------------------------------------------------------------ ranked
 export const RANKS = [

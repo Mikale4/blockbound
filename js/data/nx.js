@@ -16,6 +16,8 @@ import { EX_D_SET, ARCHES_EX_D, DECKS_EX_D, SOLO_EX_D } from './set-ex-d.js';
 import { EX_E_SET, ARCHES_EX_E, DECKS_EX_E, SOLO_EX_E } from './set-ex-e.js';
 import { EX_F_SET } from './set-ex-f.js';
 import { BB_SET, ARCHES_BB, DECKS_BB, SOLO_BB } from './set-bb.js';
+import { CX_A_SET, ARCHES_CX_A, DECKS_CX_A, SOLO_CX_A, EXACT_CX_A } from './set-cx-a.js';
+import { CX_B_SET, SOLO_CX_B, EXACT_CX_B } from './set-cx-b.js';
 
 const PARTS = [
   // Blockbound Originals (set 'bb'): the five decks a new player chooses from.
@@ -36,9 +38,14 @@ const PARTS = [
   { set: EX_D_SET, arches: ARCHES_EX_D, decks: DECKS_EX_D, solo: SOLO_EX_D },
   { set: EX_E_SET, arches: ARCHES_EX_E, decks: DECKS_EX_E, solo: SOLO_EX_E },
   { set: EX_F_SET, arches: {}, decks: {}, solo: {} },
+  // Combo expansion (set 'cx'): new archetypes, and new support for older ones, with exact lists.
+  { set: CX_A_SET, arches: ARCHES_CX_A, decks: DECKS_CX_A, solo: SOLO_CX_A, exact: EXACT_CX_A },
+  { set: CX_B_SET, arches: {}, decks: {}, solo: SOLO_CX_B, exact: EXACT_CX_B },
 ];
 
 export const NX_SET = PARTS.flatMap((p) => p.set);
 export const NX_ARCHES = Object.assign({}, ...PARTS.map((p) => p.arches));
 export const NX_DECKS = Object.assign({}, ...PARTS.map((p) => p.decks));
 export const NX_SOLO = Object.assign({}, ...PARTS.map((p) => p.solo));
+// Exact Starter and Champion lists for combo decks: { arch: { starter: { main, forge }, champion: { name, main, forge } } }.
+export const NX_EXACT = Object.assign({}, ...PARTS.map((p) => p.exact || {}));

@@ -1,7 +1,7 @@
 // Starter decks (one is chosen at the start), and the decks the AI duels with.
 // Main decks hold 40 to 60 cards: starters and champion decks have 40.
 import { MD_DECKS } from './md.js';
-import { NX_DECKS } from './nx.js';
+import { NX_DECKS, NX_EXACT } from './nx.js';
 import { CARDS, DECK_MAX } from '../engine/core.js';
 const CARDS_ARCH = (id, arch) => !!CARDS[id] && CARDS[id].arch === arch;
 import { LEGACY_ADDS } from './set-legacy.js';
@@ -11,7 +11,7 @@ import { EX_C_ADDS } from './set-ex-c.js';
 import { EX_D_ADDS } from './set-ex-d.js';
 import { EX_E_ADDS } from './set-ex-e.js';
 import { EX_F_ADDS } from './set-ex-f.js';
-import { refineList, fillCounts, isPadding, isGenericFiller, planOf, cardWorth, RESERVE, FORGE_FIRST, FORGE_SECOND, ASHMARK_FORGE } from './deckfill.js';
+import { refineList, fillCounts, isPadding, isGenericFiller, planOf, cardWorth, RESERVE, FORGE_FIRST, FORGE_SECOND, ASHMARK_FORGE, padGeneric } from './deckfill.js';
 const expand = (list) => {
   const out = [];
   for (const [id, n] of list) for (let i = 0; i < n; i++) out.push(id);
@@ -439,11 +439,16 @@ function forgeFits(f, units) {
     const used = new Set();
     return f.bond.every((req) => { const i = units.findIndex((d, k) => !used.has(k) && d.kind === 'unit' && (!d.mono || req.mono) && defMatch(d, req)); if (i < 0) return false; used.add(i); return true; });
   }
+  if (f.stack && f.stack.rank != null) {
+    const n = units.filter((d) => !d.mono && (!f.stack.each || f.stack.each(d)) && (d.tier === f.stack.rank || (d.stackAs || []).includes(f.stack.rank))).length;
+    return n >= Math.min(2, f.stack.min || 2);
+  }
   if (f.stack) {
     const req = f.stack, pool = units.filter((d) => !d.mono && (!req.each || req.each(d)));
+    const tuner = (d) => !!d.tuner || (d.kw || []).includes('tuner');
     const min = req.min || 2, max = Math.min(req.max || 5, 4);
     const walk = (start, set, sum) => {
-      if (set.length >= min && sum === f.tier && (!req.some || set.some(req.some))) return true;
+      if (set.length >= min && sum === f.tier && (!req.some || set.some(req.some)) && (!req.tune || set.filter(tuner).length === 1)) return true;
       if (set.length >= max || sum >= f.tier) return false;
       for (let i = start; i < pool.length; i++) if (walk(i, [...set, pool[i]], sum + pool[i].tier)) return true;
       return false;
@@ -565,6 +570,24 @@ for (const [arch, d] of Object.entries(STARTERS)) {
   d.forge = forgeFor(arch, d.main, plan, { starter: true, base: d.forge });
 }
 for (const arch of Object.keys(STARTERS)) MASTER[arch] = championOf(arch, STARTERS[arch], (MASTER[arch] && MASTER[arch].name) || `${STARTERS[arch].name} Elite`);
+// Combo decks built card by card (first-turn kills, set combos): their exact Starter and Champion
+// lists replace the built ones.
+for (const [arch, x] of Object.entries(NX_EXACT)) {
+  if (!STARTERS[arch]) continue;
+  const plan = planOf(arch);
+  // Lists shorter than 40 take the generic cards their plan prefers; a champion Forge is filled to
+  // 20 the way built lists are.
+  const fillForge = (forge, main) => {
+    const out = forge.slice();
+    for (const id of forgeFor(arch, main, plan, { starter: false })) if (out.length < FORGE_FULL && out.filter((y) => y === id).length < cardLimit(id)) out.push(id);
+    return out;
+  };
+  if (x.starter) { STARTERS[arch].main = padGeneric(expand(x.starter.main), plan); STARTERS[arch].forge = expand(x.starter.forge); }
+  if (x.champion) {
+    const main = padGeneric(expand(x.champion.main), plan);
+    MASTER[arch] = { name: x.champion.name || MASTER[arch].name, arch, plan, main, forge: fillForge(expand(x.champion.forge), main) };
+  }
+}
 
 // ------------------------------------------------------------------ 60-card Pile lists
 // A Pile is the champion list grown to 60 cards: every archetype card at full copies, any extra

@@ -28,6 +28,8 @@ const img = (id, cls = '') => { const el = h('img' + cls, { alt: '' }); withArt(
 // `note(el)` adds a small count to a tab (like "2/5 cleared").
 const ARCH_ELS = Object.keys(ELEMENTS).filter((el) => Object.values(ARCHES).some((a) => a.el === el));
 const archesOf = (el) => Object.keys(ARCHES).filter((k) => ARCHES[k].el === el);
+// The archetype a Solo path duels with (its key, unless it is an archetype's second path).
+const soloArch = (k) => SOLO[k].arch || k;
 function elTabs(current, pick, note = null) {
   return h('div.filters.eltabs', ARCH_ELS.map((el) => h('button', {
     class: el === current ? 'on' : '', style: { '--elc': ELEMENTS[el].color }, onclick: () => pick(el),
@@ -264,7 +266,8 @@ export function soloScreen(app) {
   const s = app.save;
   const mem = (app.uiMemory.solo ||= {});
   const cleared = (arch) => SOLO[arch].stages.filter((_, i) => s.solo[`${arch}-${i}`]).length;
-  const paths = (el) => archesOf(el).filter((a) => SOLO[a]);
+  // An archetype can have more than one path (a second one names its archetype in `arch`).
+  const paths = (el) => archesOf(el).flatMap((a) => Object.keys(SOLO).filter((k) => soloArch(k) === a));
   // Start on the first Element with a path still to finish.
   if (!mem.el) mem.el = ARCH_ELS.find((el) => paths(el).some((a) => cleared(a) < 4)) || ARCH_ELS[0];
   const total = Object.keys(SOLO).length;
@@ -287,7 +290,7 @@ export function soloScreen(app) {
         }, h('span.n', i === 3 ? '★' : String(i + 1)), h('span', st.name)));
       });
       list.append(h('div.path',
-        h('header', img(path.mascot), h('div.tx', h('b', path.name), h('span', `${ARCHES[arch].name} · ${cleared(arch)}/4 cleared`))),
+        h('header', img(path.mascot), h('div.tx', h('b', path.name), h('span', `${ARCHES[soloArch(arch)].name} · ${cleared(arch)}/4 cleared`))),
         stages));
     }
   };
@@ -301,11 +304,11 @@ function stageInfo(app, arch, i) {
   const st = SOLO[arch].stages[i];
   const key = `${arch}-${i}`;
   const first = !app.save.solo[key];
-  const deckDef = (st.deck === 'master' ? MASTER : STARTERS)[arch];
+  const deckDef = (st.deck === 'master' ? MASTER : STARTERS)[soloArch(arch)];
   const rewards = first
     ? h('div.rewards', h('div.rw', 'First clear', h('b', `${st.crystals} Crystals`)), ...st.cards.map((id) => h('div.rw', 'Card', h('b', CARDS[id].name))))
     : h('div.rewards', h('div.rw', 'Replay', h('b', '30 Crystals')));
-  const loaner = STARTERS[arch];
+  const loaner = STARTERS[soloArch(arch)];
   const body = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } },
     h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center' } },
       h('div.tile', { style: { width: 'auto', padding: '4px', boxShadow: 'none' } }, h('div.art', img(SOLO[arch].stages[i].cards[0]))),
@@ -1215,7 +1218,7 @@ export function rulesBody() {
     h('h3', 'Battle'),
     h('ul', h('li', 'Units trade blows: each deals damage equal to its ATK to the other\'s HP.'), h('li', 'The controller of the unit with less ATK also takes the difference as damage to their LP. Equal ATK: no LP damage.'), h('li', 'Damage to HP stays until the unit leaves the field. A unit at 0 HP is destroyed. Some effects deal damage to HP or restore it.'), h('li', 'If your opponent has no units, attack them directly: they take your unit\'s ATK as damage.'), h('li', 'Replay: if the number of units on the defending side changes after an attack is declared (one is summoned, or one leaves), the attacker picks a new target, or calls the attack off and may attack later.')),
     h('h3', 'Spells and Traps'),
-    h('ul', h('li', 'Spells are activated in your Main Phase. Quick Spells can also be set and used on either player\'s turn.'), h('li', 'Equip, Lasting and Terrain cards stay on the field. Only one Terrain can be in play; a new one replaces it.'), h('li', 'Traps must be set first and can be used from the next turn on, often when your opponent attacks or summons. Cards that answer a summon can answer any summon, including ones made by effects, once the summon has finished.'), h('li', 'When a card is activated the other duelist can respond. The last card activated resolves first.')),
+    h('ul', h('li', 'Spells are activated in your Main Phase. Quick Spells can also be set and used on either player\'s turn.'), h('li', 'Equip, Lasting and Terrain cards stay on the field. Each duelist has their own Terrain zone, so both players can have a Terrain in play at once; a new one replaces only your own.'), h('li', 'Traps must be set first and can be used from the next turn on, often when your opponent attacks or summons. Cards that answer a summon can answer any summon, including ones made by effects, once the summon has finished.'), h('li', 'When a card is activated the other duelist can respond. The last card activated resolves first.')),
     h('h3', 'Monoliths and Stack Summons'),
     h('p', 'Monoliths wait in your Forge (up to 20 cards), not your deck. In your Main Phase, send units you control whose Tiers add up exactly to a Monolith\'s Tier to the grave, and the Monolith is summoned. Some Monoliths ask for a certain kind of unit among the materials; generic ones take any units. Open the Forge to see which ones are ready.'),
     h('h3', 'Bond Summons'),
@@ -1249,7 +1252,7 @@ export function rulesBody() {
       h('li', h('b', 'Once per turn by name: '), 'only one copy of that card can use the effect each turn. Once per duel: only once in the whole duel.'),
       h('li', h('b', 'Negated: '), 'some summons come with their effects negated; they do nothing while the unit stays on the field.')),
     h('h3', 'Terrains'),
-    h('p', 'One Terrain is in play at a time, shared by both duelists; its name is shown above the phase strip. Tap it to read it or use its effects. Many Terrains change the rules for both players: who can summon, who takes damage, what happens to the grave. Some let either player use them on their own turn. The Terrain card sits in the Terrain zone at the left end of the board.'),
+    h('p', 'Each duelist has their own Terrain zone, so both players can have a Terrain in play at the same time. Playing a new Terrain replaces only your own; the opponent\'s stays. Your Terrain\'s name is shown above the phase strip and the opponent\'s near the top of the screen: tap either to read it or use its effects. Many Terrains change the rules for both players: who can summon, who takes damage, what happens to the grave. Some let either player use them on their own turn. A Terrain card sits in its player\'s Terrain zone at the left end of their side of the board.'),
     h('p', 'The Terrain counts as one of its controller\'s Spells: anything that destroys, returns or banishes a Spell or Trap can hit it.'),
     h('h3', 'The board'),
     h('p', 'Each side has its units in front and its back row (Spells, Traps and back-row units) behind. On your side, the Terrain zone and your Forge are at the left end, and your deck, grave and banished pile are at the right end. The opponent\'s side is the mirror image. Tap a pile to look through it (a deck shows only its count).'),
@@ -1274,5 +1277,5 @@ export function rulesBody() {
     h('h3', 'Who goes first'),
     h('p', 'A coin toss starts each duel. The winner chooses to go first (no draw and no attacks on turn 1) or second.'),
     h('h3', 'Controls'),
-    h('ul', h('li', 'Tap a glowing card to see what it can do.'), h('li', 'Long-press any card to read it in full.'), h('li', 'Tap the Grave, Forge or banished pile on the board to look through it. A glowing Grave has an Echo or Beyond effect ready.'), h('li', 'Tap the Terrain name to read the Terrain or use it.'), h('li', 'In battle, tap your unit, then tap the enemy to attack.'), h('li', 'With a mouse, right-click (or press Escape) to cancel or go back.'), h('li', 'Tap Auto in a duel (or press A) to let the AI play for you; tap it again to take over.')));
+    h('ul', h('li', 'Tap a glowing card to see what it can do.'), h('li', 'Long-press any card to read it in full.'), h('li', 'Tap the Grave, Forge or banished pile on the board to look through it. A glowing Grave has an Echo or Beyond effect ready.'), h('li', 'Tap a Terrain name (yours or the opponent\'s) to read it or use it.'), h('li', 'In battle, tap your unit, then tap the enemy to attack.'), h('li', 'With a mouse, right-click (or press Escape) to cancel or go back.'), h('li', 'Tap Auto in a duel (or press A) to let the AI play for you; tap it again to take over.')));
 }

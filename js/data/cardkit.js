@@ -61,6 +61,19 @@ export const kindle = (run, o = {}) => ({ kind: 'kindle', run, ...o });
 export const scar = (run, o = {}) => ({ kind: 'scar', run, ...o });
 // Opened: a Letter's effect when it opens in the opponent's hand (it works for the sender).
 export const opened = (run, o = {}) => ({ kind: 'opened', run, ...o });
+// Riposte: works from the hand, the field or the grave when the opponent uses a Flash or Ambush
+// effect during your turn (c.extra.uid is the card they used, c.extra.rzone where this card is).
+export const riposte = (run, o = {}) => ({ kind: 'riposte', run, ...o });
+// When this card is offered (to Normal Summon a unit, or for a Rite Summon: c.extra.rite).
+export const offered = (run, o = {}) => ({ kind: 'offered', run, ...o });
+// When this Forge unit returns from the field to the Forge.
+export const reforge = (run, o = {}) => ({ kind: 'reforge', run, ...o });
+// Reveal: when this card is drawn outside the Draw Phase (by a card effect), on either player's turn.
+export const reveal = (run, o = {}) => ({ kind: 'kindle', run, ...o, cond: (c) => !c.extra.phase && (!o.cond || o.cond(c)) });
+// Strike: when this unit attacks and the attack was not stopped (c.extra.target: the unit attacked, or null).
+export const strike = (run, o = {}) => ({ kind: 'strike', run, ...o });
+// Was player p answered by an opponent's Flash or Ambush during this turn (see Riposte)?
+export const wasRiposted = (c, p = c.me) => !!(c.s.ripostes && c.s.ripostes[p] === c.s.turn);
 // "Summon this card" as an effect body, with the matching condition.
 export const summonSelf = (o = {}) => function* (c) { yield* c.summon(c.uid, o); };
 export const canSelf = (c) => c.free(c.me) > 0 && c.canSummon(c.uid);

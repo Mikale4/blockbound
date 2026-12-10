@@ -70,19 +70,22 @@ const CARDS_RAR = (list, id) => (list.find((c) => c.id === id) || CARDS[id] || {
 
 // ------------------------------------------------------------------ Solo paths
 // people: four [name, title, blurb]. Rewards: a common unit, a rare, a Forge card and the legendary.
+// A second path for an archetype that already has one: give it its own key, `arch` (the archetype
+// it duels with) and `rewards` (the four card ids, usually its new support cards).
 export function buildSolo(list, info) {
   const out = {};
-  for (const [a, x] of Object.entries(info)) {
-    const mine = list.filter((c) => c.arch === a && c.collectible !== false && !c.token);
+  for (const [key, x] of Object.entries(info)) {
+    const a = x.arch || key;
+    const mine = list.filter((c) => c.arch === a && c.collectible !== false && !c.token && (!x.only || x.only.includes(c.id)));
     const pick = (fn) => (mine.find(fn) || mine[0]).id;
-    const r = [
+    const r = x.rewards || [
       pick((c) => c.kind === 'unit' && !c.mono && c.rarity === 'common'),
       pick((c) => c.rarity === 'rare'),
       pick((c) => c.mono),
       pick((c) => c.rarity === 'legendary'),
     ];
     const lv = [['starter', 'easy', 120], ['starter', 'normal', 160], ['master', 'normal', 220], ['master', 'master', 400]];
-    out[a] = { name: x.path, mascot: x.mascot || pick((c) => c.rarity === 'legendary'), stages: x.people.map(([name, title, blurb], i) => ({ name, title, deck: lv[i][0], level: lv[i][1], crystals: lv[i][2], cards: [r[i]], blurb })) };
+    out[key] = { name: x.path, mascot: x.mascot || r[3], ...(x.arch ? { arch: a } : {}), stages: x.people.map(([name, title, blurb], i) => ({ name, title, deck: lv[i][0], level: lv[i][1], crystals: lv[i][2], cards: [r[i]], blurb })) };
   }
   return out;
 }

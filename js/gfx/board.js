@@ -2,7 +2,7 @@
 // The human is always player 0, at the bottom of the screen.
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { Vox } from './vox.js';
-import { CARDS } from '../engine/core.js';
+import { CARDS, slotLocked } from '../engine/core.js';
 import { modelGroup, animateModel, cardTexture, backTexture, VOXEL, modelInfo } from './art.js';
 
 export const CARD_W = 0.96, CARD_H = 1.34, CARD_T = 0.05;
@@ -164,6 +164,21 @@ export class Board {
       this.root.add(m);
       this.picks.push(m);
     }
+    // Locked zones: a red cross over the slot while a zone lock holds it.
+    this.lockMarks = [];
+    const bar = new THREE.PlaneGeometry(GAP * 0.8, GAP * 0.09);
+    bar.rotateX(-Math.PI / 2);
+    for (const side of [0, 1]) for (const zone of ['unit', 'back']) for (let slot = 0; slot < 5; slot++) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: 0xff3b4a, transparent: true, opacity: 0.75, depthWrite: false });
+      for (const r of [Math.PI / 4, -Math.PI / 4]) { const m = new THREE.Mesh(bar, mat); m.rotation.y = r; g.add(m); }
+      const p = this.slotPos(side, zone, slot);
+      g.position.set(p.x, 0.14, p.z);
+      g.visible = false;
+      g.userData = { side, zone, slot };
+      this.root.add(g);
+      this.lockMarks.push(g);
+    }
     for (const side of [0, 1]) for (const zone of Object.keys(PILES)) {
       const [hx, hz] = pileHalf(zone);
       const g2 = new THREE.PlaneGeometry(hx * 2, hz * 2);
@@ -315,18 +330,21 @@ export class Board {
         });
       }
     }
-    if (s.terrain != null) {
-      const tc = s.cards[s.terrain];
-      const theme = CARDS[tc.id].theme || 'plain';
-      this.setTheme(theme);
-      seen.add(s.terrain);
-      let rec = this.cards.get(s.terrain);
+    // Each player has their own terrain; the arena takes the look of the active player's (or the other one).
+    const up = [0, 1].map((side) => s.terrains[side]).filter((u) => u != null && s.cards[u]);
+    for (const uid of up) {
+      const tc = s.cards[uid];
+      seen.add(uid);
+      let rec = this.cards.get(uid);
       const fresh = !rec;
-      if (!rec) rec = this.makeCard(s.terrain, tc.id);
+      if (!rec) rec = this.makeCard(uid, tc.id);
       this.placeCard(rec, tc.side, 'terrain', 0, true, 'atk', instant || (!fresh && rec.busy));
       if (fresh && !instant) this.enterCard(rec, tc.side);
-    } else this.setTheme('plain');
+    }
+    const lead = s.terrains[s.active] ?? s.terrains[1 - s.active];
+    this.setTheme(lead != null && s.cards[lead] ? CARDS[s.cards[lead].id].theme || 'plain' : 'plain');
     this.syncPiles(s);
+    for (const g of this.lockMarks || []) { const u = g.userData; g.visible = slotLocked(s, u.side, u.zone, u.slot); }
     for (const [uid, rec] of this.cards) {
       if (!seen.has(uid)) this.removeCard(uid);
     }

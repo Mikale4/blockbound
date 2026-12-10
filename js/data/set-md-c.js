@@ -235,7 +235,7 @@ const LIST = [
     })],
     art: ['spirit', pal('lumen', { c: 0xffe066, c2: 0xd9a03c })],
   }),
-  S('sf_ankh', 'Millennium Ankh', 'normal', 'epic', {
+  S('sf_ankh', 'Sunforged Ankh', 'normal', 'epic', {
     ...sf(), text: 'Add 1 Sealed piece from your deck to your hand.',
     fx: [cast(function* (c) { yield* c.search({ fn: (s, u, card, d) => !!d.piece }); }, { cond: (c) => c.deck(c.me, { fn: (s, u, card, d) => !!d.piece }).length > 0 })],
     art: ['icon', { i: 'eye', c: 0xd9a03c, c2: 0x6e4a28, a: 0xffe066 }],
