@@ -219,9 +219,9 @@ function worthOf(arch, id) {
   let v = 0; const why = [];
   const hit = (re, n, tag) => { if (re.test(t)) { v += n; why.push(tag); return true; } return false; };
   // Starters: search or summon from the deck.
-  hit(/add (1|2|up to \d)[^.]*from your deck[^.]*to your hand|look at the top \d cards of your deck; (add|summon)|excavate[^.]*add/, 4, 'search');
+  hit(/add (1|2|up to \d)[^.]*from your deck[^.]*to your hand|look at the top \d cards of your deck; (you may )?(add|summon)|excavate[^.]*add/, 4, 'search');
   hit(/(summon|set|put) (1|2|up to \d)[^.]*from your deck|from your (hand or deck|hand, deck|deck or grave|hand or deck)|from your deck; it returns to your field/, 3.5, 'deck');
-  hit(/send (1|2|up to \d|the top \d)[^.]*from your deck to the grave|banish (1|2|up to \d)[^.;]*from your deck(?!;)/, 1.5, 'bury');
+  hit(/send (1|2|up to \d|the top \d)[^.]*(from|of) your deck to the grave|banish (1|2|up to \d)[^.;]*from your deck(?!;)/, 1.5, 'bury');
   hit(/\bdraw (\d|a) cards?/, 2, 'draw');
   hit(/(bond|stack|rite|ascend) summon 1/, 3, 'forge');
   // Extenders.
