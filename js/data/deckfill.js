@@ -42,7 +42,7 @@ const ORDER = {
     ['n_nullwisp', 2], ['mg_echo', 1], ['vs_feast', 1], ['ht_starfall', 1], ['mg_echo', 2], ['vs_bloodrite', 3], ['vs_feast', 2], [ALBIN, 2]],
 };
 // Free slots kept for the generic cards when the archetype could fill the whole deck by itself.
-export const RESERVE = { starter: { first: 4, second: 6 }, champion: { first: 6, second: 9 } };
+export const RESERVE = { starter: { first: 4, second: 6 }, champion: { first: 6, second: 8 } };
 
 // Generic Forge units: one set builds a board when going first (draw, Ward, protection), the other
 // answers a board the opponent has already built when going second.
@@ -188,6 +188,88 @@ export function supportScore(arch, id) {
   return v;
 }
 
+// ------------------------------------------------------------------ what a card is worth to its deck
+// A rough score of how much an archetype card does for its deck, read from its text. Starters
+// (searching or summoning from the deck, drawing, Forge summons) score highest, then extenders
+// (summoning from the hand or grave, tokens), then interaction (negating, removing, discarding,
+// freezing, burn). Big units that only come out with offerings, vanilla units nothing names, and
+// Equip or Terrain cards that only add stats score lower. Champion lists use it to pick copies.
+const textLines = (d) => (d.text || '').toLowerCase().split('\n').map((l) => l.trim()).filter(Boolean);
+const MECH = ['damage to your opponent', 'charge', 'token', 'equip', 'freeze', 'frozen', 'scale', 'counter trap', 'wound', 'banished', 'excavate', 'mill', 'echo', 'spirit', 'rite', 'stack material', 'bond material', 'offered', 'in your hand', 'no cards in your hand', 'lp'];
+const mechCache = new Map();
+function mechOf(arch) {
+  if (mechCache.has(arch)) return mechCache.get(arch);
+  const cs = COLLECTIBLE.filter((x) => CARDS[x].arch === arch && !CARDS[x].token).map((x) => (CARDS[x].text || '').toLowerCase());
+  const out = MECH.filter((w) => cs.filter((s) => s.includes(w)).length >= Math.max(3, cs.length * 0.3));
+  mechCache.set(arch, out);
+  return out;
+}
+const worthCache = new Map();
+export function cardWorth(arch, id) {
+  const key = `${arch}:${id}`;
+  if (!worthCache.has(key)) worthCache.set(key, worthOf(arch, id));
+  return worthCache.get(key);
+}
+function worthOf(arch, id) {
+  const d = CARDS[id];
+  const own = profileOf(arch).cards.filter((x) => x.id !== id).map((x) => x.id);
+  const L = textLines(d).filter((l) => !/^(stack|bond|ascend):/.test(l));
+  const t = L.join(' \n ');
+  const kinds = (d.fx || []).map((e) => e.kind);
+  let v = 0; const why = [];
+  const hit = (re, n, tag) => { if (re.test(t)) { v += n; why.push(tag); return true; } return false; };
+  // Starters: search or summon from the deck.
+  hit(/add (1|2|up to \d)[^.]*from your deck[^.]*to your hand|look at the top \d cards of your deck; (add|summon)|excavate[^.]*add/, 4, 'search');
+  hit(/(summon|set|put) (1|2|up to \d)[^.]*from your deck|from your (hand or deck|hand, deck|deck or grave|hand or deck)/, 3.5, 'deck');
+  hit(/send (1|2|up to \d|the top \d)[^.]*from your deck to the grave/, 1.5, 'bury');
+  hit(/\bdraw (\d|a) cards?/, 2, 'draw');
+  hit(/(bond|stack|rite|ascend) summon 1/, 3, 'forge');
+  // Extenders.
+  hit(/(hand act|ambush|back quick\))[^\n]*summon this card|^when this card is (sent|discarded|banished)[^:]*: summon it\b|\n when this card is (sent|discarded|banished)[^:]*: summon it\b|summon this card from your (hand|grave)/, 2, 'self');
+  hit(/summon (1|2|up to \d|as many)[^.]*from your (hand|grave|banished|back row)|summon (1|2|up to \d) [^.]*from (either player's|your opponent's) grave/, 1.5, 'revive');
+  hit(/(add|return) (1|2|up to \d)[^.]*from your (grave|banished cards)[^.]*to your hand|return 1 of your banished|add (1|2|up to \d) banished/, 1, 'recover');
+  hit(/summon (1|2|3|up to \d)[^.]*tokens?/, 1.5, 'token');
+  // Interaction.
+  hit(/negate/, 2.5, 'negate');
+  const vsOpp = /(your opponent|opponent's)[^.]*(summons|declares an attack|activates)/.test(t);
+  if (!hit(/(destroy|banish|return|shuffle|send)[^.\n]*(your opponent controls|they control|opponent's (unit|card|spell)|on the field|that unit|the summoned unit|the attack(ing unit|er))|opponent sends \d+ (unit|card)s? they control/, 2.5, 'remove') && vsOpp)
+    hit(/(destroy|banish|return|shuffle) (it|them)\b/, 2.5, 'remove');
+  hit(/(destroy|banish|return|freeze) (all|every|up to 2|up to 3)/, 1.5, 'sweep');
+  hit(/your opponent (also )?discards|they discard|from their forge|opponent sends \d+ random|send \d+ random cards? from their hand/, 1.5, 'discard');
+  hit(/freeze/, 1.2, 'freeze');
+  hit(/cannot attack|loses? \d+ atk|loses? atk/, 0.8, 'disrupt');
+  hit(/deal \d+ damage to your opponent|your opponent (takes|loses) \d+|they take \d+|takes damage equal/, 1, 'burn');
+  hit(/phase (it|that unit|the attacker) out|phase out[^.]*(units? your opponent controls|\bit\b)/, 1.5, 'phase');
+  hit(/(your|their) opponent cannot (activate|summon|attack)|your opponent cannot/, 1.5, 'lock');
+  hit(/can be (activated|used) the turn (they are|it is) set|1 fewer offering/, 1.5, 'enable');
+  hit(/set (1|up to \d)[^.]*from your grave/, 1.5, 'reset');
+  hit(/cannot be destroyed|\bward\b/, 0.8, 'protect');
+  if (kinds.includes('flash') || kinds.includes('ambush') || kinds.includes('handQuick')) { v += 1; why.push('handtrap'); }
+  const mech = mechOf(arch).filter((w) => t.includes(w));
+  if (mech.length) { v += 1; why.push('mech:' + mech[0]); }
+  // Decks built around units with no effects: those units are what the deck searches and summons.
+  if (d.kind === 'unit' && !L.length && /\bno effects\b/.test(profileOf(arch).text)) { v += 3.5; why.push('noFx'); }
+  // Named targets: other archetype cards search, summon or need this card by name.
+  const name = d.name.toLowerCase();
+  const named = own.filter((x) => (CARDS[x].text || '').toLowerCase().includes(name)).length;
+  if (named) { v += Math.min(4, 1.5 * named); why.push(`named${named}`); }
+  // Bricks: big units with no way in but offerings.
+  if (d.kind === 'unit') {
+    const free = /hand act[^\n]*summon this card|summon this card from your hand/.test(t) || typeof d.offer === 'function' || d.offer === 0;
+    if (d.tier >= 7 && !free && !d.rite) { v -= 2.5; why.push('brick'); }
+    else if (d.tier >= 5 && !free && !d.rite) { v -= 1; why.push('t5'); }
+    if (d.rite) { v -= 1; why.push('rite'); }
+    if (/cannot be normal summoned/.test(t) && !free) { v -= 1.5; why.push('nons'); }
+    if (!L.length && !named && !/\bno effects\b/.test(profileOf(arch).text)) { v -= 2; why.push('vanilla'); }
+  }
+  if (named >= 4) { v = Math.max(v, 5); why.push('core'); }
+  if (d.kind === 'spell' && d.sub === 'equip' && v < 2) { v -= 1; why.push('equip'); }
+  if (d.kind === 'spell' && d.sub === 'terrain') { v -= 0.5; why.push('terrain'); }
+  if (/if you control (a|an|2 or more|\d)[^.]*forge unit/.test(t)) { v -= 1; why.push('needForge'); }
+  if (/\bgains? \d+ atk\b/.test(t) && v < 1.5) { v += 0.3; why.push('buff'); }
+  return { v: Math.round(v * 10) / 10, why };
+}
+
 // ------------------------------------------------------------------ filling a list
 // Copies of an archetype card a list wants: Starters skip Legendaries they do not already hold.
 function wantOwn(d, starter) {
@@ -200,7 +282,7 @@ function wantOwn(d, starter) {
 // `reserve` slots are kept for the generic cards; `starter` keeps Legendaries out unless the list
 // already has them; `canUse(id)` caps copies (Auto-fill: what is owned); `allowAlbin` lets
 // Ashmark Exile Albin in (the caller then adds its Ashmark Forge units).
-export function fillCounts(arch, count, size, { plan = null, starter = false, reserve = 0, canUse = () => Infinity, allowAlbin = false } = {}) {
+export function fillCounts(arch, count, size, { plan = null, starter = false, reserve = 0, canUse = () => Infinity, allowAlbin = false, ownDone = false } = {}) {
   plan = plan || (arch ? planOf(arch) : 'first');
   let total = Object.values(count).reduce((a, b) => a + b, 0);
   const has = (id) => count[id] || 0;
@@ -211,7 +293,7 @@ export function fillCounts(arch, count, size, { plan = null, starter = false, re
   };
   const genericIn = () => GENERIC_MAIN.reduce((n, id) => n + (CARDS[id] && CARDS[id].arch !== arch ? has(id) : 0), 0);
   const room = Math.max(0, reserve - genericIn());
-  if (arch) {
+  if (arch && !ownDone) {
     const own = COLLECTIBLE.filter((id) => CARDS[id].arch === arch && !CARDS[id].mono && !CARDS[id].token)
       .filter((id) => !(starter && CARDS[id].rarity === 'legendary' && !has(id)))
       .sort((a, b) => (has(b) > 0) - (has(a) > 0) || (CARDS[b].kind === 'unit') - (CARDS[a].kind === 'unit') || RANK[CARDS[a].rarity] - RANK[CARDS[b].rarity]);

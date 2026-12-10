@@ -124,7 +124,7 @@ test('every new archetype has a legal starter, a full champion list and a Solo p
   for (const a of Object.keys(NX_DECKS)) {
     const st = STARTERS[a], ch = MASTER[a];
     assert.equal(st.main.length, 40, a);
-    assert.equal(ch.main.length, 42, a);
+    assert.equal(ch.main.length, 40, a);
     assert.equal(ch.forge.length, 20, a);
     const n = {};
     for (const id of [...ch.main, ...ch.forge]) n[id] = (n[id] || 0) + 1;
