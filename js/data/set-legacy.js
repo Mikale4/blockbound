@@ -438,8 +438,8 @@ const LIST = [
     art: ['knight', pal('aether', { c: 0xffe0ff, c2: 0x6a3f9a, weapon: 'sword', helm: 'hood' })],
   }),
   U('mg_illusoria', 'Illusoria, Grand Mirage', 'aether', 'Fairy', 8, 2700, 6000, 'legendary', {
-    arch: 'mirage', limit: 1, text: 'Ambush: When your opponent summons a unit: summon this card from your hand (no offerings), then return that unit to the hand.',
-    fx: [ambush('summon', function* (c) { const u = summoned(c); if ((yield* c.summon(c.uid)) && live(c, u)) yield* c.bounce(u); }, { cond: canSelf, aiValue: bounceWaste })],
+    arch: 'mirage', limit: 1, text: 'Ambush: When your opponent summons a unit: summon this card from your hand (no offerings), then return that unit to the hand. Once per turn by name.',
+    fx: [ambush('summon', function* (c) { const u = summoned(c); if ((yield* c.summon(c.uid)) && live(c, u)) yield* c.bounce(u); }, { nameOnce: true, cond: canSelf, aiValue: bounceWaste })],
     art: ['knight', pal('aether', { c: 0xffe0ff, c2: 0xff86dd, helm: 'crown', wings: true, size: 1.4 })],
   }),
   S('mg_misdirection', 'Misdirection', 'normal', 'common', {

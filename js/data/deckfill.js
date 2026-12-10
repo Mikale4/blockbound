@@ -220,12 +220,12 @@ function worthOf(arch, id) {
   const hit = (re, n, tag) => { if (re.test(t)) { v += n; why.push(tag); return true; } return false; };
   // Starters: search or summon from the deck.
   hit(/add (1|2|up to \d)[^.]*from your deck[^.]*to your hand|look at the top \d cards of your deck; (add|summon)|excavate[^.]*add/, 4, 'search');
-  hit(/(summon|set|put) (1|2|up to \d)[^.]*from your deck|from your (hand or deck|hand, deck|deck or grave|hand or deck)/, 3.5, 'deck');
-  hit(/send (1|2|up to \d|the top \d)[^.]*from your deck to the grave/, 1.5, 'bury');
+  hit(/(summon|set|put) (1|2|up to \d)[^.]*from your deck|from your (hand or deck|hand, deck|deck or grave|hand or deck)|from your deck; it returns to your field/, 3.5, 'deck');
+  hit(/send (1|2|up to \d|the top \d)[^.]*from your deck to the grave|banish (1|2|up to \d)[^.;]*from your deck(?!;)/, 1.5, 'bury');
   hit(/\bdraw (\d|a) cards?/, 2, 'draw');
   hit(/(bond|stack|rite|ascend) summon 1/, 3, 'forge');
   // Extenders.
-  hit(/(hand act|ambush|back quick\))[^\n]*summon this card|^when this card is (sent|discarded|banished)[^:]*: summon it\b|\n when this card is (sent|discarded|banished)[^:]*: summon it\b|summon this card from your (hand|grave)/, 2, 'self');
+  hit(/(hand act|ambush|back quick\))[^\n]*summon this card|^when this card is (sent|discarded|banished)[^:]*: summon it\b|\n when this card is (sent|discarded|banished)[^:]*: summon it\b|summon this card from your (hand|grave)|(^|\n )beyond: summon this card/, 2, 'self');
   hit(/summon (1|2|up to \d|as many)[^.]*from your (hand|grave|banished|back row)|summon (1|2|up to \d) [^.]*from (either player's|your opponent's) grave/, 1.5, 'revive');
   hit(/(add|return) (1|2|up to \d)[^.]*from your (grave|banished cards)[^.]*to your hand|return 1 of your banished|add (1|2|up to \d) banished/, 1, 'recover');
   hit(/summon (1|2|3|up to \d)[^.]*tokens?/, 1.5, 'token');
@@ -239,7 +239,8 @@ function worthOf(arch, id) {
   hit(/freeze/, 1.2, 'freeze');
   hit(/cannot attack|loses? \d+ atk|loses? atk/, 0.8, 'disrupt');
   hit(/deal \d+ damage to your opponent|your opponent (takes|loses) \d+|they take \d+|takes damage equal/, 1, 'burn');
-  hit(/phase (it|that unit|the attacker) out|phase out[^.]*(units? your opponent controls|\bit\b)/, 1.5, 'phase');
+  hit(/phase (it|that unit|the attacker) out|phase out[^.]*(units? your opponent controls|\bit\b)|phase out (1|up to \d) (units?|cards?)\b(?! you control)/, 1.5, 'phase');
+  hit(/banish (1|2|up to \d|all)[^.]*from your opponent's grave|banish[^.]*cards? in (their|your opponent's) grave/, 0.8, 'gravehate');
   hit(/(your|their) opponent cannot (activate|summon|attack)|your opponent cannot/, 1.5, 'lock');
   hit(/can be (activated|used) the turn (they are|it is) set|1 fewer offering/, 1.5, 'enable');
   hit(/set (1|up to \d)[^.]*from your grave/, 1.5, 'reset');
@@ -262,6 +263,10 @@ function worthOf(arch, id) {
     if (/cannot be normal summoned/.test(t) && !free) { v -= 1.5; why.push('nons'); }
     if (!L.length && !named && !/\bno effects\b/.test(profileOf(arch).text)) { v -= 2; why.push('vanilla'); }
   }
+  // Fuel: other archetype cards count cards of this kind in the grave ("for each Tome Spell in your grave").
+  const kindWord = d.kind === 'unit' ? 'units?' : d.kind === 'spell' ? 'spells?' : 'traps?';
+  const counts = new RegExp(`(for each|\\d+ or more|number of) [a-z' -]*${kindWord} in your grave`);
+  if (own.some((x) => counts.test((CARDS[x].text || '').toLowerCase()))) { v += 1; why.push('fuel'); }
   if (named >= 4) { v = Math.max(v, 5); why.push('core'); }
   if (d.kind === 'spell' && d.sub === 'equip' && v < 2) { v -= 1; why.push('equip'); }
   if (d.kind === 'spell' && d.sub === 'terrain') { v -= 0.5; why.push('terrain'); }

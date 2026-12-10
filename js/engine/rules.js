@@ -498,16 +498,24 @@ const duelKey = (c, i) => `${c.id}:${i}`;
 // Limits counted per player and per card name: `duelOnce` (once per duel) and `nameOnce`
 // (once per turn for all copies of the card).
 export const duelUsed = (s, p, c, i) => !!(P(s, p).duelUsed || {})[duelKey(c, i)];
+// A safety net against endless loops (two hand traps answering each other forever): one player
+// can use the same effect of the same card name at most LOOP_CAP times in a turn.
+const LOOP_CAP = 20;
 function limitHit(s, p, c, i, e) {
   const used = P(s, p).duelUsed || {};
   if (e.duelOnce && used[duelKey(c, i)]) return true;
   if (e.nameOnce && used['t:' + duelKey(c, i)] === s.turn) return true;
+  const n = used['n:' + duelKey(c, i)];
+  if (n && n.turn === s.turn && n.count >= LOOP_CAP) return true;
   return false;
 }
 function markLimits(s, p, c, i, e) {
   const used = (P(s, p).duelUsed ||= {});
   if (e.duelOnce) used[duelKey(c, i)] = true;
   if (e.nameOnce) used['t:' + duelKey(c, i)] = s.turn;
+  const k = 'n:' + duelKey(c, i);
+  if (!used[k] || used[k].turn !== s.turn) used[k] = { turn: s.turn, count: 0 };
+  used[k].count++;
 }
 
 export function canEffect(s, p, uid, i) {

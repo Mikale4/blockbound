@@ -141,3 +141,17 @@ test('Verdict High Judge needs 1 offering with a Verdict unit out', () => {
   give(s, 0, 'vc_herald', 'unit');
   assert.equal(offeringsFor(s, 0, CARDS.vc_judge), 1);
 });
+
+test('Two Illusorias answering each other stop after one use each per turn', () => {
+  const s = setup();
+  const any = (s, req) => {
+    if (req.decide === 'respond') return req.options.find((o) => s.cards[o.uid].id === 'mg_illusoria') || null;
+    return answer()(s, req);
+  };
+  for (let i = 0; i < 2; i++) { give(s, 0, 'mg_illusoria', 'hand'); give(s, 1, 'mg_illusoria', 'hand'); }
+  const sq = give(s, 0, 'n_squire', 'hand');
+  runSync(doAction(s, 0, { type: 'summon', uid: sq }), s, any);
+  const up = (p) => s.players[p].units.filter((u) => u != null && s.cards[u].id === 'mg_illusoria').length;
+  assert.ok(up(0) <= 1 && up(1) <= 1, 'each side used Illusoria at most once');
+  assert.equal(s.cards[sq].zone, 'hand', 'the first summon was returned');
+});
