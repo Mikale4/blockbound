@@ -621,15 +621,16 @@ export const PILES = {};
 for (const [arch, extra] of Object.entries(PILE_EXTRA)) {
   const champ = MASTER[arch];
   if (!champ) continue;
+  // The champion list and the Pile's extra cards stay whole; the archetype's other cards are added best
+  // first (an archetype can have more than 60 cards at full copies), then generic cards fill the rest.
   const count = {};
   for (const id of champ.main) count[id] = (count[id] || 0) + 1;
-  for (const [id, n] of extra) if (CARDS[id]) count[id] = Math.min(n, cardLimit(id));
-  for (const id of COLLECTIBLE) {
-    const d = CARDS[id];
-    if (d.arch === arch && !d.mono && !d.token) count[id] = Math.max(count[id] || 0, cardLimit(id));
-  }
-  fillCounts(arch, count, DECK_MAX, { plan: champ.plan, allowAlbin: true });
+  for (const [id, n] of extra) if (CARDS[id]) count[id] = Math.max(count[id] || 0, Math.min(n, cardLimit(id)));
   const total = () => Object.values(count).reduce((a, b) => a + b, 0);
-  while (total() > DECK_MAX) { const id = Object.keys(count).filter((x) => !CARDS[x].arch).sort((a, b) => count[b] - count[a])[0] || Object.keys(count)[0]; count[id]--; if (!count[id]) delete count[id]; }
+  const own = COLLECTIBLE.filter((id) => CARDS[id].arch === arch && !CARDS[id].mono && !CARDS[id].token)
+    .sort((a, b) => cardWorth(arch, b).v - cardWorth(arch, a).v);
+  for (const id of own) while ((count[id] || 0) < cardLimit(id) && total() < DECK_MAX) count[id] = (count[id] || 0) + 1;
+  fillCounts(arch, count, DECK_MAX, { plan: champ.plan, allowAlbin: true, ownDone: true });
+  while (total() > DECK_MAX) { const id = Object.keys(count).filter((x) => !CARDS[x].arch && !champ.main.includes(x) && !extra.some(([e]) => e === x)).sort((a, b) => count[b] - count[a])[0]; if (id == null) break; count[id]--; if (!count[id]) delete count[id]; }
   PILES[arch] = { name: `${STARTERS[arch].name} Pile`, arch, plan: champ.plan, main: expand(Object.entries(count)), forge: champ.forge.slice() };
 }

@@ -166,3 +166,15 @@ const borrowedForgeProblems = (master) => {
 test('Champion Forges borrow no other archetype\'s Forge units that only work inside it', () => {
   assert.deepEqual(borrowedForgeProblems(MASTER), []);
 });
+
+// A 60-card Pile is its Champion list grown to 60: nothing of the Champion list is cut, and the mill
+// Piles keep the Lush Pastures they are built around.
+test('every 60-card Pile holds its whole Champion list (and Lush Pastures where it mills)', async () => {
+  const { PILES } = await import('../js/data/decks.js');
+  const count = (l, id) => l.filter((x) => x === id).length;
+  for (const [arch, pile] of Object.entries(PILES)) {
+    assert.equal(pile.main.length, 60, arch);
+    for (const id of new Set(MASTER[arch].main)) assert.ok(count(pile.main, id) >= count(MASTER[arch].main, id), `${arch} Pile is short of ${id}`);
+  }
+  for (const arch of ['delver', 'lament']) assert.equal(count(PILES[arch].main, 'lp_pastures'), 3, arch);
+});
