@@ -255,10 +255,12 @@ function worthOf(arch, id) {
   const named = own.filter((x) => (CARDS[x].text || '').toLowerCase().includes(name)).length;
   if (named) { v += Math.min(4, 1.5 * named); why.push(`named${named}`); }
   // Bricks: big units with no way in but offerings.
+  // Ascend units come in on top of a smaller unit, and decks full of tokens pay offerings easily.
   if (d.kind === 'unit') {
-    const free = /hand act[^\n]*summon this card|summon this card from your hand/.test(t) || typeof d.offer === 'function' || d.offer === 0;
-    if (d.tier >= 7 && !free && !d.rite) { v -= 2.5; why.push('brick'); }
-    else if (d.tier >= 5 && !free && !d.rite) { v -= 1; why.push('t5'); }
+    const free = /hand act[^\n]*summon this card|summon this card from your hand/.test(t) || typeof d.offer === 'function' || d.offer === 0 || !!d.ascend;
+    const tokens = own.filter((x) => /summon (1|2|3|up to \d)[^.]*tokens?/i.test(CARDS[x].text || '')).length >= 5;
+    if (d.tier >= 7 && !free && !d.rite) { v -= tokens ? 1.2 : 2.5; why.push(tokens ? 'brick/2' : 'brick'); }
+    else if (d.tier >= 5 && !free && !d.rite && !tokens) { v -= 1; why.push('t5'); }
     if (d.rite) { v -= 1; why.push('rite'); }
     if (/cannot be normal summoned/.test(t) && !free) { v -= 1.5; why.push('nons'); }
     if (!L.length && !named && !/\bno effects\b/.test(profileOf(arch).text)) { v -= 2; why.push('vanilla'); }

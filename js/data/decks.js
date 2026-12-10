@@ -509,10 +509,13 @@ function forgeFor(arch, main, plan, { starter, base = [] }) {
 const PARTNERS = {
   showpal: ['ar_stargazer', 'ar_timegazer', 'ar_call'],
   sunforged: ['tb_vassal', 'tb_guard'],
+  lunarcat: ['mg_dragon'],
 };
 // Hand-picked copies that override the score (0 cuts a card), for cards the text reading misjudges.
 const CHAMP_PICKS = {
   hollow: { hh_hollowout: 3 }, // empties the hand, which every Hollowhand card wants
+  // A small archetype whose Bonds eat its own grave: more ways to get units back, and a hand trap.
+  lunarcat: { lc_dance: 3, mg_dragon: 1 },
 };
 // How much each extra copy of a card is worth less than the one before.
 const COPY_STEP = 1.5;
