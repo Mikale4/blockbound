@@ -6,6 +6,7 @@ import {
   CARDS, HAND_START, HAND_LIMIT, TURN_LIMIT, rnd, shuffle, def, onField, unitsOf, backOf, freeUnit, freeBack,
   fieldCards, log, place, atkOf, hpOf, maxHpOf, hasKw, restricted, match, stackValid, stackSets, offeringsFor, newCard, isField,
   isFrozen, bondValid, bondSets, ascendBases, summonLocked, ruleActive, isMuted, turnLock, tierOf,
+  STEEP_MAX, BLIGHT_MAX, beaconTop, lettersIn, ownHand, blightOf, canBlight,
 } from './core.js';
 
 const ev = (e) => ({ ev: e });
@@ -41,6 +42,8 @@ function* timeUp(s) {
   yield ev({ t: 'note', text: 'Time is up' });
 }
 
+// One whole turn for the active player (exported for tests).
+export const playTurn = (s) => turn(s);
 function* turn(s) {
   const p = s.active;
   P(s, p).normalUsed = false;
@@ -77,6 +80,11 @@ function* turn(s) {
   yield ev({ t: 'phase', phase: 'end' });
   yield* runChain(s, p, { t: 'end', player: p });
   yield* triggerField(s, 'turnEnd', p);
+  if (s.winner != null) return;
+  yield* openLetters(s, p);
+  if (s.winner != null) return;
+  yield* blightTick(s);
+  if (s.winner != null) return;
   yield* endOfTurnFates(s);
   yield* summonWindows(s);
   for (const c of Object.values(s.cards)) {
@@ -91,6 +99,93 @@ function* turn(s) {
     const n = hand.length - HAND_LIMIT;
     const picks = yield { decide: 'choose', player: p, kind: 'discard', prompt: `Hand limit: discard ${n}`, options: hand.slice(), min: n, max: n, ai: 'low' };
     for (const u of picks || hand.slice(0, n)) yield* discardCard(s, u);
+  }
+  steepHand(s, p);
+}
+
+// ================================================================== Blockbound's own rules
+// Letters (Ravenpost): a Letter delivered into a player's hand takes up a place there (so its
+// holder draws fewer cards) and cannot be played. At the end of its holder's turn it opens: its
+// `opened` effect works for the player who sent it, then it goes to that player's grave.
+function* openLetters(s, p) {
+  for (const u of lettersIn(s, p)) {
+    const c = s.cards[u];
+    if (!c || c.zone !== 'hand' || c.side !== p) continue;
+    const d = CARDS[c.id];
+    log(s, `${P(s, p).name} opens ${d.name}.`);
+    yield ev({ t: 'letter', uid: u, p, owner: c.owner });
+    // A `letterEcho` card on the sender's field makes their Letters open twice.
+    const times = ruleActive(s, 'letterEcho', { p: c.owner }) ? 2 : 1;
+    for (let k = 0; k < times; k++) {
+      for (let i = 0; i < d.fx.length; i++) {
+        if (d.fx[i].kind !== 'opened') continue;
+        yield* runTrigger(s, c.owner, u, i, { holder: p });
+        if (s.winner != null) return;
+      }
+    }
+    if (s.cards[u] && s.cards[u].zone === 'hand') { place(s, u, 'grave'); yield ev({ t: 'discard', uid: u, p, letter: true }); }
+    yield* broadcast(s, 'letter', { uid: u, player: c.owner, holder: p });
+    if (s.winner != null) return;
+  }
+}
+
+// Blight (Rustbloom): at the end of every turn each unit takes BLIGHT_DMG damage for each Blight on
+// it (more under a `blightBoost` card), then Blight spreads: each unit beside a blighted one (same
+// side, next slot) that has none gets 1. Sporeborn units never carry Blight.
+export const BLIGHT_DMG = 200;
+function* blightTick(s) {
+  const per = BLIGHT_DMG + (ruleActive(s, 'blightBoost') ? 100 : 0);
+  const hit = [];
+  for (const q of [0, 1]) for (const u of unitsOf(s, q)) if (blightOf(s, u) > 0 && canBlight(s, u)) hit.push([u, blightOf(s, u) * per]);
+  if (!hit.length) return;
+  log(s, 'Blight eats at the units it grows on.');
+  yield* hurtUnits(s, hit);
+  yield* hpCheck(s, hit.map(([u]) => u));
+  if (s.winner != null) return;
+  const spread = [];
+  for (const q of [0, 1]) {
+    const row = P(s, q).units;
+    for (let k = 0; k < row.length; k++) {
+      if (row[k] == null || blightOf(s, row[k]) <= 0) continue;
+      for (const j of [k - 1, k + 1]) {
+        const v = row[j];
+        if (v != null && blightOf(s, v) === 0 && canBlight(s, v) && !spread.includes(v)) spread.push(v);
+      }
+    }
+  }
+  for (const v of spread) s.cards[v].flags.blight = 1;
+  if (spread.length) { log(s, `Blight spreads to ${spread.map((u) => nameOf(s, u)).join(', ')}.`); yield ev({ t: 'blight', uids: spread, n: 1 }); }
+}
+
+export function* addBlight(s, uids, n = 1) {
+  const got = [];
+  for (const u of uids) {
+    if (!canBlight(s, u)) continue;
+    const c = s.cards[u];
+    const b = Math.min(BLIGHT_MAX, (c.flags.blight || 0) + n);
+    if (b === (c.flags.blight || 0)) continue;
+    c.flags.blight = b;
+    got.push(u);
+  }
+  if (got.length) { log(s, `${got.map((u) => nameOf(s, u)).join(', ')} ${got.length > 1 ? 'are' : 'is'} blighted.`); yield ev({ t: 'blight', uids: got, n }); }
+  return got;
+}
+
+// Steep (Steepwood): every card that can Steep and is still in its owner's hand at the end of
+// their turn gains 1 Steep (up to STEEP_MAX); a `steepBoost` card on their field adds 1 more.
+function steepHand(s, p) {
+  const extra = ruleActive(s, 'steepBoost', { p }) ? 1 : 0;
+  for (const u of ownHand(s, p)) {
+    const c = s.cards[u];
+    if (CARDS[c.id].steep) c.flags.steep = Math.min(STEEP_MAX, (c.flags.steep || 0) + 1 + extra);
+  }
+}
+export function* addSteep(s, uids, n = 1) {
+  for (const u of uids) {
+    const c = s.cards[u];
+    if (!c || c.zone !== 'hand' || !CARDS[c.id].steep) continue;
+    c.flags.steep = Math.min(STEEP_MAX, (c.flags.steep || 0) + n);
+    yield ev({ t: 'steep', uid: u, n: c.flags.steep });
   }
 }
 
@@ -107,6 +202,11 @@ export function* draw(s, p, n, { opening = false } = {}) {
     const uid = deck[deck.length - 1];
     place(s, uid, 'hand');
     yield ev({ t: 'draw', p, uid, opening });
+    // Kindle: an effect that happens when the card is drawn (not in the opening hand).
+    if (!opening && CARDS[s.cards[uid].id].fx.some((e) => e.kind === 'kindle')) {
+      yield* trigger(s, uid, 'kindle');
+      if (s.winner != null) return;
+    }
   }
 }
 
@@ -137,12 +237,14 @@ export function* drawPhase(s, p) {
   const need = HAND_START - P(s, p).hand.length;
   if (need > 0) { yield* draw(s, p, need); return; }
   if (handPlayable(s, p)) return;
-  const n = P(s, p).hand.length;
-  log(s, `${P(s, p).name} has no card they can play: their hand of ${n} is shuffled into the deck and they draw ${HAND_START}.`);
-  for (const u of P(s, p).hand.slice()) place(s, u, 'deck');
+  // Letters held stay where they are: only the player's own cards go back.
+  const own = ownHand(s, p);
+  const n = own.length;
+  log(s, `${P(s, p).name} has no card they can play: their hand of ${n} is shuffled into the deck and they draw ${n}.`);
+  for (const u of own) place(s, u, 'deck');
   shuffle(s, P(s, p).deck);
   yield ev({ t: 'redraw', p, n });
-  yield* draw(s, p, HAND_START);
+  yield* draw(s, p, Math.max(0, HAND_START - P(s, p).hand.length));
 }
 
 // Can player p do anything with a card in their hand this turn (summon, Ascend or use a Hand Act
@@ -174,6 +276,8 @@ export function canNormal(s, p, uid) {
 export function mainActions(s, p) {
   const Pl = P(s, p), out = [];
   for (const uid of Pl.hand) {
+    // A Letter from the other player cannot be played.
+    if (s.cards[uid].owner !== p) continue;
     const d = def(s, uid);
     if (d.kind === 'unit') {
       // Normal Summons are unlimited. Units are always face-up and there are no positions.
@@ -182,7 +286,7 @@ export function mainActions(s, p) {
       if (d.ascend && ascendBases(s, p, uid).length && !summonLocked(s, p, uid, 'hand')) out.push({ type: 'ascend', uid });
     } else if (d.kind === 'spell') {
       if (canCast(s, p, uid, 'hand')) out.push({ type: 'cast', uid });
-      if (d.sub !== 'terrain' && freeBack(s, p) >= 0) out.push({ type: 'setBack', uid });
+      if (d.sub !== 'terrain' && d.sub !== 'letter' && freeBack(s, p) >= 0) out.push({ type: 'setBack', uid });
     } else if (d.kind === 'trap') {
       if (freeBack(s, p) >= 0) out.push({ type: 'setBack', uid });
     }
@@ -477,7 +581,7 @@ function effectReady(s, p, uid, e, event) {
 }
 
 function costPayable(s, p, uid, cost) {
-  if (cost.discard && P(s, p).hand.filter((u) => u !== uid).length < cost.discard) return false;
+  if (cost.discard && ownHand(s, p).filter((u) => u !== uid).length < cost.discard) return false;
   if (cost.lp && P(s, p).lp <= cost.lp) return false;
   if (cost.offer && unitsOf(s, p).filter((u) => u !== uid && (!cost.offer.filter || match(s, u, cost.offer.filter))).length < (cost.offer.count || 1)) return false;
   if (cost.banish && P(s, p).grave.filter((u) => u !== uid && (!cost.banish.filter || match(s, u, cost.banish.filter))).length < (cost.banish.count || 1)) return false;
@@ -543,7 +647,7 @@ export function targetOptions(s, p, uid, spec, ctx) {
     if (zone === 'back' || zone === 'field') pool.push(...Pl.back.filter((u) => u != null));
     if ((zone === 'field' || zone === 'back') && s.terrain != null && s.cards[s.terrain].side === side) pool.push(s.terrain);
     if (zone === 'grave' && !ruleActive(s, 'graveSeal')) pool.push(...Pl.grave);
-    if (zone === 'hand') pool.push(...Pl.hand);
+    if (zone === 'hand') pool.push(...ownHand(s, side));
     if (zone === 'banished') pool.push(...Pl.banished);
     for (const u of pool) {
       if (u === uid && !spec.self) continue;
@@ -561,7 +665,7 @@ export function* prepare(s, p, uid, e, { cancel = true, event = null } = {}) {
   const ctx = makeCtx(s, p, uid, { event });
   const prep = { targets: [], discard: [], offer: [], banish: [] };
   if (e.cost && e.cost.discard) {
-    const opts = P(s, p).hand.filter((u) => u !== uid);
+    const opts = ownHand(s, p).filter((u) => u !== uid);
     const picks = yield { decide: 'choose', player: p, kind: 'cost', source: uid, prompt: `Discard ${e.cost.discard} to activate ${nameOf(s, uid)}`, options: opts, min: e.cost.discard, max: e.cost.discard, cancel, ai: 'low' };
     if (!picks) return null;
     prep.discard = picks;
@@ -622,6 +726,11 @@ export function* pushLink(s, p, uid, effIdx, prep, event) {
     place(s, uid, 'grave');
     s.stats[p].flashes++;
     yield ev({ t: 'discard', uid, p, flash: true });
+  } else if (e.kind === 'beaconQuick') {
+    // A Beacon answers from the top of the deck: it is sent to the grave (snuffed) to activate.
+    place(s, uid, 'grave');
+    s.stats[p].flashes++;
+    yield ev({ t: 'mill', p, uids: [uid], beacon: true });
   } else {
     // Ambush effects are used from the hand too, but the card stays there (it usually summons itself).
     c.used['fx' + effIdx] = s.turn;
@@ -677,7 +786,7 @@ export function responseOptions(s, p, event) {
     out.push({ uid, eff: i });
   };
   for (const uid of backOf(s, p)) if (!s.cards[uid].faceUp) consider(uid, 'set');
-  for (const uid of P(s, p).hand) if (def(s, uid).kind === 'spell' && def(s, uid).sub === 'quick') consider(uid, 'hand');
+  for (const uid of ownHand(s, p)) if (def(s, uid).kind === 'spell' && def(s, uid).sub === 'quick') consider(uid, 'hand');
   // Quick effects of units kept in the back row, and Forge units that can summon themselves in answer.
   const quick = (uid, kinds) => {
     const c = s.cards[uid], d = def(s, uid);
@@ -693,8 +802,11 @@ export function responseOptions(s, p, event) {
   // Quick effects of face-up units on the field (once per turn each).
   for (const uid of unitsOf(s, p)) if (s.cards[uid].faceUp && !isMuted(s, s.cards[uid])) quick(uid, ['fieldQuick']);
   for (const uid of P(s, p).forge) if (!summonLocked(s, p, uid, 'forge')) quick(uid, ['forgeAmbush']);
+  // A Beacon on top of the deck can answer too.
+  const top = beaconTop(s, p);
+  if (top != null) quick(top, ['beaconQuick']);
   // Flash and Ambush: effects of cards in the hand that answer the opponent's moves.
-  for (const uid of P(s, p).hand) {
+  for (const uid of ownHand(s, p)) {
     const c = s.cards[uid], d = def(s, uid);
     for (let i = 0; i < d.fx.length; i++) {
       const e = d.fx[i];
@@ -942,6 +1054,11 @@ function* damageStepInner(s, p, a, t) {
   const dead = yield* hpCheck(s, [t, a], 'battle');
   if (dead.includes(t) && onField(s, a)) yield* trigger(s, a, 'kill', { victim: t });
   if (dead.includes(a) && onField(s, t)) yield* trigger(s, t, 'kill', { victim: a });
+  // Scar: a unit that took battle damage and is still on the field.
+  for (const [u, n, foe] of [[t, toT, a], [a, toA, t]]) {
+    if (s.winner != null) return;
+    if (n > 0 && s.cards[u] && s.cards[u].zone === 'unit' && !dead.includes(u)) yield* trigger(s, u, 'scar', { dmg: n, foe });
+  }
 }
 
 // Damage to units' HP (from battle or an effect). Units at 0 HP are not destroyed here: hpCheck does that.
@@ -1409,7 +1526,7 @@ export function makeCtx(s, me, uid, extra = {}) {
   const tierSum = (list) => list.reduce((n, u) => n + (CARDS[s.cards[u].id].riteTier || CARDS[s.cards[u].id].tier || 0), 0);
   const riteMats = (r, o = {}) => [
     ...(o.field === false ? [] : unitsOf(s, me)),
-    ...P(s, me).hand.filter((u) => u !== uid && u !== r && CARDS[s.cards[u].id].kind === 'unit'),
+    ...ownHand(s, me).filter((u) => u !== uid && u !== r && CARDS[s.cards[u].id].kind === 'unit'),
     ...(o.grave ? P(s, me).grave.filter((u) => u !== r && CARDS[s.cards[u].id].kind === 'unit' && banishable(s, u)) : []),
   ];
   const riteChoices = (f = {}, o = {}) => [].concat(o.from || 'hand').flatMap((z) => P(s, me)[z] || [])
@@ -1423,7 +1540,8 @@ export function makeCtx(s, me, uid, extra = {}) {
     // A player's Spells and Traps include the Terrain they control: it is as open to removal as the back row.
     backs: (p, f) => [...backOf(s, p), ...(s.terrain != null && s.cards[s.terrain].side === p ? [s.terrain] : [])].filter((u) => !f || match(s, u, f)),
     freeBack: (p) => s.players[p].back.filter((u) => u == null).length,
-    hand: (p, f) => P(s, p).hand.filter((u) => !f || match(s, u, f)),
+    // A player's own cards in hand (Letters sent by the other player are not theirs to use).
+    hand: (p, f) => ownHand(s, p).filter((u) => !f || match(s, u, f)),
     grave: (p, f) => P(s, p).grave.filter((u) => !f || match(s, u, f)),
     deck: (p, f) => P(s, p).deck.filter((u) => !f || match(s, u, f)),
     atk: (u) => atkOf(s, u),
@@ -1490,7 +1608,7 @@ export function makeCtx(s, me, uid, extra = {}) {
       return picks;
     },
     *discard(p, n, o = {}) {
-      const hand = P(s, p).hand.slice();
+      const hand = ownHand(s, p);
       if (!hand.length) return [];
       let picks;
       if (o.random) {
@@ -1804,6 +1922,49 @@ export function makeCtx(s, me, uid, extra = {}) {
     },
 
     *ask(prompt, ai = true) { return !!(yield { decide: 'yesno', player: me, source: uid, prompt, ai }); },
+
+    // ---- Blockbound's own mechanics
+    // Letters: deliver cards (from anywhere but the field) into the other player's hand.
+    *deliver(uids, to = 1 - me) {
+      const out = [];
+      for (const u of [].concat(uids)) {
+        const c = s.cards[u];
+        if (!c || isField(c.zone) && c.zone !== 'back' || c.zone === 'forge') continue;
+        const fromDeck = c.zone === 'deck';
+        place(s, u, 'hand', { side: to });
+        if (fromDeck) shuffle(s, P(s, c.owner).deck);
+        log(s, `${nameOf(s, u)} is delivered to ${P(s, to).name}.`);
+        yield ev({ t: 'deliver', uid: u, p: c.owner, to });
+        out.push(u);
+      }
+      return out;
+    },
+    // Letters held by player p (sent by the other player).
+    letters: (p) => lettersIn(s, p),
+    // Blight on units (Sporeborn units are immune).
+    *blight(uids, n = 1) { return yield* addBlight(s, [].concat(uids).filter((u) => u != null), n); },
+    *cure(uids, n = Infinity) {
+      for (const u of [].concat(uids)) if (s.cards[u] && s.cards[u].flags.blight) { s.cards[u].flags.blight = Math.max(0, s.cards[u].flags.blight - n); yield ev({ t: 'blight', uids: [u], n: -1 }); }
+    },
+    blightOf: (u) => blightOf(s, u),
+    canBlight: (u) => canBlight(s, u),
+    // All Blight on a player's units.
+    blightOn: (p) => unitsOf(s, p).reduce((n, u) => n + blightOf(s, u), 0),
+    // Steep: how long a card was held (this card by default). On the field it keeps what it had.
+    steep: (u = uid) => (s.cards[u] && s.cards[u].flags.steep) || 0,
+    *addSteep(uids, n = 1) { yield* addSteep(s, [].concat(uids), n); },
+    // The top card of a deck (null if empty), and whether it is a Beacon.
+    top: (p = me) => { const d = P(s, p).deck; return d.length ? d[d.length - 1] : null; },
+    beacon: (p = me) => beaconTop(s, p),
+    // Hang: put a card from your hand on top of your deck.
+    *hang(u) {
+      const c = s.cards[u];
+      if (!c || c.zone !== 'hand' || c.owner !== me) return false;
+      place(s, u, 'deck');
+      log(s, `${P(s, me).name} hangs ${CARDS[c.id].fx.some((e) => e.kind === 'beacon' || e.kind === 'beaconQuick') ? nameOf(s, u) : 'a card'} on top of the deck.`);
+      yield ev({ t: 'toDeck', uid: u, p: me, hang: true });
+      return true;
+    },
   };
   return ctx;
 }

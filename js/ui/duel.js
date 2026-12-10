@@ -1,5 +1,5 @@
 // The duel screen: HUD, the human player's controls, and playback of duel events.
-import { CARDS, createDuel, atkOf, hpOf, maxHpOf, unitsOf, stackValid, bondValid, isFrozen, offeringsFor, LP_START } from '../engine/core.js';
+import { CARDS, createDuel, atkOf, hpOf, maxHpOf, unitsOf, stackValid, bondValid, isFrozen, offeringsFor, LP_START, beaconTop, blightOf } from '../engine/core.js';
 import { duel as duelLoop } from '../engine/rules.js';
 import { runAsync } from '../engine/runner.js';
 import { makeAI } from '../engine/ai.js';
@@ -186,8 +186,13 @@ export class DuelScreen {
     U.meDeck.b.textContent = P0.deck.length;
     U.meGrave.b.textContent = P0.grave.length;
     U.meForge.b.textContent = P0.forge.length;
-    const backs = U.oppHand.children.length;
-    if (backs !== P1.hand.length) { clear(U.oppHand); for (let i = 0; i < Math.min(P1.hand.length, 12); i++) U.oppHand.append(h('i')); }
+    // The opponent's hand: card backs, and envelopes for Letters you delivered to them.
+    const oppKey = P1.hand.map((u) => (s.cards[u].owner === 1 ? 'c' : 'l')).join('');
+    if (U.oppHand._k !== oppKey) {
+      U.oppHand._k = oppKey;
+      clear(U.oppHand);
+      for (const ch of oppKey.slice(0, 12)) U.oppHand.append(ch === 'l' ? h('i.letter', { title: 'Your Letter' }) : h('i'));
+    }
     this.setLp(0, P0.lp); this.setLp(1, P1.lp);
     this.updateMood(s);
     for (const i of U.phases.children) i.classList.toggle('on', i.dataset.p === s.phase);
@@ -243,16 +248,21 @@ export class DuelScreen {
 
   renderHand(s) {
     const hand = s.players[0].hand;
-    const key = hand.join(',');
+    // Steep changes the badge, so it is part of the key.
+    const key = hand.map((u) => `${u}:${s.cards[u].flags.steep || 0}`).join(',');
     if (key !== this.handKey) {
       const before = new Set(this.handIds);
       this.handKey = key;
       this.handIds = hand.slice();
       clear(this.ui.hand);
       for (const uid of hand) {
-        const el = cardEl(s.cards[uid].id, { size: 's' });
+        const c = s.cards[uid], d = CARDS[c.id];
+        const el = cardEl(c.id, { size: 's' });
         el.dataset.uid = uid;
         if (!before.has(uid)) el.classList.add('enter');
+        // A Letter the opponent delivered: it cannot be played, and opens at the end of your turn.
+        if (c.owner !== 0) { el.classList.add('letter'); el.append(h('b.tag.lettertag', 'Letter')); }
+        else if (d.steep) el.append(h('b.tag.steeptag', { title: 'Steep' }, `☕${c.flags.steep || 0}`));
         press(el, { tap: () => this.onHandTap(uid), hold: () => this.showDetail(uid) });
         this.ui.hand.append(el);
       }
@@ -312,6 +322,7 @@ export class DuelScreen {
         }
         if (isFrozen(s, uid)) html += '<span class="fz" title="Frozen">❄</span>';
         if (c.counters) html += `<span class="ch" title="Charge">⚡${c.counters}</span>`;
+        if (blightOf(s, uid)) html += `<span class="bl" title="Blight">✹${blightOf(s, uid)}</span>`;
         if (el._h !== html) { el.innerHTML = html; el._h = html; }
         el.classList.toggle('can', canAtk.has(uid));
       }
@@ -329,7 +340,11 @@ export class DuelScreen {
       if (el.hidden) continue;
       el.style.left = `${at.x}px`;
       el.style.top = `${at.y}px`;
-      const txt = `${{ deck: 'Deck', forge: 'Forge', grave: 'Grave', banished: 'Banished' }[zone]} ${n}`;
+      let txt = `${{ deck: 'Deck', forge: 'Forge', grave: 'Grave', banished: 'Banished' }[zone]} ${n}`;
+      // A Beacon on top of a deck is shown to both players.
+      const bt = zone === 'deck' ? beaconTop(s, side) : null;
+      if (bt != null) txt += ` · ✦ ${CARDS[s.cards[bt].id].name}`;
+      el.classList.toggle('beacon', bt != null);
       if (el.textContent !== txt) el.textContent = txt;
     }
   }
@@ -405,7 +420,7 @@ export class DuelScreen {
       case 'bounce': b.removeCard(ev.uid); this.refresh(s); sfx('set'); await this.wait(0.35); break;
       case 'discard': {
         this.refresh(s);
-        if (ev.p === 1) toast(`Opponent discards ${CARDS[s.cards[ev.uid].id].name}`);
+        if (ev.p === 1 && !ev.letter) toast(`Opponent discards ${CARDS[s.cards[ev.uid].id].name}`);
         await this.wait(0.3);
         break;
       }
@@ -417,7 +432,11 @@ export class DuelScreen {
       case 'freeze': this.floatAtCard(ev.uid, 'Frozen', 'frost'); sfx('flip'); { const p = b.cardPos(ev.uid); if (p) b.burst(p, [0xdff4ff, 0x9ff7ff, 0xffffff], 14, 0.7); } await this.wait(0.35); break;
       case 'counter': this.floatAtCard(ev.uid, `${ev.n > 0 ? '+' : ''}${ev.n} Charge`, 'charge'); if (ev.n > 0) sfx('buff'); await this.wait(0.25); break;
       case 'banish': if (['unit', 'back', 'terrain'].includes(ev.from)) { const p = b.cardPos(ev.uid); if (p) b.burst(p, [0xff86dd, 0x9ff7ff, 0xffffff], 18, 0.8); b.removeCard(ev.uid); } sfx('offer'); this.refresh(s); await this.wait(0.3); break;
-      case 'mill': this.refresh(s); await this.wait(0.25); break;
+      case 'mill': this.refresh(s); if (ev.beacon) { toast(`${ev.p === 1 ? 'Opponent snuffs' : 'You snuff'} ${CARDS[s.cards[ev.uids[0]].id].name}`); await this.wait(0.4); } else await this.wait(0.25); break;
+      case 'deliver': this.refresh(s); if (ev.to === 0) await this.cutin(s.cards[ev.uid].id, 'A Letter arrives'); else { toast(`Delivered: ${CARDS[s.cards[ev.uid].id].name}`); await this.wait(0.35); } break;
+      case 'letter': this.refresh(s); await this.cutin(s.cards[ev.uid].id, ev.p === 0 ? 'Your Letter opens' : 'Their Letter opens'); break;
+      case 'blight': this.refresh(s); for (const u of ev.uids) this.floatAtCard(u, ev.n > 0 ? 'Blight' : 'Cured', ev.n > 0 ? 'blight' : 'heal'); await this.wait(0.3); break;
+      case 'steep': this.refresh(s); break;
       case 'toDeck': this.refresh(s); await this.wait(0.15); break;
       case 'shielded': this.floatAtCard(ev.uid, 'Safe', 'heal'); await this.wait(0.35); break;
       case 'deckout': toast(`${s.players[ev.p].name} has no cards left to draw!`); await this.wait(1); break;
@@ -931,7 +950,7 @@ export class DuelScreen {
     const c = s.cards[uid];
     if (!c) return;
     if (c.side === 1 && !c.faceUp && (c.zone === 'unit' || c.zone === 'back')) return;
-    if (c.owner === 1 && c.zone === 'hand') return;
+    if (c.owner === 1 && c.zone === 'hand' && c.side === 1) return;
     const extra = c.zone === 'unit' && c.faceUp ? { atk: atkOf(s, uid), hp: hpOf(s, uid), maxHp: maxHpOf(s, uid) } : null;
     this.app.modal(CARDS[c.id].name, detailEl(c.id, extra), null, { stack: overModal });
   }

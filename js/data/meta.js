@@ -20,6 +20,7 @@ export const PACK_COST = 100;
 export const KIT_COST = 600;
 
 export const PACKS = [
+  { id: 'originals', name: 'Blockbound Originals', blurb: 'Lanternkeep, Rustbloom, Goldseam, Ravenpost and Steepwood: the five decks built on rules found only in Blockbound.', pick: (d) => d.set === 'bb', focus: 0.85, cover: 'lk_solenne', color: ['#d9a03c', '#1c2030'] },
   { id: 'core', name: 'Origin Cube', blurb: 'Every card in Blockbound. 8 cards, the last one Rare or better.', arches: null, cover: 'n_titan', color: ['#4b5470', '#1c2030'] },
   { id: 'forge', name: 'Forge & Flame', blurb: 'Mostly Cinder dragons and Brick golems.', arches: ['cinder', 'brick'], cover: 'e_magma', color: ['#c8553d', '#3a201c'] },
   { id: 'tide', name: 'Tide & Halo', blurb: 'Mostly Reef sea creatures and Halo knights.', arches: ['reef', 'halo'], cover: 'l_seraph', color: ['#2f7fd8', '#1a1f38'] },

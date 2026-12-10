@@ -15,8 +15,11 @@ import { EX_C_SET, ARCHES_EX_C, DECKS_EX_C, SOLO_EX_C } from './set-ex-c.js';
 import { EX_D_SET, ARCHES_EX_D, DECKS_EX_D, SOLO_EX_D } from './set-ex-d.js';
 import { EX_E_SET, ARCHES_EX_E, DECKS_EX_E, SOLO_EX_E } from './set-ex-e.js';
 import { EX_F_SET } from './set-ex-f.js';
+import { BB_SET, ARCHES_BB, DECKS_BB, SOLO_BB } from './set-bb.js';
 
 const PARTS = [
+  // Blockbound Originals (set 'bb'): the five decks a new player chooses from.
+  { set: BB_SET, arches: ARCHES_BB, decks: DECKS_BB, solo: SOLO_BB },
   { set: NX_EMBER_SET, arches: ARCHES_EMBER, decks: DECKS_EMBER, solo: SOLO_EMBER },
   { set: NX_TIDE_SET, arches: ARCHES_TIDE, decks: DECKS_TIDE, solo: SOLO_TIDE },
   { set: NX_GROVE_SET, arches: ARCHES_GROVE, decks: DECKS_GROVE, solo: SOLO_GROVE },

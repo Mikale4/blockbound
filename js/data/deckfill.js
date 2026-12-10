@@ -245,6 +245,19 @@ function worthOf(arch, id) {
   hit(/can be (activated|used) the turn (they are|it is) set|1 fewer offering/, 1.5, 'enable');
   hit(/set (1|up to \d)[^.]*from your grave/, 1.5, 'reset');
   hit(/cannot be destroyed|\bward\b/, 0.8, 'protect');
+  // Blockbound's own mechanics: Beacons and Kindle (Lanternkeep), Blight, Letters, Steep, Goldseam.
+  hit(/kindle: you may summon this card/, 2, 'kindle');
+  hit(/kindle: draw/, 1, 'kindleDraw');
+  hit(/(^| \n )beacon( quick)?:/, 1.5, 'beacon');
+  hit(/\bhang 1\b|put 1 of them on top/, 1, 'hang');
+  hit(/give (it |them )?(1|2) blight|double the blight|gets 1 more/, 1.5, 'blight');
+  hit(/for each letter|holds? (a|2 or more) letters?|letters? in their hand/, 1, 'letters');
+  hit(/(^| \n )scar:/, 1, 'scar');
+  hit(/(^| \n )goldseam\b|move up to \d+ damage|remove all damage/, 1, 'seam');
+  hit(/\bdeliver (1|up to \d)/, 2, 'deliver');
+  hit(/(^| \n )opened:/, 1, 'letter');
+  hit(/for each steep|steep this card has|gains? 1 steep|(\d|2 or more|1 or more) steep/, 1, 'steep');
+  hit(/deal \d+ damage to (this card|up to \d goldseam|1 goldseam|each goldseam)|damage on (it|this card|1 goldseam)/, 1, 'kiln');
   if (kinds.includes('flash') || kinds.includes('ambush') || kinds.includes('handQuick')) { v += 1; why.push('handtrap'); }
   const mech = mechOf(arch).filter((w) => t.includes(w));
   if (mech.length) { v += 1; why.push('mech:' + mech[0]); }

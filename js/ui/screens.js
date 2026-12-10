@@ -5,6 +5,7 @@ import { tossChoice } from '../data/deckfill.js';
 // A CPU-vs-CPU coin toss: the winner picks first or second by their deck's plan.
 const coinToss = (a, b) => { const w = Math.random() < 0.5 ? 0 : 1; return tossChoice(w, w === 0 ? a : b); };
 import { STARTERS, MASTER, PILES } from '../data/decks.js';
+import { ORIGINALS } from '../data/set-bb.js';
 import { PACKS, SPOTLIGHT, packById, PACK_COST, KIT_COST, SOLO, RANKS, STARS_PER_RANK, RIVAL_NAMES } from '../data/meta.js';
 import { board, claim, claimAll, readyCounts, resets, checkMedals, record, payText, firstStepsLeft, CHAIN_CATS, MEDAL_CATS, MEDAL_PAY, TIER_PAY } from '../meta/quests.js';
 import {
@@ -194,33 +195,27 @@ export function loginScreen(app, params = {}) {
 
 export function starterScreen(app) {
   app.board.showcase(null);
-  const c = frame(app, { title: 'Choose a starter deck', back: () => app.signOut() });
+  const c = frame(app, { title: 'Choose your first deck', back: () => app.signOut() });
   let pick = null;
-  const grid = h('div.starters');
+  const grid = h('div.starters.originals');
   const go = h('button.btn.big.wide', { disabled: true, onclick: () => {
     chooseStarter(app.save, pick);
     app.persist();
     sfx('win');
     app.go('home', { welcome: true });
   } }, 'Take this deck');
-  // Split by Element, like the other archetype lists.
-  let el0 = ARCH_ELS[0];
-  const tabs = h('div');
-  const draw = () => {
-    clear(tabs).append(elTabs(el0, (el) => { el0 = el; draw(); }));
-    clear(grid);
-    for (const k of archesOf(el0).filter((a) => STARTERS[a])) {
-      const st = STARTERS[k];
-      const el = h('button.starter', { class: pick === k ? 'on' : '', onclick: () => { pick = k; sfx('click'); for (const x of grid.children) x.classList.toggle('on', x === el); go.disabled = false; go.textContent = `Take ${st.name}`; } },
-        img(st.mascot), h('b', st.name), h('span', st.blurb),
-        h('span', { style: { color: ELEMENTS[ARCHES[k].el].color, fontWeight: 700 } }, ELEMENTS[ARCHES[k].el].name));
-      grid.append(el);
-    }
-  };
-  draw();
+  // A new player starts with one of the five Blockbound Originals: decks built on rules found only here.
+  for (const k of ORIGINALS.filter((a) => STARTERS[a])) {
+    const st = STARTERS[k], A = ARCHES[k];
+    const el = h('button.starter', { onclick: () => { pick = k; sfx('click'); for (const x of grid.children) x.classList.toggle('on', x === el); go.disabled = false; go.textContent = `Take ${st.name}`; } },
+      img(st.mascot), h('b', A.name),
+      h('span', { style: { color: ELEMENTS[A.el].color, fontWeight: 700 } }, ELEMENTS[A.el].name),
+      h('span.style', A.style || ''), h('span', A.blurb));
+    grid.append(el);
+  }
   c.append(h('div.wrap',
-    h('p', { style: { margin: 0 } }, `Welcome to Blockbound, ${app.save.name}. Pick the deck you start with. You can earn the others in Solo and from packs, and every deck can be changed later.`),
-    h('div.sect', 'Starter decks'), tabs, grid, go));
+    h('p', { style: { margin: 0 } }, `Welcome to Blockbound, ${app.save.name}. Pick the deck you start with: one of the five Blockbound Originals, each built on its own rule. You can earn every other deck in Solo and from packs, and any deck can be changed later.`),
+    h('div.sect', 'Blockbound Originals'), grid, go));
 }
 
 // ================================================================== home

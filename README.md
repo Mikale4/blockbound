@@ -53,7 +53,22 @@ full screen.
   Vault of Forge cards and World Shapers of Terrains; a Spotlight pack for each archetype, unlocked once you own a card from
   it; and Deck Kits that sell an archetype's whole starter deck. Four rarities with a foil
   shimmer on Legendaries, crafting and dismantling with Fragments, and NEW tags.
-- **Nineteen starter decks** of 40 cards, one picked at the start; a deck builder with search,
+- **Blockbound Originals**: five decks built on rules found nowhere else, and the five a new
+  player chooses between. Each has a Starter list, a Champion list, a Solo path and its own Forge.
+  - Lanternkeep (Lumen, control): a Beacon on top of your deck is shown to both players and
+    works from there; some Beacons answer the opponent straight off the deck top. Kindle cards
+    act when you draw them, and Hang puts a card from your hand back on top.
+  - Rustbloom (Grove, attrition): Blight counters burn 200 HP off a unit at the end of every
+    turn and spread to its neighbours. Sporeborn units are immune.
+  - Goldseam (Stone, battle): Goldseam units gain ATK equal to the damage they carry. Scar
+    effects fire when a unit survives a battle, and cards like Kiln Fire and Crackle Glaze
+    damage your own golems on purpose.
+  - Ravenpost (Umbra, disruption): Letters are Spells you deliver into your opponent's hand.
+    They take a hand slot, so the holder draws less, cannot be played, and open against the
+    holder at the end of their turn.
+  - Steepwood (Tide, patience): cards with Steep gain a counter at the end of each of your turns
+    that you keep them in hand (up to 3), and their effects grow with each one when you play them.
+- **Starter decks** of 40 cards for every archetype; a deck builder with search,
   sorting (type, name, ATK, HP, Tier, rarity, Element, copies owned), filters (type, Element,
   archetype, rarity, Tier, owned, in deck, new) and auto-fill; as many decks as you like.
   Every deck has a plan, going first (Traps, protection, draw power to build a board) or going
@@ -125,6 +140,10 @@ There is no online play: every opponent is the AI on your device.
   (holds on with 1 HP once per turn), Drain (gain the battle damage as LP), Veil (cannot be
   attacked while its controller has a unit without Veil). Timings: Arrive, Fall.
 - A coin toss starts each duel; the winner chooses to go first or second.
+- Blockbound Originals add five rules: Beacon and Kindle (the deck top), Blight (counters that
+  deal damage at the end of each turn and spread), Goldseam and Scar (damage that becomes
+  ATK), Letters (Spells delivered into the opponent's hand that open at the end of their turn)
+  and Steep (cards that grow stronger the longer you hold them).
 
 ## Controls
 

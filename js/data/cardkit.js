@@ -50,6 +50,17 @@ export const quick = (when, run, o = {}) => ({ kind: 'fieldQuick', when, run, ..
 export const backAura = (fn) => ({ kind: 'backAura', aura: fn });
 // When this Spell or Trap leaves the field for the grave (c.extra.attach is what it was attached to).
 export const leave = (run, o = {}) => ({ kind: 'leave', run, ...o });
+// Blockbound's own mechanics.
+// Beacon: a continuous effect that works while this card is the top card of its owner's deck.
+export const beacon = (fn) => ({ kind: 'beacon', aura: fn });
+// Beacon Quick: answers the opponent from the top of the deck (the card is snuffed: sent to the grave).
+export const beaconQuick = (when, run, o = {}) => ({ kind: 'beaconQuick', when, run, ...o });
+// Kindle: when this card is drawn (not in the opening hand).
+export const kindle = (run, o = {}) => ({ kind: 'kindle', run, ...o });
+// Scar: after this unit takes battle damage and is still on the field (c.extra.dmg, c.extra.foe).
+export const scar = (run, o = {}) => ({ kind: 'scar', run, ...o });
+// Opened: a Letter's effect when it opens in the opponent's hand (it works for the sender).
+export const opened = (run, o = {}) => ({ kind: 'opened', run, ...o });
 // "Summon this card" as an effect body, with the matching condition.
 export const summonSelf = (o = {}) => function* (c) { yield* c.summon(c.uid, o); };
 export const canSelf = (c) => c.free(c.me) > 0 && c.canSummon(c.uid);

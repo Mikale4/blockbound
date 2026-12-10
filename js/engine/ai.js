@@ -1,7 +1,7 @@
 // The duel AI. It plays every main-phase option out on a copy of the duel, then scores the
 // result; attacks and responses are judged the same way. It does not peek at face-down cards
 // (except on Hard) and it shuffles both decks in its copies so it cannot read the next draw.
-import { CARDS, defineCards, atkOf, hpOf, maxHpOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen, restricted, offeringsFor, HAND_LIMIT, HAND_START } from './core.js';
+import { CARDS, defineCards, atkOf, hpOf, maxHpOf, hasKw, unitsOf, backOf, def, shuffle, onField, rnd, stackValid, bondValid, isFrozen, restricted, offeringsFor, HAND_LIMIT, HAND_START, STEEP_MAX, beaconTop } from './core.js';
 import { doAction, attack, attackOptions, resolveChain, damageStep, prepare, pushLink, trigger, canAttack, maxAttacks, canNormal, canStack, canBond, mainActions, targetOptions, makeCtx, finishAttack, pendingTriggers } from './rules.js';
 import { runSync } from './runner.js';
 import { forgeAnswer } from '../data/deckfill.js';
@@ -77,8 +77,13 @@ function copy(s, me, L) {
   c.log = [];
   // A copy made in the middle of an effect does not go on with that effect.
   c.resolving = 0;
-  shuffle(c, c.players[0].deck);
-  shuffle(c, c.players[1].deck);
+  // The decks are unknown, except a Beacon on top (it is shown to both players).
+  for (const q of [0, 1]) {
+    const deck = c.players[q].deck, top = beaconTop(c, q);
+    if (top != null) deck.pop();
+    shuffle(c, deck);
+    if (top != null) deck.push(top);
+  }
   if (!L.peek) {
     const o = 1 - me;
     const P = c.players[o];
@@ -151,6 +156,8 @@ export function unitValue(s, u, hp = null) {
   if (c.token) v *= 0.7;
   if (isFrozen(s, u)) v -= 0.5;
   v += Math.min(6, c.counters || 0) * 0.18;
+  // Blight eats HP every turn and spreads to the units beside it.
+  v -= Math.min(5, c.flags.blight || 0) * 0.4;
   v += d.value || 0;
   return v;
 }
@@ -207,6 +214,8 @@ function playValue(d) {
 function handCardValue(s, p, u, mainNow) {
   const d = def(s, u);
   let v = 0.35 + (handValue(d) - 2.2) * 0.6;
+  // Steep: the longer it is held, the more it does; one not fully steeped is worth holding a while.
+  if (d.steep) { const st = s.cards[u].flags.steep || 0; v += st * 0.3 + (st < STEEP_MAX ? (d.steepHold ?? 0.3) : 0); }
   if (d.sub === 'quick' || d.fx.some((e) => e.kind === 'flash' || e.kind === 'ambush')) v += 0.7;
   if (mainNow) {
     // Units can be summoned at once (Normal Summons are unlimited). A Spell or Trap held back is
@@ -225,8 +234,11 @@ function handCardValue(s, p, u, mainNow) {
 function handPart(s, p) {
   const P = s.players[p];
   const mainNow = s.active === p && (s.phase === 'main1' || s.phase === 'main2');
-  const vals = P.hand.map((u) => handCardValue(s, p, u, mainNow)).sort((a, b) => b - a);
-  return vals.reduce((n, x, i) => {
+  // Letters from the other player: each one takes the place of a draw, and it opens against you.
+  let letters = 0;
+  for (const u of P.hand) if (s.cards[u].owner !== p) letters += CARDS[s.cards[u].id].letterValue ?? 0.9;
+  const vals = P.hand.filter((u) => s.cards[u].owner === p).map((u) => handCardValue(s, p, u, mainNow)).sort((a, b) => b - a);
+  return -letters + vals.reduce((n, x, i) => {
     if (i < HAND_LIMIT) return n + x;
     // Past the hand limit: the turn player discards these at the end of the turn unless they are
     // played; for the other player they are real extra cards next turn (drawing only fills to 5).
@@ -254,6 +266,9 @@ function sideValue(s, p) {
   if (P.deck.length < nextDraw) v -= 40;
   else if (P.deck.length < nextDraw + 6) v -= (nextDraw + 6 - P.deck.length) * 0.8;
   v += P.grave.length * 0.03;
+  // A Beacon on top of the deck works from there (and some can answer from there).
+  const bt = beaconTop(s, p);
+  if (bt != null) v += CARDS[s.cards[bt].id].beaconValue ?? 0.7;
   const pieces = new Set(P.hand.map((u) => s.cards[u].id).filter((id) => CARDS[id].piece)).size;
   if (pieces) v += pieces * pieces * 0.7;
   // Units phased out until the end of the turn are as good as on the field.
@@ -681,7 +696,7 @@ function patience(s, me, event, option) {
   if (!event || s.active !== o) return 0;
   const c = s.cards[option.uid], d = CARDS[c.id];
   // Hand traps, Forge Ambushes (the Forge unit is gone once used), Spells and Traps used up.
-  const once = c.zone === 'hand' || c.zone === 'forge' || (d.kind === 'trap' && d.sub !== 'cont') || d.kind === 'spell';
+  const once = c.zone === 'hand' || c.zone === 'deck' || c.zone === 'forge' || (d.kind === 'trap' && d.sub !== 'cont') || d.kind === 'spell';
   if (!once) return 0;
   const P = s.players[o];
   if (event.t === 'summon' && event.player === o && s.cards[event.uid]) {

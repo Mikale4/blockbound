@@ -157,9 +157,13 @@ export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } 
       s.terrain = uid; c.slot = 0; c.faceUp = true;
     }
   } else {
-    c.side = c.owner; c.slot = -1;
-    const P = s.players[c.owner];
+    // The hand normally belongs to the owner too, but a Letter is delivered into the other
+    // player's hand (`side`): it sits there, unplayable, until it opens.
+    c.side = zone === 'hand' && side != null ? side : c.owner; c.slot = -1;
+    const P = s.players[c.side];
     c.faceUp = zone === 'grave' || zone === 'forge' || zone === 'banished';
+    // Steep: a card that can Steep starts again at 0 whenever it comes to a hand.
+    if (zone === 'hand' && d.steep) c.flags.steep = 0;
     if (zone === 'deck' && !bottom) P.deck.push(uid);
     else if (zone === 'deck') P.deck.unshift(uid);
     else P[zone].push(uid);
@@ -188,8 +192,36 @@ function auras(s, target) {
       if (r) out.push(r);
     }
   }
+  // Beacon: a card on top of its owner's deck shines from there (its Beacon auras work).
+  for (const P of s.players) {
+    const top = P.deck[P.deck.length - 1];
+    if (top == null) continue;
+    const src = s.cards[top];
+    for (const e of CARDS[src.id].fx) {
+      if (e.kind !== 'beacon') continue;
+      const r = e.aura(s, src, target);
+      if (r) out.push(r);
+    }
+  }
   return out;
 }
+
+// ---- Blockbound's own mechanics
+export const STEEP_MAX = 3;
+export const BLIGHT_MAX = 5;
+// The top card of player p's deck, if it is a Beacon (it is shown to both players).
+export function beaconTop(s, p) {
+  const deck = s.players[p].deck;
+  const u = deck[deck.length - 1];
+  return u != null && CARDS[s.cards[u].id].fx.some((e) => e.kind === 'beacon' || e.kind === 'beaconQuick') ? u : null;
+}
+// Letters: cards in player p's hand that belong to the other player.
+export const lettersIn = (s, p) => s.players[p].hand.filter((u) => s.cards[u].owner !== p);
+// Player p's own cards in their hand (everything but Letters).
+export const ownHand = (s, p) => s.players[p].hand.filter((u) => s.cards[u].owner === p);
+export const blightOf = (s, u) => (s.cards[u] && s.cards[u].zone === 'unit' ? s.cards[u].flags.blight || 0 : 0);
+// Sporeborn units (and anything not on the field as a unit) cannot carry Blight.
+export const canBlight = (s, u) => !!s.cards[u] && s.cards[u].zone === 'unit' && !CARDS[s.cards[u].id].sporeborn;
 
 function stat(s, uid, key) {
   const c = s.cards[uid];

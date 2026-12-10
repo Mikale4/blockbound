@@ -12,7 +12,7 @@ function offerNote(d) {
   return h('p.d-note', `Needs ${n} offering${n > 1 ? 's' : ''} to Normal Summon${typeof d.offer === 'function' ? ' (fewer when its text says so)' : ''}${d.ascend ? ', or Ascend Summon it instead' : ''}.`);
 }
 
-const SUB = { normal: 'Spell', quick: 'Quick Spell', equip: 'Equip Spell', cont: 'Lasting', terrain: 'Terrain Spell' };
+const SUB = { normal: 'Spell', quick: 'Quick Spell', equip: 'Equip Spell', cont: 'Lasting', terrain: 'Terrain Spell', letter: 'Letter Spell' };
 const KW = {
   guard: ['Guard', 'Opponents must attack this unit first.'],
   pierce: ['Pierce', 'Deals double damage to units\' HP in battle.'],
@@ -52,6 +52,15 @@ const TERMS = [
   [/\bby name\b/, 'Once per turn by name', 'Counts every copy of the card you have: only one of them can use that effect each turn.'],
   [/\bOnce per duel\b/i, 'Once per duel', 'Only one use of that effect in the whole duel, for all copies of the card.'],
   [/\beffects are negated\b/, 'Negated', 'While it stays on the field, the unit\'s effects do nothing (Fall effects still happen once it leaves).'],
+  [/(^|\n)Beacon\b|\bBeacon\b/, 'Beacon', 'Works while this card is the top card of your deck. A Beacon on top of a deck is shown to both players. A "Beacon Quick" answers from there: the card is snuffed (sent from the top of your deck to the grave) to use it.'],
+  [/\b[Hh]ang\b/, 'Hang', 'Put a card from your hand on top of your deck, where a Beacon shines until you draw it.'],
+  [/(^|\n)Kindle:/, 'Kindle', 'Happens when you draw this card (not in your opening hand).'],
+  [/\bBlight/, 'Blight', 'At the end of every turn, a unit takes 200 damage for each Blight on it (up to 5). Then Blight spreads: each unit beside a blighted one (same side, next zone) with no Blight gets 1. It is lost when the unit leaves the field.'],
+  [/\bSporeborn\b/, 'Sporeborn', 'Rustbloom units grow from the spores: they never carry Blight.'],
+  [/(^|\n)Scar:/, 'Scar', 'Happens after this unit takes battle damage and is still on the field.'],
+  [/\bGoldseam\b/, 'Goldseam', 'Goldseam Golems are mended with gold: each gains ATK equal to the damage on it.'],
+  [/\bLetter\b|\bdeliver/i, 'Letter', 'Delivering a Letter puts it into your opponent\'s hand. They cannot play it, and it takes up a place there, so they draw fewer cards (the Draw Phase fills the hand to 5). At the end of their turn it opens: its Opened effect works for you, then it goes to your grave.'],
+  [/\bSteep/, 'Steep', 'Steepwood cards steep in your hand: each one you still hold at the end of your turn gains 1 Steep (up to 3), and their effects grow with it. A card keeps its Steep when it is played, and starts again at 0 when it returns to a hand.'],
   [/\bsummoned from the (deck|grave|banished zone|hand)|came from the hand/, 'Summoned from', 'Units remember where they were summoned from (a Normal Summon comes from the hand) until they leave the field.'],
 ];
 
