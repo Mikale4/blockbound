@@ -20,6 +20,9 @@ import { CX_A_SET, ARCHES_CX_A, DECKS_CX_A, SOLO_CX_A, EXACT_CX_A } from './set-
 import { CX_B_SET, SOLO_CX_B, EXACT_CX_B } from './set-cx-b.js';
 import { CX_C_SET, ARCHES_CX_C, DECKS_CX_C, SOLO_CX_C, EXACT_CX_C } from './set-cx-c.js';
 import { CX_D_SET, ARCHES_CX_D, DECKS_CX_D, SOLO_CX_D, EXACT_CX_D } from './set-cx-d.js';
+import { CX_E_SET, SOLO_CX_E, EXACT_CX_E } from './set-cx-e.js';
+import { CX_F_SET, SOLO_CX_F, EXACT_CX_F } from './set-cx-f.js';
+import { CX_G_SET, SOLO_CX_G, EXACT_CX_G } from './set-cx-g.js';
 
 const PARTS = [
   // Blockbound Originals (set 'bb'): the five decks a new player chooses from.
@@ -45,6 +48,9 @@ const PARTS = [
   { set: CX_B_SET, arches: {}, decks: {}, solo: SOLO_CX_B, exact: EXACT_CX_B },
   { set: CX_C_SET, arches: ARCHES_CX_C, decks: DECKS_CX_C, solo: SOLO_CX_C, exact: EXACT_CX_C },
   { set: CX_D_SET, arches: ARCHES_CX_D, decks: DECKS_CX_D, solo: SOLO_CX_D, exact: EXACT_CX_D },
+  { set: CX_E_SET, arches: {}, decks: {}, solo: SOLO_CX_E, exact: EXACT_CX_E },
+  { set: CX_F_SET, arches: {}, decks: {}, solo: SOLO_CX_F, exact: EXACT_CX_F },
+  { set: CX_G_SET, arches: {}, decks: {}, solo: SOLO_CX_G, exact: EXACT_CX_G },
 ];
 
 export const NX_SET = PARTS.flatMap((p) => p.set);

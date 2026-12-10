@@ -8,7 +8,6 @@ import { COLLECTIBLE, CARD_LIST } from '../js/data/cards.js';
 import { duel, doAction, mainActions, attack, activateCard } from '../js/engine/rules.js';
 import { runSync } from '../js/engine/runner.js';
 import { makeAI } from '../js/engine/ai.js';
-import { STARTERS } from '../js/data/decks.js';
 import { MD_DECKS } from '../js/data/md.js';
 
 const NEW_SETS = ['hand', 'forge', 'md'];
@@ -34,8 +33,10 @@ function monkey(r) {
   };
 }
 // Decks built around one new archetype's deck (so its combos come up), with new hand traps and
-// generic Forge units mixed in, so each duel meets many of the new cards.
-const ARCH_DECKS = Object.keys(MD_DECKS).map((a) => STARTERS[a]);
+// generic Forge units mixed in, so each duel meets many of the new cards. The archetypes' own md-set
+// lists are used (their Starters now lean on later support sets).
+const expand = (list) => list.flatMap(([id, n]) => Array(n).fill(id));
+const ARCH_DECKS = Object.values(MD_DECKS).map((d) => ({ main: expand(d.main), forge: expand(d.forge) }));
 function deckFor(r, i) {
   const base = ARCH_DECKS[i % ARCH_DECKS.length];
   const generic = NEW.filter((id) => !CARDS[id].arch);

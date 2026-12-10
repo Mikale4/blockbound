@@ -136,10 +136,12 @@ function removeFrom(s, c) {
 export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } = {}) {
   const c = s.cards[uid];
   if (!c) return false;
-  const d = CARDS[c.id];
   const wasField = isField(c.zone);
   removeFrom(s, c);
   c.moved++;
+  // A Trap that summoned itself as a unit (ctx.becomeUnit) is a Trap again once it leaves the field.
+  if (c.trapOf && !isField(zone)) { c.id = c.trapOf; c.trapOf = null; }
+  const d = CARDS[c.id];
   if (wasField && !isField(zone)) {
     c.mods = []; c.attacks = 0; c.used = {}; c.flags = {}; c.attach = null; c.pos = 'atk'; c.counters = 0; c.how = null; c.dmg = 0;
     if (c.token) { delete s.cards[uid]; return false; }
@@ -184,7 +186,13 @@ export function place(s, uid, zone, { side, slot, faceUp, pos, bottom = false } 
 
 // ------------------------------------------------------------------ stats
 // Effects negated: for good (`mute`, like a summon "with its effects negated") or for one turn (`muteTurn`).
-export const isMuted = (s, c) => !!c && (!!c.flags.mute || c.flags.muteTurn === s.turn);
+export const isMuted = (s, c) => !!c && (!!c.flags.mute || c.flags.muteTurn === s.turn || elMuted(s, c));
+// An Element lock (ctx.muteElement): until the end of the turn, units of that Element a player controls
+// have their effects negated and cannot attack. Only units on the field are affected.
+export const elMuted = (s, c) => {
+  const m = s.elMute && c && c.zone === 'unit' && s.elMute[c.side];
+  return !!m && m.turn === s.turn && CARDS[c.id].el === m.el;
+};
 // Locks on a player until the end of this turn: 'noSearch', 'noDeckSummon', 'noGraveSummon', 'noSpecial', 'noBurn'.
 export const turnLock = (s, p, key) => !!(s.locks && s.locks[p] && s.locks[p][key] === s.turn);
 
@@ -251,7 +259,8 @@ export const atkOf = (s, uid) => stat(s, uid, 'atk');
 // until the unit leaves the field; at 0 HP it is destroyed.
 export const maxHpOf = (s, uid) => stat(s, uid, 'hp');
 export const hpOf = (s, uid) => { const c = s.cards[uid]; return c ? Math.max(0, stat(s, uid, 'hp') - (c.zone === 'unit' ? c.dmg || 0 : 0)) : 0; };
-export const tierOf = (s, uid) => CARDS[s.cards[uid].id].tier || 0;
+// A unit on the field can have its Tier raised (flags.tierUp, until it leaves the field).
+export const tierOf = (s, uid) => (CARDS[s.cards[uid].id].tier || 0) + ((s.cards[uid].zone === 'unit' && s.cards[uid].flags.tierUp) || 0);
 
 export function hasKw(s, uid, kw) {
   const c = s.cards[uid];
@@ -276,6 +285,7 @@ export function restricted(s, uid, key) {
   if (!c || c.zone !== 'unit') return false;
   if (c.flags[key] && (c.flags[key] === true || c.flags[key] === s.turn)) return true;
   if (key === 'noAttack' && isFrozen(s, uid)) return true;
+  if (key === 'noAttack' && elMuted(s, c)) return true;
   for (const r of auras(s, c)) if (r[key]) return true;
   return false;
 }
@@ -303,6 +313,9 @@ export const ONLY_LOCKS = {
   forgeTune: (d, from) => from !== 'forge' || stackKind(d) === 'tune',
   galeward: (d) => d.arch === 'galeward',
   duskrite: (d) => d.arch === 'duskrite' || d.el === 'lumen' || d.el === 'umbra',
+  beastBird: (d) => d.kin === 'Beast' || d.kin === 'Bird',
+  umbra: (d) => d.el === 'umbra',
+  stone: (d) => d.el === 'stone',
 };
 const onlyLocked = (s, p, id, from) => {
   const l = s.locks && s.locks[p];
@@ -391,6 +404,11 @@ export function ascendBases(s, p, uid) {
 
 // Tier a unit contributes to a stack: some units may count as one of several tiers.
 export function stackTiers(d) { return d.stackAs ? [d.tier, ...d.stackAs] : [d.tier]; }
+// The Tiers a unit counts as for a Stack, with any Tier it gained on the field.
+export function unitTiers(s, u) {
+  const c = s.cards[u], up = (c.zone === 'unit' && c.flags.tierUp) || 0;
+  return stackTiers(CARDS[c.id]).map((t) => t + up);
+}
 // Tuners (for Tune Summons).
 export const isTuner = (d) => !!d && (!!d.tuner || (d.kw || []).includes('tuner'));
 // The kind of Stack a Forge unit uses: 'rank' (2 or more units of one Tier, like Rank Stacks),
@@ -402,8 +420,8 @@ export function stackSets(s, monoDef, pool, limit = 64) {
   const req = monoDef.stack;
   if (!req) return [];
   // Only units that could be part of a set, smallest Tier first so the sum can stop the search early.
-  const cand = pool.filter((u) => { const d = CARDS[s.cards[u].id]; return d.kind === 'unit' && !d.mono && !d.noMaterial && (!req.each || req.each(d)) && (req.rank == null || stackTiers(d).includes(req.rank)); });
-  const low = cand.map((u) => Math.min(...stackTiers(CARDS[s.cards[u].id])));
+  const cand = pool.filter((u) => { const d = CARDS[s.cards[u].id]; return d.kind === 'unit' && (!d.mono || req.forgeMats) && !d.noMaterial && (!req.each || req.each(d)) && (req.rank == null || unitTiers(s, u).includes(req.rank)); });
+  const low = cand.map((u) => Math.min(...unitTiers(s, u)));
   const min = req.min || 2, max = Math.min(req.max || 5, cand.length);
   const out = [], set = [];
   const walk = (start, sum) => {
@@ -423,18 +441,19 @@ export function stackValid(s, monoDef, set) {
   if (!req) return false;
   if (set.length < (req.min || 2) || set.length > (req.max || 5)) return false;
   const defs = set.map((u) => CARDS[s.cards[u].id]);
-  if (defs.some((d) => d.kind !== 'unit' || d.mono || d.noMaterial)) return false;
+  // req.forgeMats: Forge units on the field can be materials too (a Rank Stack made from Tune units).
+  if (defs.some((d) => d.kind !== 'unit' || (d.mono && !req.forgeMats) || d.noMaterial)) return false;
   if (req.each && !defs.every(req.each)) return false;
   if (req.some && !defs.some(req.some)) return false;
   // Rank Stack: every unit is (or can count as) the Rank's Tier; their Tiers are not added up.
-  if (req.rank != null) return defs.every((d) => stackTiers(d).includes(req.rank));
+  if (req.rank != null) return set.every((u) => unitTiers(s, u).includes(req.rank));
   // Tune Summon: exactly 1 Tuner among the units.
   if (req.tune && defs.filter(isTuner).length !== 1) return false;
   // Every combination of alternative tiers.
   let sums = new Set([0]);
-  for (const d of defs) {
+  for (const u of set) {
     const next = new Set();
-    for (const v of sums) for (const t of stackTiers(d)) next.add(v + t);
+    for (const v of sums) for (const t of unitTiers(s, u)) next.add(v + t);
     sums = next;
   }
   return sums.has(monoDef.tier);

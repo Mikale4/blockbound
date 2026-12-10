@@ -607,7 +607,7 @@ function aiChoose(s, req, me) {
   }
   if (req.ai === 'sum') {
     // Offer the least valuable cards whose Tiers add up to req.need, then drop any that are not needed.
-    const tier = (u) => CARDS[s.cards[u].id].riteTier || CARDS[s.cards[u].id].tier || 0;
+    const tier = req.by === 'atk' ? (u) => CARDS[s.cards[u].id].atk || 0 : (u) => CARDS[s.cards[u].id].riteTier || CARDS[s.cards[u].id].tier || 0;
     const cost = (u) => (onField(s, u) ? unitValue(s, u) : cardWorth(s, u, me)) / Math.max(1, tier(u));
     const sorted = opts.slice().sort((a, b) => cost(a) - cost(b));
     const pick = [];

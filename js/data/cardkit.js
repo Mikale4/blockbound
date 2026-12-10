@@ -66,6 +66,10 @@ export const opened = (run, o = {}) => ({ kind: 'opened', run, ...o });
 export const riposte = (run, o = {}) => ({ kind: 'riposte', run, ...o });
 // When this card is offered (to Normal Summon a unit, or for a Rite Summon: c.extra.rite).
 export const offered = (run, o = {}) => ({ kind: 'offered', run, ...o });
+// "When this card is returned from the field to the hand."
+export const returned = (run, o = {}) => ({ kind: 'returned', run, ...o });
+// "When this card is used as material for a Bond Summon" (from the hand, deck or field).
+export const bondMat = (run, o = {}) => ({ kind: 'bondMat', run, ...o });
 // When this Forge unit returns from the field to the Forge.
 export const reforge = (run, o = {}) => ({ kind: 'reforge', run, ...o });
 // Reveal: when this card is drawn outside the Draw Phase (by a card effect), on either player's turn.
