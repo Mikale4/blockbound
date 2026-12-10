@@ -323,8 +323,8 @@ const LIST = [
     art: ['icon', { i: 'dice', c: 0xeefaff, c2: 0x2a1048, a: 0xffe066 }],
   }),
   S('mr_luckystar', 'Moonrise Lucky Star', 'quick', 'rare', {
-    ...mr(), text: 'Draw 1 card. If you control a Moonrise Rank unit, draw 2 cards instead. Once per turn by name.',
-    fx: [cast(function* (c) { yield* c.draw(moonRank(c) ? 2 : 1); }, { nameOnce: true, cond: (c) => c.deck(c.me).length >= 2 })],
+    ...mr(), text: 'Draw 1 card. If you control a Moonrise Rank unit, draw 2 cards instead.',
+    fx: [cast(function* (c) { yield* c.draw(moonRank(c) ? 2 : 1); }, { cond: (c) => c.deck(c.me).length >= 2 })],
     art: ['icon', { i: 'star', c: 0xffe066, c2: 0x2a1048, a: 0xeefaff }],
   }),
   S('mr_market', 'Moonrise Night Market', 'terrain', 'rare', {

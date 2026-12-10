@@ -249,6 +249,20 @@ test('Moonrise Veil Dancer puts a card on the bottom to summon itself and draws;
   assert.equal(s.cards[deck[0]].id, 'mr_luckystar', 'and Lucky Star went to the bottom');
 });
 
+test('Moonrise Lucky Star has no once-per-turn limit: draw 1, or 2 with a Moonrise Rank unit', () => {
+  const s = duel({ main: MASTER.moonrise.main, forge: MASTER.moonrise.forge });
+  const a = take(s, 0, 'mr_luckystar'), b = take(s, 0, 'mr_luckystar');
+  deckTop(s, 0, 'mr_wager', 'mr_tidecall', 'mr_market');
+  const hand = s.players[0].hand.length;
+  act(s, 0, 'cast', 'mr_luckystar', driver({}));
+  assert.equal(s.players[0].hand.length, hand - 1 + 1, 'the first drew 1');
+  take(s, 0, 'mr_ebbqueen', 'unit');
+  assert.ok(can(s, 0, 'cast', 'mr_luckystar'), 'the second can be cast the same turn');
+  act(s, 0, 'cast', 'mr_luckystar', driver({}));
+  assert.equal(s.players[0].hand.length, hand - 2 + 3, 'the second drew 2 (Ebb Queen is a Moonrise Rank unit)');
+  assert.equal(s.cards[a].zone, 'grave'); assert.equal(s.cards[b].zone, 'grave');
+});
+
 test('Moonrise no longer runs Desperate Wish (it banishes the cards Moonrise wants to draw); Blink runs 3', () => {
   for (const d of [STARTERS.moonrise, MASTER.moonrise]) assert.ok(!d.main.includes('n_wish'));
   for (const d of [STARTERS.blink, MASTER.blink]) {
