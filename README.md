@@ -123,6 +123,12 @@ There is no online play: every opponent is the AI on your device.
   Quick effects (once per turn) let a face-up unit answer the opponent on either turn.
   Counter Traps are Traps marked "Counter Trap"; some cards act whenever you activate one.
   Some effects make a player skip their next Draw Phase (they draw nothing that turn).
+- Phase changes work like the card game: the turn player always acts first in each phase. After
+  the Draw Phase draw, and when the turn player tries to leave Main Phase 1, the Battle Phase or
+  Main Phase 2, the opponent may use a fast effect that fits the moment (for example Moonrise
+  Omen after the draw, or Swarm Scout and Grudge Imp at the end of Main Phase 1, as these need
+  the opponent's Main Phase). If they do, the turn player keeps playing in that phase. The
+  "Smart" prompt setting asks at these windows only when you hold a hand trap that fits.
 - Monoliths live in your Forge. Send units whose Tiers add up exactly to a Monolith's Tier to
   Stack Summon it. Generic Monoliths take any units; others need a certain kind among them.
 - Bond units also live in the Forge. Send units that match each material they list (for

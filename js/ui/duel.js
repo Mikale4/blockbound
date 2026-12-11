@@ -598,6 +598,8 @@ export class DuelScreen {
     if (!e) return true;
     if (e.t === 'end') return s.active === 1;
     if (e.player === 0) return false;
+    // At the opponent's phase changes, Smart asks only when a hand trap fits the moment.
+    if (e.t === 'phase') return req.options.some((o) => s.cards[o.uid].zone === 'hand' && CARDS[s.cards[o.uid].id].fx[o.eff].kind === 'flash');
     return true;
   }
 
@@ -920,6 +922,7 @@ export class DuelScreen {
     else if (e.t === 'summon') what = `${e.player === 1 ? 'Opponent summons' : 'You summon'} ${nm(e.uid)}.`;
     else if (e.t === 'activate') what = `${e.player === 1 ? 'Opponent activates' : 'You activate'} ${nm(e.uid)}.`;
     else if (e.t === 'end') what = 'End of the turn.';
+    else if (e.t === 'phase') what = { draw: 'Your opponent has drawn.', main1: 'Your opponent is ending Main Phase 1.', battle: 'Your opponent is ending the Battle Phase.', main2: 'Your opponent is ending Main Phase 2.' }[e.phase] || 'Your opponent moves to the next phase.';
     let chosen = req.options.length === 1 ? req.options[0] : null;
     const ask = h('div.ask.bottom', h('div.q', what), h('div.muted', 'Chain a card in response?'));
     const cards = h('div.cards');

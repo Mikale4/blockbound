@@ -59,6 +59,8 @@ function* turn(s) {
   yield* hpCheck(s);
   if (s.winner != null) return;
   if (s.watchers && s.watchers.length) s.watchers = s.watchers.filter((w) => w.turn >= s.turn);
+  yield* phaseWindow(s, p);
+  if (s.winner != null) return;
   yield* triggerField(s, 'turnStart', p);
 
   s.phase = 'main1';
@@ -214,11 +216,15 @@ export function* draw(s, p, n, { opening = false, phase = false } = {}) {
 
 // ================================================================== main phase
 function* mainPhase(s, p) {
+  let windows = 0;
   for (let guard = 0; guard < 200 && s.winner == null; guard++) {
     const actions = mainActions(s, p);
     const a = yield { decide: 'main', player: p, phase: s.phase, actions };
-    if (!a || a.type === 'end') return 'end';
-    if (a.type === 'battle') return 'battle';
+    if (!a || a.type === 'end' || a.type === 'battle') {
+      // The opponent's chance before the phase ends; if they take it, the turn player acts again.
+      if (windows < PHASE_WINDOWS && (yield* phaseWindow(s, p))) { windows++; continue; }
+      return a && a.type === 'battle' ? 'battle' : 'end';
+    }
     yield* doAction(s, p, a);
     yield* hpCheck(s);
     yield* summonWindows(s);
@@ -888,8 +894,21 @@ function timingOk(s, p, e, event) {
 }
 
 // Build a chain: players alternate the chance to respond until both pass, then it resolves last-in first-out.
-export function* runChain(s, starter, event) {
-  let responder = 1 - starter, passes = 0, last = event;
+// Phase changes, as in the card game: the turn player always acts first in a phase. When they move
+// on (after the Draw Phase draw, and when they leave Main Phase 1, the Battle Phase or Main Phase 2),
+// the opponent may use a fast effect that fits the moment: a hand trap, a Quick Spell, a set Trap or a
+// Quick effect. If they do, the chain resolves and the turn player acts again in the same phase.
+// Returns whether anything was used. A phase reopens at most PHASE_WINDOWS times.
+const PHASE_WINDOWS = 4;
+function* phaseWindow(s, p) {
+  if (s.winner != null) return false;
+  const used = yield* runChain(s, p, { t: 'phase', phase: s.phase, player: p }, { opening: true });
+  if (used) yield* hpCheck(s);
+  return used && s.winner == null;
+}
+
+export function* runChain(s, starter, event, { opening = false } = {}) {
+  let responder = 1 - starter, passes = 0, last = event, used = false;
   s.window = event;
   while (passes < 2 && s.winner == null) {
     const opts = responseOptions(s, responder, last);
@@ -902,6 +921,7 @@ export function* runChain(s, starter, event) {
       const prep = yield* prepare(s, responder, ans.uid, d.fx[ans.eff], { cancel: true, event: last });
       if (prep) {
         yield* pushLink(s, responder, ans.uid, ans.eff, prep, last);
+        used = true;
         last = { t: 'activate', uid: ans.uid, player: responder, kind: d.kind, sub: d.sub, linkIndex: s.chain.length - 1, base: event };
         passes = 0;
         responder = 1 - responder;
@@ -909,11 +929,14 @@ export function* runChain(s, starter, event) {
       }
     }
     passes++;
+    // A phase-change window is the opponent's: it closes when they pass with nothing on the chain.
+    if (opening && !s.chain.length) break;
     responder = 1 - responder;
   }
   s.window = null;
   yield* resolveChain(s);
   if (!s.chain.length) yield* summonWindows(s);
+  return used;
 }
 
 // Response windows for Special Summons made while a chain was resolving ("when your opponent
@@ -959,6 +982,7 @@ export function* resolveChain(s) {
 
 // ================================================================== battle
 function* battlePhase(s, p) {
+  let windows = 0;
   for (let guard = 0; guard < 60 && s.winner == null; guard++) {
     if (s.endBattle === s.turn) return 'main2';
     const attacks = attackOptions(s, p);
@@ -969,8 +993,10 @@ function* battlePhase(s, p) {
       if (d.kind === 'spell' && d.sub === 'quick' && canCast(s, p, uid, 'hand')) actions.push({ type: 'cast', uid });
     }
     const a = yield { decide: 'battle', player: p, attacks, actions };
-    if (!a || a.type === 'main2') return 'main2';
-    if (a.type === 'end') return 'end';
+    if (!a || a.type === 'main2' || a.type === 'end') {
+      if (windows < PHASE_WINDOWS && (yield* phaseWindow(s, p))) { windows++; continue; }
+      return a && a.type === 'end' ? 'end' : 'main2';
+    }
     if (a.type === 'attack') yield* attack(s, p, a.uid, a.target ?? null);
     else if (a.type === 'activate' || a.type === 'cast') yield* activateCard(s, p, a.uid);
     else if (a.type === 'act') yield* doAction(s, p, a);
