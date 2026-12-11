@@ -268,7 +268,7 @@ const LIST = [
   U('ht_swarmscout', 'Swarm Scout', 'grove', 'Insect', 2, 500, 1000, 'epic', {
     limit: 1, text: 'Flash: During your opponent\'s Main Phase: for the rest of this turn, each time your opponent summons a unit, draw 1 card (up to 3).',
     fx: [flash('any', function* (c) { c.watchTurn(); }, {
-      nameOnce: true, cond: theirMain,
+      nameOnce: true, cond: theirMain, aiNow: true,
       watch: { on: 'summon', max: 3, cond: (c) => c.extra.player === c.opp, run: function* (c) { yield* c.draw(1); } },
       aiValue: (c) => Math.min(3, c.hand(c.opp).length) * 0.8,
     })],
@@ -277,7 +277,7 @@ const LIST = [
   U('ht_grudgeimp', 'Grudge Imp', 'umbra', 'Fiend', 2, 700, 1000, 'epic', {
     text: 'Flash: During your opponent\'s Main Phase: for the rest of this turn, each time your opponent summons a unit from their deck, grave or banished pile, draw 1 card (up to 2).',
     fx: [flash('any', function* (c) { c.watchTurn(); }, {
-      nameOnce: true, cond: theirMain,
+      nameOnce: true, cond: theirMain, aiNow: true,
       watch: { on: 'summon', max: 2, cond: (c) => c.extra.player === c.opp && ['deck', 'grave', 'banished'].includes(c.extra.from), run: function* (c) { yield* c.draw(1); } },
       aiValue: (c) => (c.grave(c.opp, { kind: 'unit' }).length + Math.min(3, c.deck(c.opp).length)) > 3 ? 0.9 : 0.3,
     })],

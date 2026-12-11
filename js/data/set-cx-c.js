@@ -282,7 +282,7 @@ const LIST = [
   U('mr_omen', 'Moonrise Omen', 'tide', 'Spirit', 2, 500, 1200, 'epic', {
     ...mr(), text: 'Flash: During your opponent\'s turn: for the rest of this turn, each time your opponent adds cards from their deck, grave or banished cards to their hand by a card effect, draw 1 card (up to 3 times). One effect that adds several cards at once counts once. Draws, and cards returned from the field to the hand, do not count. Once per turn by name.',
     fx: [flash('any', function* (c) { c.watchTurn(); }, {
-      nameOnce: true, cond: (c) => c.s.active === c.opp,
+      nameOnce: true, cond: (c) => c.s.active === c.opp, aiNow: true,
       watch: { on: 'added', max: 3, cond: (c) => c.extra.player === c.opp, run: function* (c) { yield* c.draw(1); } },
       aiValue: (c) => (theirMain(c) ? 0.9 : 0.4),
     })],

@@ -722,7 +722,13 @@ function patience(s, me, event, option) {
 }
 
 const FORGE_SPEND = 0.6;
+// Cards marked aiNow (hand traps that watch the rest of the turn, such as Swarm Scout) are used the
+// moment they can be: each later summon or search they could have counted is a draw lost, and the
+// hand refills next turn. Only the Easy AI may still let the chance go by.
+const EASY_SKIP = 0.3;
 function aiRespond(s, req, me, L) {
+  const now = (L.skipRespond || 0) < EASY_SKIP && req.options.find((o) => { const fx = CARDS[s.cards[o.uid].id].fx[o.eff]; return fx && fx.aiNow; });
+  if (now) return now;
   if (L.skipRespond && rnd(s) < L.skipRespond) return null;
   const base = copy(s, me, L);
   if (!simulate(base, me, L, continueWindow(base, me, req.event, null))) return null;
