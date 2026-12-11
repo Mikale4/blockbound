@@ -273,7 +273,7 @@ const LIST = [
   U('mr_heron', 'Moonrise Night Heron', 'tide', 'Bird', 3, 1100, 1600, 'epic', {
     ...mr(), text: 'Flash: During your opponent\'s turn: for the rest of this turn, each time your opponent activates a unit effect, draw 1 card (up to 2 times). Once per turn by name.',
     fx: [flash('any', function* (c) { c.watchTurn(); }, {
-      nameOnce: true, cond: (c) => c.s.active === c.opp,
+      nameOnce: true, cond: (c) => c.s.active === c.opp, aiNow: true,
       watch: { on: 'activate', max: 2, cond: (c) => c.extra.player === c.opp && c.extra.kind === 'unit', run: function* (c) { yield* c.draw(1); } },
       aiValue: (c) => (theirMain(c) ? 0.85 : 0.3),
     })],
